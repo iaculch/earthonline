@@ -159,7 +159,7 @@ pub fn sample_depth(domain: [f64; 4], cell: f64, height: &(dyn Fn(f64, f64) -> O
     let nx = ((domain[2] - domain[0]) / cell).round() as usize;
     let nz = ((domain[3] - domain[1]) / cell).round() as usize;
     let gs = crate::ground_scale();
-    let frame = eo_data::Frame::sf();
+    let frame = eo_data::Frame::city();
     let mut depth = vec![f32::NAN; nx * nz];
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(1, 8);
     let rows_per = nz.div_ceil(threads);

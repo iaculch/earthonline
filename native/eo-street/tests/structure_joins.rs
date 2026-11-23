@@ -18,9 +18,10 @@ fn grid() -> ElevationGrid {
     let (cell, origin, cells) = (8.0, -600.0, 150usize);
     let nodata = -32768;
     ElevationGrid {
-        meta: ElevationMeta { version: "synthetic".into(), origin_x: origin, origin_z: origin, cell_size: cell, width: cells, height: cells, nodata },
+        meta: ElevationMeta { version: "synthetic".into(), origin_x: origin, origin_z: origin, cell_size: cell, width: cells, height: cells, nodata, vertical_datum: None, msl_above_datum_m: None },
         lidar: vec![0.0; cells * cells],
         topobathy: vec![nodata as i16; cells * cells],
+        datum_to_game_y: eo_data::NAVD88_TO_GAME_Y,
         height_scale: 1.0,
     }
 }

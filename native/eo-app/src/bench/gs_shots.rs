@@ -166,9 +166,9 @@ pub fn cameras(world: &World, segs: &[Segment], args: &Args, aspect: f32) -> Vec
     out
 }
 
-/// a surveyed lat/lon on the scaled ground plan (`Frame::sf`'s projection, then the plan).
+/// a surveyed lat/lon on the scaled ground plan (the city's projection, `Frame::city`, then the plan).
 fn latlon(lat: f64, lon: f64) -> Vec3 {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     let (x, z) = ((lon - f.center_lon) * f.m_per_deg_lon, -(lat - f.center_lat) * f.m_per_deg_lat);
     Vec3::new(x as f32 * gsf(), 0.0, z as f32 * gsf())
 }

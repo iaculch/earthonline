@@ -325,14 +325,14 @@ pub fn seat_on_drawn_shore(w: &World, x: f64, z: f64, signed_real: f64) -> Optio
     (((w.signed)(px, pz) - target).abs() < 2.0 && (px - x).hypot(pz - z) <= SEAT_SHIFT_MAX_M).then_some((px, pz))
 }
 
-/// Game (x, z) from (lon, lat) and back (the SF frame on the ground plan).
+/// Game (x, z) from (lon, lat) and back (the city's frame on the ground plan).
 pub fn game_xz(lon: f64, lat: f64, plan: f64) -> (f64, f64) {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     ((lon - f.center_lon) * f.m_per_deg_lon * plan, -(lat - f.center_lat) * f.m_per_deg_lat * plan)
 }
 
 pub fn lon_lat(x: f64, z: f64, plan: f64) -> (f64, f64) {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     let (lat, lon) = f.unproject(x / plan, z / plan);
     (lon, lat)
 }

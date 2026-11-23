@@ -7,7 +7,7 @@
 //!   `scripts/setup-assets.py`) or the folder `EO_DEM_ROOT` names instead, each
 //!   checked against its SHA-256 before it is decoded. Never in the game's
 //!   runtime path: the game reads only the cooked file.
-//! * Frame: the city's own (`eo_data::Frame::sf()`, an equirectangular
+//! * Frame: the city's own (`eo_data::Frame::load`; San Francisco's is `Frame::sf()`, an equirectangular
 //!   projection about 37.778 N, 122.4194 W, x east, z south) in surveyed metres;
 //!   heights as game y (NAVD88 + `NAVD88_TO_GAME_Y`, so mean sea level is
 //!   `SEA_LEVEL_Y`). The ground plan's scale and the height scale are applied
@@ -223,8 +223,10 @@ fn vnoise(x: f64, z: f64, cell: f64, seed: u32) -> f64 {
 
 /// Read and check every tile, then cook. Fails when a tile is missing or its
 /// digest is not the manifest's. `land_cover_file` names the city's raster
-/// in the cooked header (`DataPaths::city_rel_file`).
-pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Option<&LandCover>, land_cover_file: &str) -> Result<FarTerrain> {
+/// in the cooked header (`DataPaths::city_rel_file`). `frame` is the city's
+/// projection (`Frame::load`), the one `land_cover` was decoded on, and
+/// `frame_name` what the header calls it (`Frame::source_name`).
+pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Option<&LandCover>, land_cover_file: &str, frame: &Frame, frame_name: &str) -> Result<FarTerrain> {
     let manifest = DemManifest::get();
     let t0 = std::time::Instant::now();
     // Check and decode the tiles in parallel (each about 52 MB of float32).
@@ -249,7 +251,7 @@ pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Op
     let tiles = tiles.into_iter().collect::<Result<Vec<_>>>()?;
     let read_s = t0.elapsed().as_secs_f64();
     let mosaic = dem::DemMosaic::new(tiles)?;
-    let frame = Frame::sf();
+    let frame = *frame;
     let (gx0, gz0, gx1, gz1) = (grid.meta.origin_x, grid.meta.origin_z, grid.max_x(), grid.max_z());
     let (w, h) = (WIDTH, HEIGHT);
     let ext = (ORIGIN_X, ORIGIN_Z, ORIGIN_X + w as f64 * TEXEL_M, ORIGIN_Z + h as f64 * TEXEL_M);
@@ -306,7 +308,7 @@ pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Op
         }
     });
     let classes_ms = std::time::Instant::now();
-    let (cw, ch, classes, shape) = classify(&heights, &lake, w, h, land_cover);
+    let (cw, ch, classes, shape) = classify(&heights, &lake, w, h, land_cover, &frame);
     eprintln!(
         "farshore: cooked {w} x {h} at {TEXEL_M} m from {} DEM tiles ({read_s:.1} s to check and decode, {:.1} s to resample, {:.1} s to classify)",
         mosaic.tiles.len(),
@@ -316,7 +318,7 @@ pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Op
     let header = CookHeader {
         version: COOK_VERSION.into(),
         frame: format!(
-            "eo_data::Frame::sf(): centre {} N {} E, {} m/deg lat, {:.6} m/deg lon; x east, z south, surveyed metres (the ground plan scale is applied at draw time)",
+            "{frame_name}: centre {} N {} E, {} m/deg lat, {:.6} m/deg lon; x east, z south, surveyed metres (the ground plan scale is applied at draw time)",
             frame.center_lat, frame.center_lon, frame.m_per_deg_lat, frame.m_per_deg_lon
         ),
         origin_x: ORIGIN_X,
@@ -341,7 +343,7 @@ pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Op
 /// within a metre or two of the sea beside the bay. None of this is land-cover
 /// data: it is what heights and slopes suggest.
 #[allow(clippy::type_complexity)]
-fn classify(heights: &[f32], lake: &[u8], w: usize, h: usize, land_cover: Option<&LandCover>) -> (usize, usize, Vec<[u8; 4]>, Vec<[u8; 2]>) {
+fn classify(heights: &[f32], lake: &[u8], w: usize, h: usize, land_cover: Option<&LandCover>, frame: &Frame) -> (usize, usize, Vec<[u8; 4]>, Vec<[u8; 2]>) {
     let (cw, ch) = (w / 2, h / 2);
     let cell = TEXEL_M * 2.0;
     // Mean height per class cell.
@@ -446,7 +448,7 @@ fn classify(heights: &[f32], lake: &[u8], w: usize, h: usize, land_cover: Option
     let mut out = vec![[0u8; 4]; cw * ch];
     // The land-cover raster's extent in surveyed metres (cells outside it are not sampled).
     let lc_box = land_cover.map_or((0.0, 0.0, 0.0, 0.0), |lc| {
-        let f = Frame::sf();
+        let f = *frame;
         let x0 = (lc.west - f.center_lon) * f.m_per_deg_lon - cell;
         let x1 = (lc.west + lc.width as f64 * lc.d_lon - f.center_lon) * f.m_per_deg_lon + cell;
         let z0 = -(lc.north - f.center_lat) * f.m_per_deg_lat - cell;
@@ -695,8 +697,10 @@ pub fn load_or_bake(paths: &eo_data::DataPaths, cache: Option<&Path>) -> Result<
     }
     eprintln!("farshore: cooking the far terrain from the USGS DEM tiles under {}", dem.display());
     let grid = ElevationGrid::decode(&eo_data::read_maybe_gzip(&grid_path)?)?;
-    let land_cover = lc_bytes.as_ref().and_then(|_| eo_data::read_maybe_gzip(&lc_path).ok()).and_then(|b| LandCover::decode(&b, Frame::sf()).ok());
-    let t = bake(&dem, &grid, &grid_sha, land_cover.as_ref(), &paths.city_rel_file("land-cover.bin.gz"))?;
+    // The city's own projection (San Francisco's is `Frame::sf()`), unscaled: the cook is in surveyed metres.
+    let frame = Frame::load(paths)?;
+    let land_cover = lc_bytes.as_ref().and_then(|_| eo_data::read_maybe_gzip(&lc_path).ok()).and_then(|b| LandCover::decode(&b, frame).ok());
+    let t = bake(&dem, &grid, &grid_sha, land_cover.as_ref(), &paths.city_rel_file("land-cover.bin.gz"), &frame, &Frame::source_name(&paths.city))?;
     if let Some(f) = &file {
         let bytes = encode(&t)?;
         if let Some(d) = f.parent() {

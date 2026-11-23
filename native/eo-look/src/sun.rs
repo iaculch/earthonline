@@ -1,13 +1,49 @@
 //! Solar position: `computeSunDirection` of src/render/environment-ibl.js
-//! (NOAA approximation) on the canonical site and date the game uses:
-//! San Francisco, September 22 (day 265 of a common year, `day_of_year`), UTC-7.
+//! (NOAA approximation) on the site and date the game uses: the process's
+//! city (`site`; San Francisco, UTC-7, where none is installed), September 22
+//! (day 265 of a common year, `day_of_year`).
 
 use crate::math::{DEG, TAU, clamp};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+/// San Francisco's site (`Site::DEFAULT`).
 pub const LATITUDE_DEG: f64 = 37.7749;
 pub const LONGITUDE_DEG: f64 = -122.4194;
 pub const UTC_OFFSET_HOURS: f64 = -7.0;
+
+/// Where the sun, the moon and the stars are seen from, and the local clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Site {
+    /// Degrees north.
+    pub latitude_deg: f64,
+    /// Degrees east.
+    pub longitude_deg: f64,
+    /// The local clock's hours ahead of UTC, the same all year.
+    pub utc_offset_hours: f64,
+}
+
+impl Site {
+    /// San Francisco, Pacific daylight time: the site of a process that
+    /// installs none (a unit test, a tool), and what eo-data's San Francisco
+    /// definition installs (`eo_data::city::Site::SF`, the same numbers).
+    pub const DEFAULT: Site = Site { latitude_deg: LATITUDE_DEG, longitude_deg: LONGITUDE_DEG, utc_offset_hours: UTC_OFFSET_HOURS };
+}
+
+static SITE: std::sync::OnceLock<Site> = std::sync::OnceLock::new();
+
+/// The process's site: the installed one (`set_site`), else `Site::DEFAULT`.
+pub fn site() -> Site {
+    SITE.get().copied().unwrap_or(Site::DEFAULT)
+}
+
+/// Install the process's site, once, at start (eo-app, from the city's
+/// definition). False, and nothing changes, where the site is not one (a
+/// latitude past the poles, a number that is not finite) or another was
+/// installed first.
+pub fn set_site(s: Site) -> bool {
+    let ok = s.latitude_deg.abs() <= 90.0 && s.longitude_deg.abs() <= 180.0 && s.utc_offset_hours.abs() <= 14.0;
+    ok && *SITE.get_or_init(|| s) == s
+}
 /// `dayOfYearFromMonthDay(9, 22)`.
 pub const DAY_OF_YEAR: f64 = 265.0;
 
@@ -148,19 +184,25 @@ pub fn sun_direction(hour: f64) -> Sun {
     sun_at(day_of_year(), hour)
 }
 
-/// The sun on a day of the year at a local hour.
+/// The sun on a day of the year at a local hour, at the process's site.
 pub fn sun_at(day_of_year: f64, hour: f64) -> Sun {
+    sun_at_site(&site(), day_of_year, hour)
+}
+
+/// The sun on a day of the year at a site's local hour.
+pub fn sun_at_site(site: &Site, day_of_year: f64, hour: f64) -> Sun {
+    let (latitude_deg, longitude_deg, utc_offset_hours) = (site.latitude_deg, site.longitude_deg, site.utc_offset_hours);
     let h = wrap_hour(hour);
-    let gamma = (TAU / 365.0) * (day_of_year - 1.0 + (h - UTC_OFFSET_HOURS - 12.0) / 24.0);
+    let gamma = (TAU / 365.0) * (day_of_year - 1.0 + (h - utc_offset_hours - 12.0) / 24.0);
     let eq_time = 229.18
         * (0.000075 + 0.001868 * gamma.cos() - 0.032077 * gamma.sin() - 0.014615 * (2.0 * gamma).cos() - 0.040849 * (2.0 * gamma).sin());
     let decl = 0.006918 - 0.399912 * gamma.cos() + 0.070257 * gamma.sin() - 0.006758 * (2.0 * gamma).cos() + 0.000907 * (2.0 * gamma).sin()
         - 0.002697 * (3.0 * gamma).cos()
         + 0.00148 * (3.0 * gamma).sin();
-    let time_offset = eq_time + 4.0 * LONGITUDE_DEG - 60.0 * UTC_OFFSET_HOURS;
+    let time_offset = eq_time + 4.0 * longitude_deg - 60.0 * utc_offset_hours;
     let true_solar = h * 60.0 + time_offset;
     let hour_angle = (true_solar / 4.0 - 180.0) * DEG;
-    let lat = LATITUDE_DEG * DEG;
+    let lat = latitude_deg * DEG;
     let cos_zenith = clamp(lat.sin() * decl.sin() + lat.cos() * decl.cos() * hour_angle.cos(), -1.0, 1.0);
     let altitude = cos_zenith.asin();
     let az_south = hour_angle.sin().atan2(hour_angle.cos() * lat.sin() - decl.tan() * lat.cos());
@@ -185,6 +227,71 @@ pub fn sun_at(day_of_year: f64, hour: f64) -> Sun {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `sun_at` as it was before the site was a value: San Francisco's constants in place.
+    fn sun_at_san_francisco(day_of_year: f64, hour: f64) -> Sun {
+        let h = wrap_hour(hour);
+        let gamma = (TAU / 365.0) * (day_of_year - 1.0 + (h - UTC_OFFSET_HOURS - 12.0) / 24.0);
+        let eq_time = 229.18
+            * (0.000075 + 0.001868 * gamma.cos() - 0.032077 * gamma.sin() - 0.014615 * (2.0 * gamma).cos() - 0.040849 * (2.0 * gamma).sin());
+        let decl = 0.006918 - 0.399912 * gamma.cos() + 0.070257 * gamma.sin() - 0.006758 * (2.0 * gamma).cos() + 0.000907 * (2.0 * gamma).sin()
+            - 0.002697 * (3.0 * gamma).cos()
+            + 0.00148 * (3.0 * gamma).sin();
+        let time_offset = eq_time + 4.0 * LONGITUDE_DEG - 60.0 * UTC_OFFSET_HOURS;
+        let true_solar = h * 60.0 + time_offset;
+        let hour_angle = (true_solar / 4.0 - 180.0) * DEG;
+        let lat = LATITUDE_DEG * DEG;
+        let cos_zenith = clamp(lat.sin() * decl.sin() + lat.cos() * decl.cos() * hour_angle.cos(), -1.0, 1.0);
+        let altitude = cos_zenith.asin();
+        let az_south = hour_angle.sin().atan2(hour_angle.cos() * lat.sin() - decl.tan() * lat.cos());
+        let mut az = az_south + std::f64::consts::PI;
+        if az < 0.0 {
+            az += TAU;
+        }
+        if az >= TAU {
+            az -= TAU;
+        }
+        let ca = altitude.cos();
+        Sun { x: az.sin() * ca, y: altitude.sin(), z: -az.cos() * ca, altitude_deg: altitude / DEG, azimuth_deg: az / DEG, hour_angle_deg: hour_angle / DEG }
+    }
+
+    #[test]
+    fn san_franciscos_sun_is_the_same_to_the_bit() {
+        // no test installs a site: the process's is San Francisco's.
+        assert_eq!(site(), Site::DEFAULT);
+        assert_eq!(Site::DEFAULT, Site { latitude_deg: 37.7749, longitude_deg: -122.4194, utc_offset_hours: -7.0 });
+        let bits = |s: &Sun| [s.x, s.y, s.z, s.altitude_deg, s.azimuth_deg, s.hour_angle_deg].map(f64::to_bits);
+        let mut n = 0;
+        for day in [1.0, 80.0, 172.0, DAY_OF_YEAR, DAY_OF_YEAR + 0.125, 355.0, 365.0] {
+            for k in 0..=2400 {
+                let hour = k as f64 * 0.01;
+                let was = sun_at_san_francisco(day, hour);
+                assert_eq!(bits(&sun_at(day, hour)), bits(&was), "day {day} hour {hour}");
+                assert_eq!(bits(&sun_at_site(&Site::DEFAULT, day, hour)), bits(&was), "day {day} hour {hour}");
+                n += 1;
+            }
+        }
+        assert_eq!(n, 7 * 2401);
+    }
+
+    #[test]
+    fn a_southern_site_has_its_noon_sun_in_the_north_and_its_seasons_turned() {
+        let south = Site { latitude_deg: -33.87, longitude_deg: 151.21, utc_offset_hours: 10.0 };
+        // local solar noon is near 12 on the clock (the offset is the longitude's hour).
+        let noon = |site: &Site, day: f64| (0..=240).map(|k| sun_at_site(site, day, 9.0 + k as f64 * 0.025)).max_by(|a, b| a.altitude_deg.total_cmp(&b.altitude_deg)).unwrap();
+        let (june, december) = (noon(&south, 172.0), noon(&south, 355.0));
+        // toward the north (-z), high in December (summer), low in June.
+        assert!(june.z < -0.5 && (june.azimuth_deg < 20.0 || june.azimuth_deg > 340.0), "{june:?}");
+        assert!((june.altitude_deg - (90.0 - 33.87 - 23.44)).abs() < 0.5, "{june:?}");
+        assert!((december.altitude_deg - (90.0 - 33.87 + 23.44)).abs() < 0.5, "{december:?}");
+        // San Francisco's is in the south (+z), high in June.
+        let (sf_june, sf_december) = (noon(&Site::DEFAULT, 172.0), noon(&Site::DEFAULT, 355.0));
+        assert!(sf_june.z > 0.0 && sf_december.z > 0.5 && sf_june.altitude_deg > sf_december.altitude_deg + 40.0, "{sf_june:?} {sf_december:?}");
+        // a site that is not one is refused before anything is installed, and nothing is installed here.
+        assert!(!set_site(Site { latitude_deg: 91.0, ..south }));
+        assert!(!set_site(Site { longitude_deg: f64::NAN, ..south }));
+        assert_eq!(site(), Site::DEFAULT);
+    }
 
     #[test]
     fn the_day_defaults_to_the_game_date() {

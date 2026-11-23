@@ -869,6 +869,32 @@ folder `public/data/<id>/` exists; otherwise the program stops at start,
 before reading any data, and names the id and the folder. The switch is
 copied into `EO_CITY` before any thread starts, as the scale switches are.
 
+What places a city comes from the city, resolved once at start (eo-app
+reads another city's projection there and stops if its city file cannot be
+read; San Francisco's needs no file):
+
+- **Projection.** `eo_data::Frame::city()` is the process's city's frame
+  (`Frame::load` for a named city): the `center` and `projection` of its
+  city file's `meta`. San Francisco's is pinned to `Frame::sf()`, which
+  differs from its city file in the last bit of the metres per degree of
+  longitude; the land cover, the far shore and every placed latitude and
+  longitude have always used the pinned one.
+- **Vertical datum.** The elevation grid's header names the datum
+  (`verticalDatum`) and mean sea level above it (`mslAboveDatumM`; San
+  Francisco's header spells it `mslAboveNavd88M`). Mean sea level is game y
+  -0.55 in every city, so the datum's zero is that far below it. A header
+  without the offset keeps San Francisco's.
+- **Elevation container.** `ElevationGrid::decode` reads the `EOEL`
+  container under the version strings in `ELEVATION_GRID_VERSIONS`:
+  San Francisco's `sf-elevation-3dep-cudem-v2` and the city-neutral
+  `eo-elevation-grid-v2`. The layout is the same under both.
+- **Sun, moon and stars.** `eo_look::sun::site()` is the latitude, longitude
+  and clock offset from UTC the sun and the moon are computed for, and the
+  latitude of the star field's pole. eo-app installs the city's at start:
+  San Francisco's definition (37.7749 N, 122.4194 W, UTC-7), or for a city
+  without one its projection's centre on the mean solar hour of its
+  longitude.
+
 ### Scale of the ground plan
 
 The street plan is drawn wider than the survey about the map origin, an

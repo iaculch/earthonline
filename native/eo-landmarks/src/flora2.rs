@@ -69,7 +69,7 @@ pub fn flora2() -> Flora2 {
 
 /// The (lon, lat) of game (x, z): `vegetation::game_xz` inverted.
 pub fn geo_of(x: f64, z: f64) -> (f64, f64) {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     let s = eo_data::groundscale::scale();
     (f.center_lon + x / (f.m_per_deg_lon * s), f.center_lat - z / (f.m_per_deg_lat * s))
 }

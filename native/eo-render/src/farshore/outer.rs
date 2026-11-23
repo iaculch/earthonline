@@ -202,7 +202,7 @@ pub fn bake(dem_dir: &Path) -> Result<FarTerrain> {
         hs.into_iter().map(|h| h.join().unwrap_or_else(|_| Err(anyhow!("tile thread panicked")))).collect()
     });
     let mosaic = dem::DemMosaic::new(tiles.into_iter().collect::<Result<Vec<_>>>()?)?;
-    let frame = Frame::sf();
+    let frame = Frame::city(); // this process's city's projection (San Francisco's: `Frame::sf()`)
     let sample = |x: f64, z: f64| {
         let (lat, lon) = frame.unproject(x, z);
         mosaic.sample(lat, lon).map(|d| {
@@ -220,7 +220,7 @@ pub fn bake(dem_dir: &Path) -> Result<FarTerrain> {
     let header = CookHeader {
         // the file format's version (eo_farshore::decode checks it); this cook's own is in `source` and the key
         version: eo_farshore::COOK_VERSION.into(),
-        frame: format!("eo_data::Frame::sf(): centre {} N {} E; x east, z south, surveyed metres", frame.center_lat, frame.center_lon),
+        frame: format!("{}: centre {} N {} E; x east, z south, surveyed metres", Frame::city_source_name(), frame.center_lat, frame.center_lon),
         origin_x: OUTER_ORIGIN_X,
         origin_z: OUTER_ORIGIN_Z,
         texel_m: OUTER_TEXEL_M,

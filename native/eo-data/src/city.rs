@@ -75,6 +75,21 @@ impl CityId {
         [format!("{dir}/building-metadata/v1"), format!("{dir}/building-metadata/v1-pack")]
     }
 
+    /// The projection this build pins for the city, where it has one: San
+    /// Francisco's `Frame::sf()` (see there for why it is not read from the
+    /// city file). None for every other city: its city file's `meta` is its
+    /// projection (`Frame::load`).
+    pub fn pinned_frame(&self) -> Option<crate::Frame> {
+        (self.0 == DEFAULT).then(crate::Frame::sf)
+    }
+
+    /// Where this build places the city for the sun, the moon and the stars,
+    /// where it says: San Francisco's [`Site::SF`]. None for every other
+    /// city: its site follows its projection's centre ([`Site::of_frame`]).
+    pub fn pinned_site(&self) -> Option<Site> {
+        (self.0 == DEFAULT).then_some(Site::SF)
+    }
+
     /// The city's data folder, `<repo>/public/data/<id>`.
     pub fn data_dir(&self, repo_root: &Path) -> PathBuf {
         repo_root.join(self.rel_dir())
@@ -107,6 +122,40 @@ impl CityId {
             bail!("unknown city \"{id}\": no data folder {} (known: {}; {ENV} / --city)", dir.display(), KNOWN.join(", "));
         }
         Ok(id)
+    }
+}
+
+/// Where a city stands for the sun, the moon and the stars, and its clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Site {
+    /// Degrees north.
+    pub latitude_deg: f64,
+    /// Degrees east.
+    pub longitude_deg: f64,
+    /// The local clock's hours ahead of UTC, the same all year.
+    pub utc_offset_hours: f64,
+}
+
+impl Site {
+    /// San Francisco: the numbers eo-look's sun and eo-sky's moon have always
+    /// used (`eo_look::sun::Site::DEFAULT`; Pacific daylight time all year).
+    pub const SF: Site = Site { latitude_deg: 37.7749, longitude_deg: -122.4194, utc_offset_hours: -7.0 };
+
+    /// The site of a city this build pins none for: its projection's centre,
+    /// on the mean solar time of its longitude to the whole hour (15 degrees
+    /// an hour). No daylight saving and no political time zone: a city that
+    /// needs either gets a pinned site.
+    pub fn of_frame(f: &crate::Frame) -> Site {
+        Site { latitude_deg: f.center_lat, longitude_deg: f.center_lon, utc_offset_hours: (f.center_lon / 15.0).round() }
+    }
+
+    /// The site of the city `paths` names: its pinned one (San Francisco: no
+    /// file is read), else from its projection (`Frame::load`).
+    pub fn load(paths: &crate::DataPaths) -> Result<Site> {
+        match paths.city.pinned_site() {
+            Some(s) => Ok(s),
+            None => Ok(Site::of_frame(&crate::Frame::load(paths)?)),
+        }
     }
 }
 

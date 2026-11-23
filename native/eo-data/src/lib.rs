@@ -668,7 +668,17 @@ impl City {
 // ---------------------------------------------------------------------------
 
 pub const SF_ELEVATION_GRID_VERSION: &str = "sf-elevation-3dep-cudem-v2";
-/// Game y of NAVD88 zero (`SF_ELEVATION_NAVD88_TO_GAME_Y`).
+/// The same container for any city: magic `EOEL`, a JSON header, then two
+/// int16 planes (ground, then topobathy) in centimetres above the header's
+/// vertical datum, each row delta coded. Nothing in it is San Francisco's.
+pub const ELEVATION_GRID_VERSION: &str = "eo-elevation-grid-v2";
+/// The version strings `ElevationGrid::decode` reads: the layout is the same
+/// under each; a file of any other version is refused.
+pub const ELEVATION_GRID_VERSIONS: &[&str] = &[SF_ELEVATION_GRID_VERSION, ELEVATION_GRID_VERSION];
+/// Game y of NAVD88 zero at San Francisco (`SF_ELEVATION_NAVD88_TO_GAME_Y`):
+/// mean sea level is 0.969 m above NAVD88 there (NOAA station 9414290). The
+/// offset of a grid whose header names none (`ElevationGrid::datum_to_game_y`
+/// is the one a loaded grid uses), and of the far shore's USGS DEM.
 pub const NAVD88_TO_GAME_Y: f64 = -(0.969 + 0.55);
 /// `SF_ELEVATION_SEA_FLOOR_Y`.
 pub const SEA_FLOOR_Y: f64 = -0.55 - 2.5;
@@ -687,6 +697,29 @@ pub struct ElevationMeta {
     pub width: usize,
     pub height: usize,
     pub nodata: i32,
+    /// The datum the heights are above (`verticalDatum`: "NAVD88" for San
+    /// Francisco); None where the header names none.
+    #[serde(rename = "verticalDatum", default)]
+    pub vertical_datum: Option<String>,
+    /// Mean sea level above that datum, metres (`mslAboveDatumM`; San
+    /// Francisco's header writes it as `mslAboveNavd88M`). 0 for a datum that
+    /// is mean sea level itself. None where the header names none.
+    #[serde(rename = "mslAboveDatumM", alias = "mslAboveNavd88M", default)]
+    pub msl_above_datum_m: Option<f64>,
+}
+
+impl ElevationMeta {
+    /// Game y of the datum's zero: mean sea level is game y `SEA_LEVEL_Y`, so
+    /// the datum's zero lies `msl_above_datum_m` below it. A header that names
+    /// no offset keeps `NAVD88_TO_GAME_Y`. San Francisco's header
+    /// (0.9690000000000001) gives that constant bit for bit (eo-data
+    /// tests/real_data.rs asserts it).
+    pub fn datum_to_game_y(&self) -> f64 {
+        match self.msl_above_datum_m {
+            Some(msl) => -(msl - SEA_LEVEL_Y),
+            None => NAVD88_TO_GAME_Y,
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -694,8 +727,12 @@ pub struct ElevationGrid {
     pub meta: ElevationMeta,
     /// Lidar plane in game y; NaN where the lidar has nothing.
     pub lidar: Vec<f32>,
-    /// Topobathy plane, NAVD88 centimetres; `meta.nodata` where absent.
+    /// Topobathy plane, centimetres above the vertical datum (NAVD88 for San
+    /// Francisco); `meta.nodata` where absent.
     pub topobathy: Vec<i16>,
+    /// Game y of the vertical datum's zero (`ElevationMeta::datum_to_game_y`
+    /// from `decode`): what turns a height above the datum into game y.
+    pub datum_to_game_y: f64,
     /// the height scale `sample` applies about mean sea level
     /// (`groundscale::lift_by`; 1.0 from `decode`, the process's
     /// `groundscale::height_scale()` from `load`).
@@ -725,9 +762,15 @@ impl ElevationGrid {
         }
         let header_bytes = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
         let meta: ElevationMeta = serde_json::from_slice(&bytes[8..8 + header_bytes])?;
-        if meta.version != SF_ELEVATION_GRID_VERSION {
-            bail!("sf-elevation: expected {SF_ELEVATION_GRID_VERSION}, got {}", meta.version);
+        if !ELEVATION_GRID_VERSIONS.contains(&meta.version.as_str()) {
+            bail!("elevation grid: version {} is not one this build reads ({})", meta.version, ELEVATION_GRID_VERSIONS.join(", "));
         }
+        if let Some(msl) = meta.msl_above_datum_m {
+            if !msl.is_finite() {
+                bail!("elevation grid: mean sea level above the datum is {msl}");
+            }
+        }
+        let datum_to_game_y = meta.datum_to_game_y();
         let count = meta.width * meta.height;
         let body = 8 + header_bytes;
         if bytes.len() != body + count * 4 {
@@ -747,7 +790,7 @@ impl ElevationGrid {
                     continue;
                 }
                 prev += d as i32;
-                lidar[row + x] = (prev as f64 / 100.0 + NAVD88_TO_GAME_Y) as f32;
+                lidar[row + x] = (prev as f64 / 100.0 + datum_to_game_y) as f32;
             }
         }
         let fill = body + count * 2;
@@ -764,7 +807,7 @@ impl ElevationGrid {
                 topobathy[row + x] = prev as i16;
             }
         }
-        Ok(Self { meta, lidar, topobathy, height_scale: 1.0 })
+        Ok(Self { meta, lidar, topobathy, datum_to_game_y, height_scale: 1.0 })
     }
 
     pub fn max_x(&self) -> f64 {
@@ -855,7 +898,7 @@ impl ElevationGrid {
             }
         }
         if wsum > 1e-6 {
-            return Some(acc / wsum / 100.0 + NAVD88_TO_GAME_Y);
+            return Some(acc / wsum / 100.0 + self.datum_to_game_y);
         }
         Some(SEA_FLOOR_Y)
     }
@@ -879,9 +922,10 @@ impl ElevationGrid {
 pub const LAND_COVER_MAGIC: u32 = 0x564f_434c; // 'LCOV'
 pub const LAND_COVER_VERSION: u32 = 1;
 
-/// The atlas frame (`SF_FRAME` in src/world/geo/sf-frame.js). Used to
-/// unproject world metres to lat/lon for the land-cover raster.
-#[derive(Clone, Copy, Debug)]
+/// A city's projection: surveyed metres (x east, z south) about a centre.
+/// Used to unproject world metres to lat/lon for the land-cover raster and to
+/// place geographic points. `Frame::city()` is this process's.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     pub center_lat: f64,
     pub center_lon: f64,
@@ -898,7 +942,14 @@ impl Frame {
             m_per_deg_lon: meta.projection.meters_per_degree_lon,
         }
     }
-    /// `SF_FRAME`: centre 37.778, -122.4194; 110574 m/deg lat; 111320*cos(lat) m/deg lon.
+    /// San Francisco's frame (`SF_FRAME` in src/world/geo/sf-frame.js): centre
+    /// 37.778, -122.4194; 110574 m/deg lat; 111320*cos(lat) m/deg lon. It is
+    /// San Francisco's definition (`CityId::pinned_frame`), not a default:
+    /// callers take `Frame::city()` or `Frame::load`. It is kept beside the
+    /// city file's meta because the two differ in the last bit of the metres
+    /// per degree of longitude (87986.24747640653 here, 87986.24747640654 in
+    /// sf-city.json), and the land cover, the far shore and every placed
+    /// latitude and longitude have always used this one.
     pub fn sf() -> Self {
         Self {
             center_lat: 37.778,
@@ -906,6 +957,70 @@ impl Frame {
             m_per_deg_lat: 110574.0,
             m_per_deg_lon: 111320.0 * (37.778f64).to_radians().cos(),
         }
+    }
+    /// A city's frame: the one its definition pins (San Francisco), else its
+    /// city file's projection.
+    pub fn of_city(city: &CityId, meta: &CityMeta) -> Self {
+        city.pinned_frame().unwrap_or_else(|| Self::from_meta(meta))
+    }
+    /// The frame of the city `paths` names: the one its definition pins (San
+    /// Francisco: no file is read), else the projection in its city file's
+    /// `meta` (the file is read for it; an error names the file).
+    pub fn load(paths: &DataPaths) -> Result<Self> {
+        if let Some(f) = paths.city.pinned_frame() {
+            return Ok(f);
+        }
+        #[derive(Deserialize)]
+        struct Meta {
+            center: LatLon,
+            projection: Projection,
+        }
+        #[derive(Deserialize)]
+        struct Head {
+            meta: Meta,
+        }
+        let path = paths.city_file("city.json.gz");
+        let head: Head = parse_json(&path)?;
+        let p = &head.meta.projection;
+        if p.axes != "x east, z south, metres" {
+            bail!("{}: unexpected frame '{}'", path.display(), p.axes);
+        }
+        let f = Self { center_lat: head.meta.center.lat, center_lon: head.meta.center.lon, m_per_deg_lat: p.meters_per_degree_lat, m_per_deg_lon: p.meters_per_degree_lon };
+        if !(f.center_lat.abs() <= 90.0 && f.center_lon.abs() <= 180.0 && f.m_per_deg_lat > 0.0 && f.m_per_deg_lon > 0.0) {
+            bail!("{}: not a projection: {f:?}", path.display());
+        }
+        Ok(f)
+    }
+    /// This process's city's frame, resolved once (`Frame::load` on
+    /// `DataPaths::discover`); an error for a city whose projection cannot be
+    /// read. eo-app and eo-server ask at start for a city other than the default.
+    pub fn try_city() -> Result<Self> {
+        static FRAME: std::sync::OnceLock<Frame> = std::sync::OnceLock::new();
+        if let Some(f) = FRAME.get() {
+            return Ok(*f);
+        }
+        let f = Self::load(&DataPaths::discover()?)?;
+        Ok(*FRAME.get_or_init(|| f))
+    }
+    /// This process's city's frame (`try_city`). Panics, naming the city,
+    /// where it cannot be read: there is no other city's frame to fall back on.
+    pub fn city() -> Self {
+        static FRAME: std::sync::OnceLock<Frame> = std::sync::OnceLock::new();
+        *FRAME.get_or_init(|| {
+            // San Francisco's needs no repository (a process that reads no data keeps working).
+            if let Some(f) = city::requested().ok().and_then(|id| id.pinned_frame()) {
+                return f;
+            }
+            Self::try_city().unwrap_or_else(|e| panic!("no projection for this process's city ({}): {e:#}", std::env::var(city::ENV).unwrap_or_default()))
+        })
+    }
+    /// `source_name` of this process's city (the default where `EO_CITY` is unreadable).
+    pub fn city_source_name() -> String {
+        Self::source_name(&city::requested().unwrap_or_else(|_| CityId::sf()))
+    }
+    /// How a cooked file names this frame's source (the far shore's header).
+    pub fn source_name(city: &CityId) -> String {
+        if city.pinned_frame().is_some() { format!("eo_data::Frame::{city}()") } else { format!("eo_data::Frame::load({city})") }
     }
     /// `unprojectXZ` (z is south, so north = -z).
     pub fn unproject(&self, x: f64, z: f64) -> (f64, f64) {
@@ -927,7 +1042,7 @@ pub struct LandCover {
 impl LandCover {
     pub fn load(paths: &DataPaths) -> Result<Self> {
         // a scaled world point unprojects to the lat/lon it had unscaled.
-        let mut frame = Frame::sf();
+        let mut frame = Frame::load(paths)?;
         frame.m_per_deg_lat *= groundscale::scale();
         frame.m_per_deg_lon *= groundscale::scale();
         Self::decode(&read_maybe_gzip(&paths.city_file("land-cover.bin.gz"))?, frame)

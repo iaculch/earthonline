@@ -303,9 +303,10 @@ const CELLS: usize = 150;
 fn flat_grid() -> eo_data::ElevationGrid {
     let nodata = -32768;
     eo_data::ElevationGrid {
-        meta: eo_data::ElevationMeta { version: "synthetic".into(), origin_x: ORIGIN, origin_z: ORIGIN, cell_size: CELL, width: CELLS, height: CELLS, nodata },
+        meta: eo_data::ElevationMeta { version: "synthetic".into(), origin_x: ORIGIN, origin_z: ORIGIN, cell_size: CELL, width: CELLS, height: CELLS, nodata, vertical_datum: None, msl_above_datum_m: None },
         lidar: vec![0.0; CELLS * CELLS],
         topobathy: vec![nodata as i16; CELLS * CELLS],
+        datum_to_game_y: eo_data::NAVD88_TO_GAME_Y,
         height_scale: 1.0,
     }
 }

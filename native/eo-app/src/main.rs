@@ -1495,10 +1495,35 @@ fn city_flag(a: &[String]) -> Result<()> {
         unsafe { std::env::set_var(eo_data::city::ENV, v) };
     }
     let city = eo_data::city::check_at_start()?;
+    // Where the sun, the moon and the stars are seen from: the city's own
+    // (San Francisco's definition holds the numbers the sun always used, and
+    // needs no file; another city's follow its projection, read here once).
+    let site = match city.pinned_site() {
+        Some(s) => s,
+        None => {
+            eo_data::Frame::try_city()?;
+            eo_data::city::Site::load(&DataPaths::discover()?)?
+        }
+    };
+    if !eo_look::sun::set_site(eo_look::sun::Site { latitude_deg: site.latitude_deg, longitude_deg: site.longitude_deg, utc_offset_hours: site.utc_offset_hours }) {
+        anyhow::bail!("city {city}: {site:?} is not a site for the sun");
+    }
     if city.as_str() != eo_data::city::DEFAULT {
-        eprintln!("city: {city} (EO_CITY / --city)");
+        eprintln!("city: {city} (EO_CITY / --city): {} N {} E, clock UTC{:+}", site.latitude_deg, site.longitude_deg, site.utc_offset_hours);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod city_site_tests {
+    /// San Francisco's definition installs the site the sun had as constants.
+    #[test]
+    fn san_franciscos_site_is_the_suns_default() {
+        let (d, l) = (eo_data::city::Site::SF, eo_look::sun::Site::DEFAULT);
+        assert_eq!([d.latitude_deg, d.longitude_deg, d.utc_offset_hours].map(f64::to_bits), [l.latitude_deg, l.longitude_deg, l.utc_offset_hours].map(f64::to_bits));
+        assert_eq!(eo_data::CityId::sf().pinned_site(), Some(d));
+        assert_eq!(eo_data::CityId::parse("sydney").unwrap().pinned_site(), None);
+    }
 }
 
 /// the street size. `--ground-scale S` (an explicit ground-plan

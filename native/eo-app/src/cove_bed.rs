@@ -74,7 +74,7 @@ impl CoveBed {
                     continue;
                 }
                 let y = groundscale::lift_by(
-                    f64::from(raw) * 0.01 + eo_data::NAVD88_TO_GAME_Y,
+                    f64::from(raw) * 0.01 + grid.datum_to_game_y,
                     grid.height_scale,
                 );
                 if y >= SEA_LEVEL_Y {

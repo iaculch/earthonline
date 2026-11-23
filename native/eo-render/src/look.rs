@@ -1090,6 +1090,37 @@ pub fn camera_wgsl_at(group: u32, lut: u32, sampler: u32) -> String {
         + &format!("const CAM_LOG2_MID: f32 = {mid:.8};\nconst CAM_LO_EV: f32 = {lo:.8};\nconst CAM_INV_SPAN: f32 = {inv:.8};\nconst CAM_N: f32 = {n:.1};\n")
 }
 
+/// look_sky.wgsl with the star field's pole at a site's latitude (degrees
+/// north; `eo_look::sun::site()` for the process's city). The file holds San
+/// Francisco's, so at San Francisco's latitude the source is the file itself.
+pub fn look_sky_source(latitude_deg: f64) -> String {
+    const POLE: &str = "let lat = 37.7749 * LK_DEG;";
+    let src = include_str!("look_sky.wgsl");
+    assert_eq!(src.matches(POLE).count(), 1, "look_sky.wgsl: the star pole's latitude line moved");
+    src.replacen(POLE, &format!("let lat = {latitude_deg:?} * LK_DEG;"), 1)
+}
+
+#[cfg(test)]
+mod look_sky_source_tests {
+    use super::*;
+
+    #[test]
+    fn the_star_pole_is_the_sites_and_san_franciscos_source_is_the_file() {
+        // San Francisco (the default site, and what its definition installs): byte for byte the file.
+        assert_eq!(look_sky_source(eo_look::sun::Site::DEFAULT.latitude_deg), include_str!("look_sky.wgsl"));
+        assert_eq!(look_sky_source(eo_look::sun::site().latitude_deg), include_str!("look_sky.wgsl"));
+        // a southern site: its latitude, and the shader still parses with it.
+        let south = look_sky_source(-33.87);
+        assert!(south.contains("let lat = -33.87 * LK_DEG;") && !south.contains("37.7749"), "the pole did not move");
+        assert_eq!(south.len() + "37.7749".len(), include_str!("look_sky.wgsl").len() + "-33.87".len());
+        let whole = look_sky_source(-34.0);
+        assert!(whole.contains("let lat = -34.0 * LK_DEG;"));
+        for src in [south, whole] {
+            wgpu::naga::front::wgsl::parse_str(&format!("{}\n{}", look_common_source(), src)).unwrap_or_else(|e| panic!("{e:?}"));
+        }
+    }
+}
+
 /// look_common.wgsl with (surfaces) the street field's constants (GF_*), from
 /// eo-look's `GroundField` (data/ground-field.json, the JS DEFAULT_GROUND_FIELD).
 pub fn look_common_source() -> String {
@@ -1484,7 +1515,7 @@ impl LookGpu {
         let depth_pipeline_sloped = depth_with("shadow-depth (slope bias)", wgpu::DepthBiasState { constant: 0, slope_scale: SLOPE_BIAS_SCALE, clamp: SLOPE_BIAS_CLAMP });
 
         // Sky (inside the city pass: same targets and sample count).
-        let sky_src = format!("{}\n{}", look_common_source(), include_str!("look_sky.wgsl"));
+        let sky_src = format!("{}\n{}", look_common_source(), look_sky_source(eo_look::sun::site().latitude_deg));
         let sky_module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("look_sky.wgsl"), source: wgpu::ShaderSource::Wgsl(sky_src.into()) });
         // + the sky uniform (moon, stars).
         let look_only_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("look-only-bgl"), entries: &[entry(0, vf, ubuf), entry(1, vf, ubuf)] });

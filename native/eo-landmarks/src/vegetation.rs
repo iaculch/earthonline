@@ -689,7 +689,7 @@ pub const PRESIDIO_POINT: (f64, f64) = (37.7989, -122.4662);
 
 /// Game x, z of a geographic point (lat, lon): the surveyed frame times the ground-plan scale.
 pub fn game_xz(lat: f64, lon: f64) -> (f64, f64) {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     let s = eo_data::groundscale::scale();
     ((lon - f.center_lon) * f.m_per_deg_lon * s, (f.center_lat - lat) * f.m_per_deg_lat * s)
 }

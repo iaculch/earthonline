@@ -4,7 +4,7 @@
 //! the moon's key light.
 
 use eo_look::math::DEG;
-use eo_look::sun::{LATITUDE_DEG, LONGITUDE_DEG, UTC_OFFSET_HOURS};
+use eo_look::sun::Site;
 
 /// `MOON_EPOCH_J2000_DAYS`: day 0 of the lunar clock is 2025-10-05 00:00 UT.
 pub const MOON_EPOCH_J2000_DAYS: f64 = 9408.5;
@@ -39,9 +39,14 @@ fn wrap360(x: f64) -> f64 {
     x.rem_euclid(360.0)
 }
 
-/// `lunarPlacement(hour, day)`.
+/// `lunarPlacement(hour, day)` at the process's site (`eo_look::sun::site`).
 pub fn placement(hour: f64, day: f64) -> Moon {
-    let d = MOON_EPOCH_J2000_DAYS + day + (hour - UTC_OFFSET_HOURS) / 24.0;
+    placement_at(&eo_look::sun::site(), hour, day)
+}
+
+/// `lunarPlacement(hour, day)` at a site.
+pub fn placement_at(site: &Site, hour: f64, day: f64) -> Moon {
+    let d = MOON_EPOCH_J2000_DAYS + day + (hour - site.utc_offset_hours) / 24.0;
     let l = wrap360(218.316 + 13.176396 * d);
     let m = wrap360(134.963 + 13.064993 * d);
     let f = wrap360(93.272 + 13.229350 * d);
@@ -55,8 +60,8 @@ pub fn placement(hour: f64, day: f64) -> Moon {
     let dec = (br.sin() * eps.cos() + br.cos() * eps.sin() * lr.sin()).asin();
     let ra = (lr.sin() * eps.cos() - br.tan() * eps.sin()).atan2(lr.cos());
     let gmst = wrap360(280.46061837 + 360.98564736629 * d);
-    let ha = (gmst + LONGITUDE_DEG) * DEG - ra;
-    let phi = LATITUDE_DEG * DEG;
+    let ha = (gmst + site.longitude_deg) * DEG - ra;
+    let phi = site.latitude_deg * DEG;
     let up = phi.sin() * dec.sin() + phi.cos() * dec.cos() * ha.cos();
     let east = -dec.cos() * ha.sin();
     let north = dec.sin() * phi.cos() - dec.cos() * ha.cos() * phi.sin();
@@ -93,6 +98,62 @@ pub fn illuminance_lux(m: &Moon) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eo_look::sun::{LATITUDE_DEG, LONGITUDE_DEG, UTC_OFFSET_HOURS};
+
+    /// `placement` as it was before the site was a value: San Francisco's constants in place.
+    fn placement_san_francisco(hour: f64, day: f64) -> Moon {
+        let d = MOON_EPOCH_J2000_DAYS + day + (hour - UTC_OFFSET_HOURS) / 24.0;
+        let l = wrap360(218.316 + 13.176396 * d);
+        let m = wrap360(134.963 + 13.064993 * d);
+        let f = wrap360(93.272 + 13.229350 * d);
+        let lambda = l + 6.289 * (m * DEG).sin();
+        let beta = 5.128 * (f * DEG).sin();
+        let l0 = wrap360(280.459 + 0.98564736 * d);
+        let g = wrap360(357.529 + 0.98560028 * d);
+        let lambda_sun = l0 + 1.915 * (g * DEG).sin() + 0.020 * (2.0 * g * DEG).sin();
+        let eps = (23.439 - 3.6e-7 * d) * DEG;
+        let (lr, br) = (lambda * DEG, beta * DEG);
+        let dec = (br.sin() * eps.cos() + br.cos() * eps.sin() * lr.sin()).asin();
+        let ra = (lr.sin() * eps.cos() - br.tan() * eps.sin()).atan2(lr.cos());
+        let gmst = wrap360(280.46061837 + 360.98564736629 * d);
+        let ha = (gmst + LONGITUDE_DEG) * DEG - ra;
+        let phi = LATITUDE_DEG * DEG;
+        let up = phi.sin() * dec.sin() + phi.cos() * dec.cos() * ha.cos();
+        let east = -dec.cos() * ha.sin();
+        let north = dec.sin() * phi.cos() - dec.cos() * ha.cos() * phi.sin();
+        let n = (up * up + east * east + north * north).sqrt();
+        let dir = [east / n, up / n, -north / n];
+        let elong = (br.cos() * ((lambda - lambda_sun) * DEG).cos()).clamp(-1.0, 1.0).acos() / DEG;
+        let phase = 180.0 - elong;
+        Moon { dir, altitude_deg: dir[1].clamp(-1.0, 1.0).asin() / DEG, phase_angle_deg: phase, illuminated: (1.0 + (phase * DEG).cos()) / 2.0, waxing: ((lambda - lambda_sun) * DEG).sin() >= 0.0 }
+    }
+
+    #[test]
+    fn san_franciscos_moon_is_the_same_to_the_bit() {
+        assert_eq!(eo_look::sun::site(), Site::DEFAULT);
+        let bits = |m: &Moon| ([m.dir[0], m.dir[1], m.dir[2], m.altitude_deg, m.phase_angle_deg, m.illuminated].map(f64::to_bits), m.waxing);
+        for day in [0.0, 1.0, 7.5, 14.0, 29.0, 200.0] {
+            for k in 0..=480 {
+                let hour = k as f64 * 0.05;
+                let was = placement_san_francisco(hour, day);
+                assert_eq!(bits(&placement(hour, day)), bits(&was), "day {day} hour {hour}");
+                assert_eq!(bits(&placement_at(&Site::DEFAULT, hour, day)), bits(&was), "day {day} hour {hour}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_southern_sites_moon_culminates_in_the_north() {
+        // 33.87 S is south of every lunar declination (28.6 degrees at most).
+        let south = Site { latitude_deg: -33.87, longitude_deg: 151.21, utc_offset_hours: 10.0 };
+        for day in [0.0, 7.0, 14.0, 21.0] {
+            let top = |site: &Site| (0..=480).map(|k| placement_at(site, k as f64 * 0.05, day)).max_by(|a, b| a.altitude_deg.total_cmp(&b.altitude_deg)).unwrap();
+            let (s, n) = (top(&south), top(&Site::DEFAULT));
+            assert!(s.altitude_deg > 20.0 && s.dir[2] < 0.0, "day {day}: {s:?}");
+            // San Francisco is north of every lunar declination: its moon culminates in the south.
+            assert!(n.altitude_deg > 20.0 && n.dir[2] > 0.0, "day {day}: {n:?}");
+        }
+    }
     #[test]
     fn the_canonical_lunar_day_is_near_full_and_waxing() {
         // 2025-10-05 sits two days before the full moon of 2025-10-07.

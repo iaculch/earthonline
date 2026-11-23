@@ -139,7 +139,7 @@ fn fits(body: &Body, b: &Berth) -> bool {
 /// A finger berth's boat lies bow in, `BOW_GAP_M` off the walk; a side-tied
 /// one at the middle of its berth.
 pub fn moor(berths: &[Berth], bodies: &[Body]) -> Vec<Moored> {
-    let f = eo_data::Frame::sf();
+    let f = eo_data::Frame::city();
     let s = eo_data::groundscale::scale();
     let (lat, lon, reach) = FISHING_HARBOUR;
     let harbour = [(lon - f.center_lon) * f.m_per_deg_lon * s, -(lat - f.center_lat) * f.m_per_deg_lat * s];
