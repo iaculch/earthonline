@@ -2336,7 +2336,7 @@ impl Renderer {
             let wx = self.look.sky.weather(); // the sea state follows the hour and the weather
             w.set_sea(Some(water::SeaInput::Weather { hour: self.look.time_of_day(), wind: wx.wind, severity: wx.severity }));
             let clock = if self.look.options.water_optics { self.look.sky.world_time() } else { 0.0 };
-            w.set_south_reach(if cine_world { water::CINEMATIC_SOUTH_REACH_M } else { 0.0 }); // stage L5
+            w.set_cinematic_reach(cine_world); // stage L5 (San Francisco: water::CINEMATIC_SOUTH_REACH_M)
             let fog_far = if cine_world { cine_fog_far } else { self.look.frame().aerial.far as f32 };
             w.update_at_time(queue, cam, probe, self.water_active(), fog_far, clock);
         }

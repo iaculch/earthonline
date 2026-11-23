@@ -699,6 +699,10 @@ impl Server {
                 let mut out = Vec::with_capacity(40);
                 if h.version != proto::PROTOCOL_VERSION {
                     proto::write_deny(h.client_salt, DenyReason::Version, &mut out);
+                } else if h.city != proto::city_code() {
+                    // a client built for another city holds another world.
+                    proto::write_deny_city(h.client_salt, proto::city_code(), &mut out);
+                    self.stats.denied += 1;
                 } else if h.ground != proto::ground_scale_ppm() {
                     // a client on another ground plan would desync.
                     proto::write_deny(h.client_salt, DenyReason::World, &mut out);
@@ -719,7 +723,7 @@ impl Server {
                     return;
                 }
                 let Ok(h) = Hello::read(Kind::Response, &mut r) else { return };
-                if h.ground != proto::ground_scale_ppm() || h.structures != proto::structures_code(self.game.structures) {
+                if h.city != proto::city_code() || h.ground != proto::ground_scale_ppm() || h.structures != proto::structures_code(self.game.structures) {
                     return; // refused at its request
                 }
                 if h.cookie != keyed(self.secret, &[addr_bits(&addr), h.client_salt, h.server_salt, 2]) || h.server_salt != keyed(self.secret, &[addr_bits(&addr), h.client_salt, 1]) | 1 {

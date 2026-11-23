@@ -290,7 +290,7 @@ fn a_client_on_another_ground_plan_is_refused() {
     sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let ask = |ground: u32, salt: u64| -> (Kind, Vec<u8>) {
         let mut out = vec![];
-        Hello { client_salt: salt, version: proto::PROTOCOL_VERSION, ground, token: b"dev:gs".to_vec(), ..Default::default() }.write(Kind::Request, &mut out);
+        Hello { client_salt: salt, version: proto::PROTOCOL_VERSION, ground, city: proto::city_code().to_string(), token: b"dev:gs".to_vec(), ..Default::default() }.write(Kind::Request, &mut out);
         sock.send_to(&out, h.addr).unwrap();
         let mut buf = [0u8; 1500];
         let (n, _) = sock.recv_from(&mut buf).expect("the server answers a request");
@@ -311,6 +311,59 @@ fn a_client_on_another_ground_plan_is_refused() {
     h.stop();
 }
 
+/// A client built for another city is refused at its request, before the
+/// server keeps anything for it, and told the server's own city; so is one
+/// that names none (a datagram without the field); one on the server's own
+/// city (San Francisco here) is challenged as before. The real client
+/// (eo-app `--connect`) configured for another city ends denied.
+#[test]
+fn a_client_built_for_another_city_is_refused() {
+    use eo_net::proto::{self, DenyReason, Hello, Kind};
+    let h = Harness::start();
+    let own = proto::city_code();
+    assert_eq!(own, "sf", "the harness world is San Francisco's");
+    let sock = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+    sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let ask = |city: &str, ground: u32, salt: u64| -> (Kind, Vec<u8>) {
+        let mut out = vec![];
+        Hello { client_salt: salt, version: proto::PROTOCOL_VERSION, ground, city: city.to_string(), token: b"dev:city".to_vec(), ..Default::default() }.write(Kind::Request, &mut out);
+        sock.send_to(&out, h.addr).unwrap();
+        let mut buf = [0u8; 1500];
+        let (n, _) = sock.recv_from(&mut buf).expect("the server answers a request");
+        let (k, mut r) = proto::peek(&buf[..n]).expect("a protocol datagram");
+        let mut rest = vec![];
+        while let Ok(b) = r.u8() {
+            rest.push(b);
+        }
+        (k, rest)
+    };
+    let ground = proto::ground_scale_ppm();
+    for (salt, other) in [(101, "testville"), (102, ""), (103, "sf2"), (104, "s")] {
+        let (k, rest) = ask(other, ground, salt);
+        assert_eq!(k, Kind::Deny, "city {other:?} is refused");
+        assert_eq!(rest[8], DenyReason::City as u8);
+        assert_eq!(rest[9] as usize, own.len());
+        assert_eq!(&rest[10..], own.as_bytes(), "the denial names the server's own city");
+    }
+    // another city on another ground plan: the city is what is named.
+    let (k, rest) = ask("testville", ground ^ 1, 105);
+    assert_eq!((k, rest[8]), (Kind::Deny, DenyReason::City as u8));
+    let (k, _) = ask(own, ground, 106);
+    assert_eq!(k, Kind::Challenge, "the server's own city is challenged");
+    // the real client.
+    let mut c = ClientConfig::new(h.addr, "dev:city");
+    assert_eq!(c.city, own, "a client is its process's city");
+    c.city = "testville".into();
+    let net = NetClient::connect(c).unwrap();
+    let t0 = Instant::now();
+    while net.status().phase != Phase::Denied(DenyReason::City as u8) {
+        assert!(t0.elapsed().as_secs_f64() < 10.0, "the client was not refused: {:?}", net.status().phase);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(net);
+    h.stop();
+}
+
 /// a client whose grade-separated roads (`--structures`, `--tunnels`) are not
 /// the server's world's is refused at its request, the same way as another
 /// ground plan, and told the server's own; one with the server's own (here
@@ -327,7 +380,7 @@ fn a_client_with_other_structures_is_refused() {
     sock.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let ask = |structures: u8, salt: u64| -> (Kind, Vec<u8>) {
         let mut out = vec![];
-        Hello { client_salt: salt, version: proto::PROTOCOL_VERSION, ground: proto::ground_scale_ppm(), structures, token: b"dev:st".to_vec(), ..Default::default() }.write(Kind::Request, &mut out);
+        Hello { client_salt: salt, version: proto::PROTOCOL_VERSION, ground: proto::ground_scale_ppm(), structures, city: proto::city_code().to_string(), token: b"dev:st".to_vec(), ..Default::default() }.write(Kind::Request, &mut out);
         sock.send_to(&out, h.addr).unwrap();
         let mut buf = [0u8; 1500];
         let (n, _) = sock.recv_from(&mut buf).expect("the server answers a request");

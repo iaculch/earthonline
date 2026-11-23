@@ -895,6 +895,33 @@ read; San Francisco's needs no file):
   without one its projection's centre on the mean solar hour of its
   longitude.
 
+- **Sea reach.** How far the sea is drawn past the terrain grid on each
+  compass side is on the city's definition (`eo_data::city::SeaReach`,
+  `CityId::sea_reach`). San Francisco's is 60 km to the west (the Pacific),
+  the north and the east (the bay), none to the south, and 60 km to the
+  south under the cinematic look only: the values the water shader always
+  held, and its shader source is still the file byte for byte. Any other
+  city has no reach on any side, so the sea ends with its grid and a grid
+  edge clipped inland is not drawn as open water (eo-render `city_wgsl`
+  writes the city's metres into `wg_reach` when the pipelines are built).
+- **Network identity.** The handshake carries the city id (protocol 5,
+  eo-net `proto::city_code`), checked before the ground plan and the
+  structures: a server refuses a client built for another city
+  (`DenyReason::City`) and tells it its own city, and the client prints
+  both and the switch to match (`--city`).
+- **Street standards.** A city reads the cited table of its jurisdiction
+  (`CityId::jurisdiction`; San Francisco's is California, read as before).
+  A jurisdiction with no table of its own yet reads another's only under
+  one approved blanket record of the type 'jurisdiction table not yet
+  authored' (`eo_data::standards::TableNotYetAuthored` in
+  `JURISDICTION_TABLE_DEVIATIONS`: the jurisdiction, the table borrowed,
+  who approved it and when, the standard ids borrowed or all the game
+  consumes, and a retire-by note); with neither, `CaStandards::load` is an
+  error naming the city and the jurisdiction. No record exists today. A
+  city the build does not define (a test fixture) names no jurisdiction; it
+  reads the default table as before and eo-app says so in one line at
+  start.
+
 **Content packs.** Content this build holds for one city only is listed on
 the city's definition as content packs (`eo_data::city::Pack`,
 `CityId::packs`). San Francisco has every pack and behaves as it always

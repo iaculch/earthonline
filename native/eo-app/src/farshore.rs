@@ -56,8 +56,10 @@ pub fn attach(ctx: &eo_render::GpuContext, r: &eo_render::Renderer, world: &crat
     let waited = t.elapsed().as_secs_f64() * 1e3;
     let g = &world.elevation;
     let grid = [g.meta.origin_x as f32, g.meta.origin_z as f32, g.max_x() as f32, g.max_z() as f32];
-    // water_common.wgsl `wg_reach`: the grid's extent + 60 km to the west, north and east.
-    let reach = [grid[0] - 60_000.0, grid[1] - 60_000.0, grid[2] + 60_000.0, grid[3]];
+    // water_common.wgsl `wg_reach`: the grid's extent + the city's sea reach
+    // (San Francisco: 60 km to the west, north and east).
+    let sr = world.paths.city.sea_reach();
+    let reach = [grid[0] - sr.west_m, grid[1] - sr.north_m, grid[2] + sr.east_m, grid[3] + sr.south_m];
     // Under the cinematic look (stage L5) the outer ring past the cook, out to the
     // DEM tiles' edges (cached beside it; cooked here the first time, a few seconds).
     let outer = if r.look.options.look.is_cinematic() && eo_render::farshore::world_edge_on() {

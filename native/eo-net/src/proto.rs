@@ -3,9 +3,9 @@
 //! Every datagram starts `MAGIC` (u32, protocol id and version) and a kind
 //! byte. Handshake (client C, server S):
 //!
-//!   C -> S  Request    { client salt, protocol version, ground plan, session token, spawn hint, resume, structures } padded to 1000 bytes
+//!   C -> S  Request    { client salt, protocol version, ground plan, session token, spawn hint, resume, structures, city } padded to 1000 bytes
 //!   S -> C  Challenge  { client salt, server salt, cookie }           (no state kept on S)
-//!   C -> S  Response   { client salt, ground plan, server salt, cookie, token, spawn hint, resume, structures } padded
+//!   C -> S  Response   { client salt, ground plan, server salt, cookie, token, spawn hint, resume, structures, city } padded
 //!   S -> C  Accept     { connection id, player id, resume key, rates, server tick, the player's state }
 //!        or Deny       { client salt, reason }
 //!
@@ -13,6 +13,11 @@
 //! a server whose own differs refuses the client (`DenyReason::World`), since
 //! every position and the collision world would disagree (online play would
 //! desync).
+//!
+//! The request and response carry the client's city id too (`city_code`,
+//! protocol 5), checked before the ground plan: a server running another
+//! city refuses the client (`DenyReason::City`, with the server's own city
+//! id after the reason), since the two hold other worlds altogether.
 //!
 //! The request and response also carry the client's grade-separated roads
 //! (`structures_code`: `--structures`, `--tunnels`), compared beside the
@@ -43,7 +48,19 @@ pub const MAGIC: u32 = 0x454F_4E01;
 /// and more state flags; emote and fast-travel commands, the player roster.
 /// 4: inputs carry 16 button bits (the lift's interact tap) and the player
 /// state a landmark lift ride.
-pub const PROTOCOL_VERSION: u16 = 4;
+/// 5: the handshake carries the city (`city_code`).
+pub const PROTOCOL_VERSION: u16 = 5;
+
+/// The longest city id the handshake carries (`eo_data::city::MAX_ID_LEN`).
+pub const CITY_MAX: usize = eo_data::city::MAX_ID_LEN;
+
+/// This process's city as the handshake carries it: its id (`--city` /
+/// `EO_CITY`, `sf` by default), resolved once. A server refuses a client
+/// whose city is not its own (`DenyReason::City`): the two hold other worlds.
+pub fn city_code() -> &'static str {
+    static CITY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CITY.get_or_init(eo_data::city::name)
+}
 
 /// this process's ground-plan scale in parts per million (the
 /// handshake's ground plan; 1,250,000 by default). hills: when the ground
@@ -162,6 +179,9 @@ pub struct Hello {
     /// the sender's grade-separated roads (`structures_code`); on the wire
     /// after `resume`, in what was padding (0 from a sender without it).
     pub structures: u8,
+    /// the sender's city id (`city_code`); on the wire after `structures`, a
+    /// length byte and the id's bytes.
+    pub city: String,
     pub token: Vec<u8>,
     pub spawn: Option<SpawnHint>,
     pub resume: Option<Resume>,
@@ -200,6 +220,9 @@ impl Hello {
             None => out.put_u8(0),
         }
         out.put_u8(self.structures);
+        let city = &self.city.as_bytes()[..self.city.len().min(CITY_MAX)];
+        out.put_u8(city.len() as u8);
+        out.extend_from_slice(city);
         if out.len() < REQUEST_PAD {
             out.resize(REQUEST_PAD, 0);
         }
@@ -216,7 +239,9 @@ impl Hello {
         let spawn = if f & 1 != 0 { Some(SpawnHint { x: r.f32()?, z: r.f32()?, yaw: r.f32()?, driving: f & 2 != 0 }) } else { None };
         let resume = if r.u8()? != 0 { Some(Resume { player_id: r.u32()?, key: r.u64()? }) } else { None };
         let structures = r.u8()?;
-        Ok(Hello { client_salt, version, ground, structures, token, spawn, resume, server_salt, cookie })
+        let n = r.u8()? as usize;
+        let city = String::from_utf8_lossy(r.take(n.min(CITY_MAX))?).into_owned();
+        Ok(Hello { client_salt, version, ground, structures, city, token, spawn, resume, server_salt, cookie })
     }
 }
 
@@ -307,6 +332,9 @@ pub enum DenyReason {
     /// the client's grade-separated roads are not the server's; the server's
     /// own `structures_code` follows the reason byte.
     Structures = 6,
+    /// the client's city is not the server's; the server's own city id (a
+    /// length byte and its bytes) follows the reason byte.
+    City = 7,
 }
 
 pub fn write_deny(client_salt: u64, reason: DenyReason, out: &mut Vec<u8>) {
@@ -319,6 +347,20 @@ pub fn write_deny(client_salt: u64, reason: DenyReason, out: &mut Vec<u8>) {
 pub fn write_deny_structures(client_salt: u64, own: u8, out: &mut Vec<u8>) {
     write_deny(client_salt, DenyReason::Structures, out);
     out.put_u8(own);
+}
+
+/// `Deny` for `DenyReason::City`, with the server's own city id after the reason.
+pub fn write_deny_city(client_salt: u64, own: &str, out: &mut Vec<u8>) {
+    write_deny(client_salt, DenyReason::City, out);
+    let own = &own.as_bytes()[..own.len().min(CITY_MAX)];
+    out.put_u8(own.len() as u8);
+    out.extend_from_slice(own);
+}
+
+/// The city id after a `DenyReason::City` reason byte (`write_deny_city`).
+pub fn read_deny_city(r: &mut ByteReader) -> Option<String> {
+    let n = r.u8().ok()? as usize;
+    Some(String::from_utf8_lossy(r.take(n.min(CITY_MAX)).ok()?).into_owned())
 }
 
 /// Connected packet prefix: magic, kind, connection id.
@@ -437,6 +479,7 @@ mod tests {
             version: PROTOCOL_VERSION,
             ground: 1_250_000,
             structures,
+            city: String::new(),
             token: b"dev:test".to_vec(),
             spawn: Some(SpawnHint { x: 1.5, z: -2.5, yaw: 0.25, driving: true }),
             resume: Some(Resume { player_id: 7, key: 99 }),
@@ -483,6 +526,54 @@ mod tests {
             let (_, mut r) = peek(&off).unwrap();
             assert_eq!(Hello::read(kind, &mut r).unwrap().structures, 0);
         }
+    }
+
+    /// Protocol 5: the city id rides after the structures byte, in what was
+    /// padding; a datagram without it reads as no city, which no server runs.
+    #[test]
+    fn hello_carries_the_city_after_structures() {
+        assert_eq!(PROTOCOL_VERSION, 5);
+        assert_eq!(city_code(), "sf", "this test process runs the default city");
+        for kind in [Kind::Request, Kind::Response] {
+            for city in ["sf", "testville", "a-city-id-of-thirty-two-letters-"] {
+                assert!(city.len() <= CITY_MAX);
+                let h = Hello { city: city.to_string(), ..hello(STRUCTURES_ON) };
+                let mut out = vec![];
+                h.write(kind, &mut out);
+                assert_eq!(out.len(), REQUEST_PAD);
+                let (k, mut r) = peek(&out).unwrap();
+                assert_eq!(k, kind);
+                let back = Hello::read(kind, &mut r).unwrap();
+                assert_eq!(back.city, city);
+                let want = if kind == Kind::Response { h.clone() } else { Hello { server_salt: 0, cookie: 0, ..h.clone() } };
+                assert_eq!(back, want);
+                // the id's bytes are the datagram's last: nothing else moved.
+                let at = out.iter().rposition(|&b| b != 0).unwrap();
+                assert_eq!(&out[at + 1 - city.len()..=at], city.as_bytes());
+                assert_eq!(out[at - city.len()] as usize, city.len());
+                assert_eq!(out[at - city.len() - 1], STRUCTURES_ON);
+            }
+            let mut out = vec![];
+            hello(0).write(kind, &mut out);
+            let (_, mut r) = peek(&out).unwrap();
+            assert_eq!(Hello::read(kind, &mut r).unwrap().city, "");
+        }
+    }
+
+    #[test]
+    fn a_city_denial_names_the_servers_own() {
+        let mut out = vec![];
+        write_deny_city(42, "sf", &mut out);
+        let (k, mut r) = peek(&out).unwrap();
+        assert_eq!(k, Kind::Deny);
+        assert_eq!((r.u64().unwrap(), r.u8().unwrap()), (42, DenyReason::City as u8));
+        assert_eq!(read_deny_city(&mut r).as_deref(), Some("sf"));
+        // a denial cut short names none.
+        let mut out = vec![];
+        write_deny(42, DenyReason::City, &mut out);
+        let (_, mut r) = peek(&out).unwrap();
+        let _ = (r.u64(), r.u8());
+        assert_eq!(read_deny_city(&mut r), None);
     }
 
     #[test]

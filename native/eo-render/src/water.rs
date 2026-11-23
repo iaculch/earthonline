@@ -405,6 +405,9 @@ pub struct WaterGpu {
     readbacks: Mutex<Vec<Readback>>,
     state: Mutex<State>,
     extent: [f32; 4],
+    /// How far the sea runs past `extent` on each side (the city's, read once;
+    /// the shader's `wg_reach` holds the same metres: `city_wgsl::water_common`).
+    sea_reach: eo_data::city::SeaReach,
     field_frame: [f32; 4],
     on: std::sync::atomic::AtomicBool,
     /// the shading features in force (`FEAT_*`, from `LookOptions::water_features`).
@@ -471,11 +474,17 @@ pub(crate) struct ShaderBits {
 /// registers (measured, golden_gate: the water pass 6.2 ms against 1.6 ms
 /// with the features and parts as constants, the output unchanged).
 pub(crate) fn common_source(cove_detail: bool, bits: ShaderBits) -> String {
+    common_source_of(cove_detail, bits, &crate::city_wgsl::water_common())
+}
+
+/// `common_source` over a given water_common.wgsl (`city_wgsl`: the file
+/// itself for San Francisco; another city's holds its own sea reach).
+pub(crate) fn common_source_of(cove_detail: bool, bits: ShaderBits, water_common_wgsl: &str) -> String {
     format!(
         "{}\n{}\n{}\n{}\nconst W_COVE_DETAIL: bool = {cove_detail};\nconst W_COVE_SCALE: f32 = {:.8};\nconst W_FEAT: u32 = {}u;\nconst W_GG2: u32 = {}u;\nconst W_DEBUG: f32 = {:.3};\nconst W_OPTICS: bool = {};\n",
         eo_water::optics::wgsl_constants(),
         eo_water::surface::wgsl_constants(),
-        include_str!("water_common.wgsl"),
+        water_common_wgsl,
         include_str!("cove_daylight.wgsl"),
         eo_data::groundscale::scale(),
         bits.features,
@@ -1004,6 +1013,7 @@ impl WaterGpu {
                 foam_over: if look.options.water_features & FEAT_FOAM != 0 { eo_water::waves::FOAM_OVER_TOTAL } else { eo_water::waves::FOAM_OVER_ACTIVE },
             }),
             extent: init.extent,
+            sea_reach: eo_data::city::sea_reach(),
             field_frame: [fld.origin[0] as f32, fld.origin[1] as f32, fld.size[0] as f32, fld.size[1] as f32],
             on: std::sync::atomic::AtomicBool::new(true),
             features: look.options.water_features,
@@ -1039,6 +1049,13 @@ impl WaterGpu {
     /// default, `CINEMATIC_SOUTH_REACH_M` under the cinematic look).
     pub fn set_south_reach(&self, m: f32) {
         self.state.lock().unwrap().south_m = m;
+    }
+
+    /// `set_south_reach` for a frame under the cinematic look (`cinematic`)
+    /// or not: the city's extra run south (`eo_data::city::SeaReach`; San
+    /// Francisco's is `CINEMATIC_SOUTH_REACH_M`), else 0.
+    pub fn set_cinematic_reach(&self, cinematic: bool) {
+        self.set_south_reach(if cinematic { self.sea_reach.cinematic_south_m } else { 0.0 });
     }
 
     /// The water clock (seconds), the time the spectrum and the collar run on.
@@ -1308,8 +1325,8 @@ impl WaterGpu {
         // needs the current wave field and the opaque scene behind the water.
         st.near_waterline = self.submerged.as_ref().is_some_and(|(_, field)| {
             cam.eye.y <= sea + BOX_M + cam.near
-                && cam.eye.x >= self.extent[0] - 60000.0 && cam.eye.x <= self.extent[2] + 60000.0
-                && cam.eye.z >= self.extent[1] - 60000.0 && cam.eye.z <= self.extent[3]
+                && cam.eye.x >= self.extent[0] - self.sea_reach.west_m && cam.eye.x <= self.extent[2] + self.sea_reach.east_m
+                && cam.eye.z >= self.extent[1] - self.sea_reach.north_m && cam.eye.z <= self.extent[3] + self.sea_reach.south_m
                 && field.signed_at(cam.eye.x as f64, cam.eye.z as f64) > 0.0
         });
         let recent = st.always || st.near_waterline

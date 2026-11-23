@@ -98,6 +98,24 @@ impl CityId {
         (self.0 == DEFAULT).then_some(Site::SF)
     }
 
+    /// The jurisdiction whose street standards govern the city, where this
+    /// build defines the city: San Francisco's is California. It names the
+    /// cited table the city reads (`standards::table_for`): the
+    /// jurisdiction's own, or the one an approved 'jurisdiction table not
+    /// yet authored' record lets it borrow. None for a city this build does
+    /// not define. A later city gets its jurisdiction here.
+    pub fn jurisdiction(&self) -> Option<&'static str> {
+        (self.0 == DEFAULT).then_some("california")
+    }
+
+    /// How far the sea runs past the terrain grid on each side
+    /// ([`SeaReach`]): San Francisco's, else none, so the edge of a grid
+    /// clipped inland is not drawn as open sea. A later city gets its own
+    /// here.
+    pub fn sea_reach(&self) -> SeaReach {
+        if self.0 == DEFAULT { SeaReach::SF } else { SeaReach::NONE }
+    }
+
     /// The content packs this build holds for the city ([`Pack`]): all of
     /// them for San Francisco, none for any other city, whose loaders and
     /// tables then come back empty, off or on their documented neutral
@@ -288,6 +306,35 @@ pub fn display_name() -> &'static str {
     NAME.get_or_init(|| CITY.get().cloned().or_else(|| requested().ok()).unwrap_or_else(CityId::sf).display_name())
 }
 
+/// How far the sea is drawn past the terrain grid on each compass side, in
+/// game metres: where the grid's edge is open water, the sea runs on into
+/// the haze instead of ending on a straight line; where it is land, 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SeaReach {
+    pub west_m: f32,
+    pub north_m: f32,
+    pub east_m: f32,
+    pub south_m: f32,
+    /// The extra run south under the cinematic look alone (the far layer
+    /// hides the land there by depth).
+    pub cinematic_south_m: f32,
+}
+
+impl SeaReach {
+    /// San Francisco: the Pacific to the west, the Golden Gate and the bay
+    /// toward Marin to the north, the bay toward the East Bay to the east;
+    /// the peninsula's land to the south, except under the cinematic look.
+    pub const SF: SeaReach = SeaReach { west_m: 60_000.0, north_m: 60_000.0, east_m: 60_000.0, south_m: 0.0, cinematic_south_m: 60_000.0 };
+    /// No reach: the sea ends with the terrain grid on every side.
+    pub const NONE: SeaReach = SeaReach { west_m: 0.0, north_m: 0.0, east_m: 0.0, south_m: 0.0, cinematic_south_m: 0.0 };
+}
+
+/// The sea's reach of this process's city ([`CityId::sea_reach`]), resolved once.
+pub fn sea_reach() -> SeaReach {
+    static REACH: OnceLock<SeaReach> = OnceLock::new();
+    *REACH.get_or_init(|| CITY.get().cloned().or_else(|| requested().ok()).map_or(SeaReach::NONE, |c| c.sea_reach()))
+}
+
 /// Tests: pin this process's packs before anything reads them (as
 /// `groundscale::pin`), to run San Francisco's data as a city without some
 /// of its content. Panics when the process already uses another list.
@@ -411,6 +458,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// San Francisco's sea reach is the water shader's old literals; another
+    /// city has none on any side.
+    #[test]
+    fn the_seas_reach_is_san_franciscos_or_none() {
+        let sf = CityId::sf().sea_reach();
+        assert_eq!(sf, SeaReach::SF);
+        assert_eq!([sf.west_m, sf.north_m, sf.east_m, sf.south_m, sf.cinematic_south_m], [60000.0, 60000.0, 60000.0, 0.0, 60000.0]);
+        let other = CityId::parse("testville").unwrap().sea_reach();
+        assert_eq!(other, SeaReach::NONE);
+        assert_eq!([other.west_m, other.north_m, other.east_m, other.south_m, other.cinematic_south_m], [0.0; 5]);
     }
 
     #[test]

@@ -26,6 +26,9 @@ pub struct CaStandards {
     metric: HashMap<String, serde_json::Value>,
     /// Every id the table lists, verified or not: what a deviation may name.
     known: HashSet<String>,
+    /// The borrowing jurisdiction and the ids its record lists, when the
+    /// table is read under a [`TableNotYetAuthored`] record that lists them.
+    borrowed: Option<(&'static str, &'static [&'static str])>,
 }
 
 /// Lane of an SF city street with no survey: SF Better Streets' 10 ft
@@ -37,8 +40,17 @@ pub const STATE_LANE_ID: &str = "travel-lane-width-state-highway-min";
 pub const STATE_URBAN_LANE_ID: &str = "travel-lane-width-state-highway-urban-low-speed-min";
 
 impl CaStandards {
+    /// The table the city of `paths` may read ([`table_for`]): its
+    /// jurisdiction's own (San Francisco: California's, as before), or the one
+    /// an approved [`TableNotYetAuthored`] record lets its jurisdiction borrow.
     pub fn load(paths: &DataPaths) -> Result<Self> {
-        let p = paths.repo_root.join("scripts/world-data/sources/california-street-standards.json");
+        Self::load_in(paths, paths.city.jurisdiction(), JURISDICTION_TABLE_DEVIATIONS)
+    }
+
+    /// `load` for a city of `jurisdiction` over `registry` (tests name both).
+    pub fn load_in(paths: &DataPaths, jurisdiction: Option<&str>, registry: &[TableNotYetAuthored]) -> Result<Self> {
+        let table = table_for(paths.city.as_str(), jurisdiction, registry)?;
+        let p = paths.repo_root.join(table.file());
         let bytes = std::fs::read(&p).with_context(|| format!("reading {}", p.display()))?;
         let src: Source = serde_json::from_slice(&bytes)?;
         let known = src.entries.iter().map(|e| e.id.clone()).collect();
@@ -47,11 +59,29 @@ impl CaStandards {
             .into_iter()
             .filter_map(|e| e.metric_value.filter(|v| !v.is_null()).map(|v| (e.id, v)))
             .collect();
-        Ok(Self { metric, known })
+        let mut out = Self { metric, known, borrowed: None };
+        if let TableUse::Borrowed { record, .. } = table {
+            out.check_table_record(record)?;
+            if let BorrowedIds::Listed(ids) = record.borrowed {
+                out.borrowed = Some((record.jurisdiction, ids));
+            }
+        }
+        Ok(out)
+    }
+
+    /// A table borrowed under a record that lists its ids gives no other id.
+    fn may_read(&self, id: &str) -> Result<()> {
+        match self.borrowed {
+            Some((jurisdiction, ids)) if !ids.contains(&id) => Err(anyhow!(
+                "street standard \"{id}\" is not among the ids the '{TABLE_NOT_YET_AUTHORED}' record of jurisdiction \"{jurisdiction}\" borrows"
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// `caMetric(id)` for a scalar entry. Errors when the source has no verified number.
     pub fn metric(&self, id: &str) -> Result<f64> {
+        self.may_read(id)?;
         self.metric
             .get(id)
             .and_then(|v| v.as_f64())
@@ -60,6 +90,7 @@ impl CaStandards {
 
     /// `caMetric(id, key)` for an entry whose metric is an object: the number under `key`.
     pub fn metric_key(&self, id: &str, key: &str) -> Result<f64> {
+        self.may_read(id)?;
         self.metric
             .get(id)
             .and_then(|v| v.get(key))
@@ -69,6 +100,7 @@ impl CaStandards {
 
     /// `caMetric(id, key)` for a `[lo, hi]` range under `key`.
     pub fn metric_range(&self, id: &str, key: &str) -> Result<[f64; 2]> {
+        self.may_read(id)?;
         let v = self
             .metric
             .get(id)
@@ -416,6 +448,276 @@ impl CaStandards {
             }
         }
         Ok(())
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Blanket record: 'jurisdiction table not yet authored'. A city whose
+// jurisdiction has no cited table of its own yet may read another
+// jurisdiction's table whole under ONE record of this type, instead of one
+// deviation entry per borrowed value. The record is the owner's to create;
+// it names who approved it and when, what is borrowed, and how it retires.
+// A jurisdiction with neither a table nor a record reads nothing.
+// ---------------------------------------------------------------------------
+
+/// The record type's name, as messages and the documentation spell it.
+pub const TABLE_NOT_YET_AUTHORED: &str = "jurisdiction table not yet authored";
+
+/// The jurisdictions whose own cited table this build holds: the id, and the
+/// table's file from the repository root.
+pub const JURISDICTION_TABLES: &[(&str, &str)] = &[("california", "scripts/world-data/sources/california-street-standards.json")];
+
+/// The table file of a jurisdiction that has its own.
+pub fn own_table(jurisdiction: &str) -> Option<&'static str> {
+    JURISDICTION_TABLES.iter().find(|(j, _)| *j == jurisdiction).map(|(_, f)| *f)
+}
+
+/// What a 'jurisdiction table not yet authored' record borrows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BorrowedIds {
+    /// Every standard id the game consumes ('all consumed ids').
+    AllConsumed,
+    /// These standard ids of the borrowed table, and no other.
+    Listed(&'static [&'static str]),
+}
+
+/// One blanket record: the jurisdiction's own table is not yet authored, so
+/// its cities read `borrowed_table` until it is.
+#[derive(Clone, Copy, Debug)]
+pub struct TableNotYetAuthored {
+    /// The jurisdiction that has no table of its own yet.
+    pub jurisdiction: &'static str,
+    /// The jurisdiction whose table is borrowed (an id of `JURISDICTION_TABLES`).
+    pub borrowed_table: &'static str,
+    /// The standard ids borrowed, or all the game consumes.
+    pub borrowed: BorrowedIds,
+    /// Who approved it: a role, never a person's name or address.
+    pub approved_by: &'static str,
+    /// When (YYYY-MM-DD).
+    pub approved_on: &'static str,
+    /// How and by when the record retires (the jurisdiction's own table
+    /// replaces it). Required.
+    pub retire_by: &'static str,
+}
+
+/// The game's blanket records. None: every city this build defines has its
+/// jurisdiction's own table.
+pub const JURISDICTION_TABLE_DEVIATIONS: &[TableNotYetAuthored] = &[];
+
+/// The table a city may read.
+#[derive(Clone, Copy, Debug)]
+pub enum TableUse<'a> {
+    /// The jurisdiction's own table.
+    Own { jurisdiction: &'a str, file: &'static str },
+    /// Another jurisdiction's, under an approved record.
+    Borrowed { record: &'a TableNotYetAuthored, file: &'static str },
+    /// The city's definition names no jurisdiction (a city this build does
+    /// not define: a generated test fixture). It reads the default table as
+    /// before the record type existed, and eo-app says so at start. A city
+    /// that is given a jurisdiction leaves this case for good.
+    Unassigned { file: &'static str },
+}
+
+impl TableUse<'_> {
+    /// The table's file from the repository root.
+    pub fn file(&self) -> &'static str {
+        match self {
+            TableUse::Own { file, .. } | TableUse::Borrowed { file, .. } | TableUse::Unassigned { file } => file,
+        }
+    }
+}
+
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10 && b.iter().enumerate().all(|(i, c)| if i == 4 || i == 7 { *c == b'-' } else { c.is_ascii_digit() })
+}
+
+fn is_id(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// The check of one record, without its table: a jurisdiction id that has no
+/// table of its own, a borrowed table this build holds, `approved_by` (no
+/// address), `approved_on` as a date, a retire-by note, and a listed id set
+/// that is neither empty nor repeats an id.
+pub fn check_table_record(r: &TableNotYetAuthored) -> Result<()> {
+    let j = r.jurisdiction;
+    if !is_id(j) {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record: jurisdiction id \"{j}\" must be lowercase letters, digits and hyphens"));
+    }
+    if own_table(j).is_some() {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\": the jurisdiction has its own table; retire the record"));
+    }
+    if own_table(r.borrowed_table).is_none() {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" borrows \"{}\", a table this build does not hold", r.borrowed_table));
+    }
+    if r.approved_by.trim().is_empty() || r.approved_by.contains('@') {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" needs approved_by (a role, no address)"));
+    }
+    if !is_date(r.approved_on) {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" needs approved_on as YYYY-MM-DD"));
+    }
+    if r.retire_by.trim().is_empty() {
+        return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" needs a retire-by note"));
+    }
+    if let BorrowedIds::Listed(ids) = r.borrowed {
+        if ids.is_empty() {
+            return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" lists no borrowed id (name them, or all consumed ids)"));
+        }
+        let mut seen = HashSet::new();
+        for id in ids {
+            if id.trim().is_empty() || !seen.insert(*id) {
+                return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{j}\" lists \"{id}\" twice or blank"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The check of a registry: every record passes `check_table_record`, and a
+/// jurisdiction has one record at most (the record is a blanket one).
+pub fn check_table_records(registry: &[TableNotYetAuthored]) -> Result<()> {
+    let mut seen = HashSet::new();
+    for r in registry {
+        check_table_record(r)?;
+        if !seen.insert(r.jurisdiction) {
+            return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' is recorded twice for \"{}\"", r.jurisdiction));
+        }
+    }
+    Ok(())
+}
+
+/// The table `city`, of `jurisdiction`, may read over `registry`: the
+/// jurisdiction's own; else the one its record borrows (the registry must
+/// pass `check_table_records`); else an error that names the city, the
+/// jurisdiction and the two ways out. A city with no jurisdiction is
+/// `TableUse::Unassigned`.
+pub fn table_for<'a>(city: &str, jurisdiction: Option<&'a str>, registry: &'a [TableNotYetAuthored]) -> Result<TableUse<'a>> {
+    let Some(j) = jurisdiction else {
+        return Ok(TableUse::Unassigned { file: JURISDICTION_TABLES[0].1 });
+    };
+    if let Some(file) = own_table(j) {
+        return Ok(TableUse::Own { jurisdiction: j, file });
+    }
+    check_table_records(registry)?;
+    match registry.iter().find(|r| r.jurisdiction == j) {
+        Some(record) => Ok(TableUse::Borrowed { record, file: own_table(record.borrowed_table).expect("checked") }),
+        None => Err(anyhow!(
+            "city \"{city}\": its jurisdiction \"{j}\" has no street-standards table of its own and no approved '{TABLE_NOT_YET_AUTHORED}' record; \
+             author the table, or have the owner record the blanket deviation in JURISDICTION_TABLE_DEVIATIONS (native/eo-data/src/standards.rs)"
+        )),
+    }
+}
+
+/// The table this build lets `city` read, over the game's records.
+pub fn table_of(city: &crate::city::CityId) -> Result<TableUse<'static>> {
+    table_for(city.as_str(), city.jurisdiction(), JURISDICTION_TABLE_DEVIATIONS)
+}
+
+/// The file (from the repository root) of the table the city of `paths` may
+/// read: for a reader that parses the cited source itself.
+pub fn table_file(paths: &DataPaths) -> Result<std::path::PathBuf> {
+    Ok(paths.repo_root.join(table_of(&paths.city)?.file()))
+}
+
+impl CaStandards {
+    /// The check of a record against the table it borrows: every listed id is
+    /// one the table has.
+    pub fn check_table_record(&self, r: &TableNotYetAuthored) -> Result<()> {
+        check_table_record(r)?;
+        if let BorrowedIds::Listed(ids) = r.borrowed {
+            if let Some(id) = ids.iter().find(|id| !self.known.contains(**id)) {
+                return Err(anyhow!("'{TABLE_NOT_YET_AUTHORED}' record of \"{}\" lists unknown standard \"{id}\"", r.jurisdiction));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod table_record_tests {
+    use super::*;
+
+    const OK: TableNotYetAuthored = TableNotYetAuthored {
+        jurisdiction: "testland",
+        borrowed_table: "california",
+        borrowed: BorrowedIds::AllConsumed,
+        approved_by: "user (chat)",
+        approved_on: "2026-11-24",
+        retire_by: "when testland's own table is authored",
+    };
+
+    #[test]
+    fn the_game_records_no_blanket_deviation_and_its_registry_is_well_formed() {
+        assert!(JURISDICTION_TABLE_DEVIATIONS.is_empty(), "a record is the owner's to add");
+        check_table_records(JURISDICTION_TABLE_DEVIATIONS).unwrap();
+        assert_eq!(JURISDICTION_TABLES, &[("california", "scripts/world-data/sources/california-street-standards.json")]);
+    }
+
+    #[test]
+    fn a_record_needs_every_field() {
+        check_table_record(&OK).unwrap();
+        check_table_record(&TableNotYetAuthored { borrowed: BorrowedIds::Listed(&[CITY_LANE_ID, STATE_LANE_ID]), ..OK }).unwrap();
+        let bad: &[(&str, TableNotYetAuthored)] = &[
+            ("no jurisdiction", TableNotYetAuthored { jurisdiction: "", ..OK }),
+            ("a jurisdiction that is not an id", TableNotYetAuthored { jurisdiction: "Test Land", ..OK }),
+            ("a jurisdiction with its own table", TableNotYetAuthored { jurisdiction: "california", ..OK }),
+            ("a table this build does not hold", TableNotYetAuthored { borrowed_table: "elsewhere", ..OK }),
+            ("its own missing table", TableNotYetAuthored { borrowed_table: "testland", ..OK }),
+            ("no approver", TableNotYetAuthored { approved_by: " ", ..OK }),
+            ("an address", TableNotYetAuthored { approved_by: "someone@example.org", ..OK }),
+            ("no date", TableNotYetAuthored { approved_on: "", ..OK }),
+            ("a date that is not YYYY-MM-DD", TableNotYetAuthored { approved_on: "24/11/2026", ..OK }),
+            ("no retire-by note", TableNotYetAuthored { retire_by: "  ", ..OK }),
+            ("an empty id list", TableNotYetAuthored { borrowed: BorrowedIds::Listed(&[]), ..OK }),
+            ("a repeated id", TableNotYetAuthored { borrowed: BorrowedIds::Listed(&[CITY_LANE_ID, CITY_LANE_ID]), ..OK }),
+            ("a blank id", TableNotYetAuthored { borrowed: BorrowedIds::Listed(&[""]), ..OK }),
+        ];
+        for (what, r) in bad {
+            let e = check_table_record(r).err().unwrap_or_else(|| panic!("{what} must be refused")).to_string();
+            assert!(e.contains(TABLE_NOT_YET_AUTHORED), "{what}: {e}");
+        }
+        assert!(check_table_records(&[OK, OK]).is_err(), "one blanket record a jurisdiction");
+        check_table_records(&[OK, TableNotYetAuthored { jurisdiction: "otherland", ..OK }]).unwrap();
+    }
+
+    #[test]
+    fn the_lookup_gives_the_own_table_the_borrowed_one_or_a_clear_error() {
+        // its own table: no record is consulted, not even a malformed one.
+        let broken = [TableNotYetAuthored { retire_by: "", ..OK }];
+        for registry in [&[][..], &[OK][..], &broken[..]] {
+            match table_for("sf", Some("california"), registry).unwrap() {
+                TableUse::Own { jurisdiction, file } => assert_eq!((jurisdiction, file), ("california", JURISDICTION_TABLES[0].1)),
+                other => panic!("{other:?}"),
+            }
+        }
+        // a record: the borrowed table.
+        match table_for("testville", Some("testland"), &[OK]).unwrap() {
+            TableUse::Borrowed { record, file } => assert_eq!((record.jurisdiction, file), ("testland", JURISDICTION_TABLES[0].1)),
+            other => panic!("{other:?}"),
+        }
+        // neither: an error naming the city, the jurisdiction and the record type.
+        for registry in [&[][..], &[TableNotYetAuthored { jurisdiction: "otherland", ..OK }][..]] {
+            let e = table_for("testville", Some("testland"), registry).unwrap_err().to_string();
+            assert!(e.contains("\"testville\"") && e.contains("\"testland\"") && e.contains(TABLE_NOT_YET_AUTHORED) && e.contains("no street-standards table"), "{e}");
+        }
+        // a malformed record lends nothing.
+        assert!(table_for("testville", Some("testland"), &broken).is_err());
+        // a city with no jurisdiction is told apart from both.
+        assert!(matches!(table_for("fixture", None, &[OK]).unwrap(), TableUse::Unassigned { .. }));
+    }
+
+    #[test]
+    fn san_francisco_reads_californias_table_over_the_games_records() {
+        let sf = crate::city::CityId::sf();
+        assert_eq!(sf.jurisdiction(), Some("california"));
+        match table_of(&sf).unwrap() {
+            TableUse::Own { jurisdiction, file } => assert_eq!((jurisdiction, file), ("california", "scripts/world-data/sources/california-street-standards.json")),
+            other => panic!("{other:?}"),
+        }
+        let other = crate::city::CityId::parse("testville").unwrap();
+        assert_eq!(other.jurisdiction(), None);
+        assert!(matches!(table_of(&other).unwrap(), TableUse::Unassigned { .. }));
     }
 }
 

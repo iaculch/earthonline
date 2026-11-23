@@ -34,7 +34,8 @@ pub struct Standards {
 
 impl Standards {
     pub fn load(paths: &DataPaths) -> Result<Self> {
-        let p = paths.repo_root.join("scripts/world-data/sources/california-street-standards.json");
+        // the table the city may read (San Francisco: California's, as before).
+        let p = eo_data::standards::table_file(paths)?;
         let bytes = std::fs::read(&p).with_context(|| format!("reading {}", p.display()))?;
         Self::parse(&bytes)
     }

@@ -121,6 +121,11 @@ fn shader_source_with_cove(cove_detail: bool, bits: crate::water::ShaderBits) ->
 /// `shader_source_with_cove` over a given water.wgsl (`city_wgsl`: the file
 /// itself for San Francisco).
 pub(crate) fn shader_source_of(cove_detail: bool, bits: crate::water::ShaderBits, water_wgsl: &str) -> String {
+    shader_source_from(&crate::water::common_source(cove_detail, bits), water_wgsl)
+}
+
+/// `shader_source_of` over a given common part (water.rs `common_source`).
+pub(crate) fn shader_source_from(common: &str, water_wgsl: &str) -> String {
     format!(
         "{}
 {}
@@ -129,7 +134,7 @@ pub(crate) fn shader_source_of(cove_detail: bool, bits: crate::water::ShaderBits
 {}
 {}
 {}",
-        crate::water::common_source(cove_detail, bits),
+        common,
         crate::look::look_common_source(),
         include_str!("sky_light_core.wgsl"),
         crate::look::LOOK_EXT_WGSL, // group 1 bindings 12-18

@@ -1521,6 +1521,19 @@ fn city_flag(a: &[String]) -> Result<()> {
         if !city.has(eo_data::city::Pack::StreetContract) {
             eprintln!("city: {city} has no drawn-street contract: streets are off, as with --no-streets");
         }
+        // the street-standards table the city reads (eo-data `standards::table_for`).
+        match eo_data::standards::table_of(&city)? {
+            eo_data::standards::TableUse::Own { .. } => {}
+            eo_data::standards::TableUse::Borrowed { record, .. } => eprintln!(
+                "city: {city} reads the street standards of \"{}\" under the '{}' record of \"{}\" (approved {}; retire: {})",
+                record.borrowed_table,
+                eo_data::standards::TABLE_NOT_YET_AUTHORED,
+                record.jurisdiction,
+                record.approved_on,
+                record.retire_by
+            ),
+            eo_data::standards::TableUse::Unassigned { file } => eprintln!("city: {city} names no street-standards jurisdiction: it reads {file} as a city this build does not define"),
+        }
     }
     Ok(())
 }
