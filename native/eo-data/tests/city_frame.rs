@@ -148,6 +148,63 @@ fn another_citys_grid_loads_on_its_own_version_datum_and_frame() {
     assert!(ElevationGrid::decode(&eoel(&header(ELEVATION_GRID_VERSION, r#","mslAboveDatumM":0.0,"mslAboveNavd88M":0.969"#), &g, &t)).is_err());
 }
 
+/// A header of the city-neutral version names its own datum and mean sea
+/// level above it: without them it is refused, never set on San Francisco's
+/// offset. San Francisco's version alone may leave them out (the test above).
+#[test]
+fn a_city_neutral_header_without_its_datum_offset_is_refused() {
+    let (g, t) = planes();
+    let refused = |datum: &str| format!("{:#}", ElevationGrid::decode(&eoel(&header(ELEVATION_GRID_VERSION, datum), &g, &t)).err().unwrap_or_else(|| panic!("refused: {datum:?}")));
+    // no offset, with or without a datum's name.
+    for datum in ["", r#","verticalDatum":"AHD""#, r#","verticalDatum":"AHD","mslAboveDatumM":null"#] {
+        let e = refused(datum);
+        assert!(e.contains(ELEVATION_GRID_VERSION), "{datum}: {e}");
+        assert!(e.contains(if datum.is_empty() { "verticalDatum" } else { "mslAboveDatumM" }), "{datum}: {e}");
+    }
+    // an offset on a datum the header does not name.
+    for datum in [r#","mslAboveDatumM":0.0"#, r#","verticalDatum":"","mslAboveDatumM":0.0"#, r#","verticalDatum":" ","mslAboveDatumM":0.0"#] {
+        let e = refused(datum);
+        assert!(e.contains("verticalDatum") && e.contains(ELEVATION_GRID_VERSION), "{datum}: {e}");
+    }
+    // both named: it loads on its own offset, zero included.
+    let grid = ElevationGrid::decode(&eoel(&header(ELEVATION_GRID_VERSION, r#","verticalDatum":"AHD","mslAboveDatumM":0.25"#), &g, &t)).expect("named");
+    assert_eq!(grid.datum_to_game_y, -(0.25 - SEA_LEVEL_Y));
+    assert_ne!(grid.datum_to_game_y, NAVD88_TO_GAME_Y);
+}
+
+/// A city's grid is of its own version: San Francisco reads San Francisco's
+/// alone, as before the city-neutral one existed, and no other city reads
+/// San Francisco's (whose header may leave the offset to its constant).
+#[test]
+fn a_citys_grid_is_of_that_citys_version() {
+    let (g, t) = planes();
+    let sf = CityId::sf();
+    let other = CityId::parse("testville").unwrap();
+    assert_eq!(ElevationMeta::version_of(&sf), SF_ELEVATION_GRID_VERSION);
+    assert_eq!(ElevationMeta::version_of(&other), ELEVATION_GRID_VERSION);
+    let sf_grid = ElevationGrid::decode(&eoel(&header(SF_ELEVATION_GRID_VERSION, ""), &g, &t)).unwrap();
+    let neutral = ElevationGrid::decode(&eoel(&header(ELEVATION_GRID_VERSION, r#","verticalDatum":"AHD","mslAboveDatumM":0.0"#), &g, &t)).unwrap();
+    sf_grid.meta.check_version_of(&sf).unwrap();
+    neutral.meta.check_version_of(&other).unwrap();
+    let e = format!("{:#}", sf_grid.meta.check_version_of(&other).unwrap_err());
+    assert!(e.contains("\"testville\"") && e.contains(SF_ELEVATION_GRID_VERSION) && e.contains(ELEVATION_GRID_VERSION), "{e}");
+    let e = format!("{:#}", neutral.meta.check_version_of(&sf).unwrap_err());
+    assert!(e.contains("\"sf\"") && e.contains(SF_ELEVATION_GRID_VERSION) && e.contains(ELEVATION_GRID_VERSION), "{e}");
+    // through the loader: the real San Francisco grid passes, and a
+    // San Francisco-versioned file in another city's folder does not.
+    let p = DataPaths::discover().expect("repo data");
+    assert_eq!(ElevationGrid::load(&p).expect("san francisco's grid").meta.version, SF_ELEVATION_GRID_VERSION);
+    let root = scratch("grid-version");
+    std::fs::create_dir_all(root.join("public/data/testville")).unwrap();
+    let paths = DataPaths::for_city(&root, "testville").unwrap();
+    std::fs::write(paths.city_file("elevation.bin.gz"), eoel(&header(SF_ELEVATION_GRID_VERSION, ""), &g, &t)).unwrap();
+    let e = format!("{:#}", ElevationGrid::load(&paths).err().expect("not this city's version"));
+    assert!(e.contains("\"testville\"") && e.contains(ELEVATION_GRID_VERSION), "{e}");
+    std::fs::write(paths.city_file("elevation.bin.gz"), eoel(&header(ELEVATION_GRID_VERSION, r#","verticalDatum":"AHD","mslAboveDatumM":0.0"#), &g, &t)).unwrap();
+    assert_eq!(ElevationGrid::load(&paths).expect("its own version").datum_to_game_y, SEA_LEVEL_Y);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 #[test]
 fn another_citys_frame_and_site_come_from_its_own_city_file() {
     let root = scratch("testville");

@@ -1532,7 +1532,7 @@ fn city_flag(a: &[String]) -> Result<()> {
                 record.approved_on,
                 record.retire_by
             ),
-            eo_data::standards::TableUse::Unassigned { file } => eprintln!("city: {city} names no street-standards jurisdiction: it reads {file} as a city this build does not define"),
+            eo_data::standards::TableUse::Unassigned { file } => eprintln!("city: {city} is the generated test fixture and names no street-standards jurisdiction: it reads {file}"),
         }
     }
     Ok(())

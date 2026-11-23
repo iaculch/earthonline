@@ -18,11 +18,11 @@ fn scratch(tag: &str) -> PathBuf {
 #[test]
 fn the_fixture_city_loads_from_its_two_files_alone() {
     let root = scratch("loads");
-    let s = fixture::write(&root, "fixture", None).unwrap();
+    let s = fixture::write(&root, fixture::CITY_ID, None).unwrap();
     let names: Vec<String> = std::fs::read_dir(root.join("public/data/fixture")).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names.len(), 2, "{names:?}");
     assert!(!root.join("public/data/sf").exists());
-    let p = DataPaths::for_city(&root, "fixture").unwrap();
+    let p = DataPaths::for_city(&root, fixture::CITY_ID).unwrap();
     assert!(!p.city.requires_footprint_pack() && p.city.packs().is_empty());
 
     // the extract alone: no footprint pack, no supplement.

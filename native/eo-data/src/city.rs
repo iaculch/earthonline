@@ -103,7 +103,9 @@ impl CityId {
     /// cited table the city reads (`standards::table_for`): the
     /// jurisdiction's own, or the one an approved 'jurisdiction table not
     /// yet authored' record lets it borrow. None for a city this build does
-    /// not define. A later city gets its jurisdiction here.
+    /// not define, which then reads no table at all (`table_for` refuses
+    /// it; only the generated test fixture is let through). A later city
+    /// gets its jurisdiction here.
     pub fn jurisdiction(&self) -> Option<&'static str> {
         (self.0 == DEFAULT).then_some("california")
     }

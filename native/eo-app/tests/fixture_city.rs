@@ -25,7 +25,8 @@ use eo_data::{DataPaths, fixture};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-const ID: &str = "fixture";
+/// The reserved id: the one undefined city the standards table lets through.
+const ID: &str = fixture::CITY_ID;
 
 struct Fx {
     root: PathBuf,

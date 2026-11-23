@@ -694,8 +694,10 @@ pub const ELEVATION_GRID_VERSION: &str = "eo-elevation-grid-v2";
 pub const ELEVATION_GRID_VERSIONS: &[&str] = &[SF_ELEVATION_GRID_VERSION, ELEVATION_GRID_VERSION];
 /// Game y of NAVD88 zero at San Francisco (`SF_ELEVATION_NAVD88_TO_GAME_Y`):
 /// mean sea level is 0.969 m above NAVD88 there (NOAA station 9414290). The
-/// offset of a grid whose header names none (`ElevationGrid::datum_to_game_y`
-/// is the one a loaded grid uses), and of the far shore's USGS DEM.
+/// offset of a San Francisco grid (`SF_ELEVATION_GRID_VERSION`) whose header
+/// names none (`ElevationGrid::datum_to_game_y` is the one a loaded grid
+/// uses), and of the far shore's USGS DEM. A grid of the city-neutral
+/// version never gets it: `ElevationGrid::decode` requires its header's own.
 pub const NAVD88_TO_GAME_Y: f64 = -(0.969 + 0.55);
 /// `SF_ELEVATION_SEA_FLOOR_Y`.
 pub const SEA_FLOOR_Y: f64 = -0.55 - 2.5;
@@ -715,20 +717,42 @@ pub struct ElevationMeta {
     pub height: usize,
     pub nodata: i32,
     /// The datum the heights are above (`verticalDatum`: "NAVD88" for San
-    /// Francisco); None where the header names none.
+    /// Francisco); None where the header names none (San Francisco's version
+    /// only: `ElevationGrid::decode` requires it under the city-neutral one).
     #[serde(rename = "verticalDatum", default)]
     pub vertical_datum: Option<String>,
     /// Mean sea level above that datum, metres (`mslAboveDatumM`; San
     /// Francisco's header writes it as `mslAboveNavd88M`). 0 for a datum that
-    /// is mean sea level itself. None where the header names none.
+    /// is mean sea level itself. None where the header names none (San
+    /// Francisco's version only, as `vertical_datum`).
     #[serde(rename = "mslAboveDatumM", alias = "mslAboveNavd88M", default)]
     pub msl_above_datum_m: Option<f64>,
 }
 
 impl ElevationMeta {
+    /// The version string a city's grid is written under: San Francisco's
+    /// own for San Francisco, the city-neutral one for every other city.
+    pub fn version_of(city: &CityId) -> &'static str {
+        if city.as_str() == city::DEFAULT { SF_ELEVATION_GRID_VERSION } else { ELEVATION_GRID_VERSION }
+    }
+
+    /// The header is of `city`'s version (`version_of`). San Francisco reads
+    /// its own version alone, as before the city-neutral one existed; no
+    /// other city reads San Francisco's, whose header may leave the datum
+    /// offset to San Francisco's constant. `ElevationGrid::load` checks it.
+    pub fn check_version_of(&self, city: &CityId) -> Result<()> {
+        let want = Self::version_of(city);
+        if self.version != want {
+            bail!("elevation grid of city \"{city}\": version {} is not the one that city's grid is written under ({want})", self.version);
+        }
+        Ok(())
+    }
+
     /// Game y of the datum's zero: mean sea level is game y `SEA_LEVEL_Y`, so
     /// the datum's zero lies `msl_above_datum_m` below it. A header that names
-    /// no offset keeps `NAVD88_TO_GAME_Y`. San Francisco's header
+    /// no offset keeps `NAVD88_TO_GAME_Y`: that is San Francisco's version
+    /// alone, since `ElevationGrid::decode` refuses a city-neutral header
+    /// without one. San Francisco's header
     /// (0.9690000000000001) gives that constant bit for bit (eo-data
     /// tests/real_data.rs asserts it).
     pub fn datum_to_game_y(&self) -> f64 {
@@ -759,6 +783,7 @@ pub struct ElevationGrid {
 impl ElevationGrid {
     pub fn load(paths: &DataPaths) -> Result<Self> {
         let mut g = Self::decode(&read_maybe_gzip(&paths.city_file("elevation.bin.gz"))?)?;
+        g.meta.check_version_of(&paths.city)?;
         // the grid's horizontal frame scaled (origin and cell), its heights not:
         // the ground under a scaled street is the ground that was under the real one.
         let gs = groundscale::scale();
@@ -785,6 +810,19 @@ impl ElevationGrid {
         if let Some(msl) = meta.msl_above_datum_m {
             if !msl.is_finite() {
                 bail!("elevation grid: mean sea level above the datum is {msl}");
+            }
+        }
+        // The city-neutral version names its own datum and offset: without
+        // them the heights would sit on San Francisco's (`NAVD88_TO_GAME_Y`).
+        if meta.version == ELEVATION_GRID_VERSION {
+            if meta.vertical_datum.as_deref().is_none_or(|d| d.trim().is_empty()) {
+                bail!("elevation grid: a {ELEVATION_GRID_VERSION} header must name its vertical datum (verticalDatum)");
+            }
+            if meta.msl_above_datum_m.is_none() {
+                bail!(
+                    "elevation grid: a {ELEVATION_GRID_VERSION} header must name mean sea level above its datum, metres (mslAboveDatumM; 0 for a datum that is mean sea level); \
+                     only {SF_ELEVATION_GRID_VERSION} may leave it out"
+                );
             }
         }
         let datum_to_game_y = meta.datum_to_game_y();

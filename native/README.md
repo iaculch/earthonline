@@ -882,12 +882,16 @@ read; San Francisco's needs no file):
 - **Vertical datum.** The elevation grid's header names the datum
   (`verticalDatum`) and mean sea level above it (`mslAboveDatumM`; San
   Francisco's header spells it `mslAboveNavd88M`). Mean sea level is game y
-  -0.55 in every city, so the datum's zero is that far below it. A header
-  without the offset keeps San Francisco's.
+  -0.55 in every city, so the datum's zero is that far below it. Only a
+  header of San Francisco's version may leave the offset out (it keeps San
+  Francisco's); a city-neutral header without `verticalDatum` and
+  `mslAboveDatumM` is refused.
 - **Elevation container.** `ElevationGrid::decode` reads the `EOEL`
   container under the version strings in `ELEVATION_GRID_VERSIONS`:
   San Francisco's `sf-elevation-3dep-cudem-v2` and the city-neutral
   `eo-elevation-grid-v2`. The layout is the same under both.
+  `ElevationGrid::load` takes each city's own: San Francisco's for San
+  Francisco, the city-neutral one for every other city.
 - **Sun, moon and stars.** `eo_look::sun::site()` is the latitude, longitude
   and clock offset from UTC the sun and the moon are computed for, and the
   latitude of the star field's pole. eo-app installs the city's at start:
@@ -918,9 +922,11 @@ read; San Francisco's needs no file):
   who approved it and when, the standard ids borrowed or all the game
   consumes, and a retire-by note); with neither, `CaStandards::load` is an
   error naming the city and the jurisdiction. No record exists today. A
-  city the build does not define (a test fixture) names no jurisdiction; it
-  reads the default table as before and eo-app says so in one line at
-  start.
+  city the build does not define names no jurisdiction and reads no table:
+  `CaStandards::load` and eo-app's start are an error naming the city and
+  `CityId::jurisdiction`. The one exception is the generated test fixture
+  under its reserved id (`eo_data::fixture::CITY_ID`), which reads the
+  default table as before; eo-app says so in one line at start.
 
 **Content packs.** Content this build holds for one city only is listed on
 the city's definition as content packs (`eo_data::city::Pack`,

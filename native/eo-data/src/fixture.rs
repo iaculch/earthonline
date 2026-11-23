@@ -30,6 +30,13 @@ use flate2::{Compression, write::GzEncoder};
 use std::io::Write;
 use std::path::Path;
 
+/// The id the generated fixture city is written and run under. It is
+/// reserved: the one id with no jurisdiction that `standards::table_for`
+/// still lets read the default street-standards table
+/// (`TableUse::Unassigned`). Any other city this build does not define is
+/// refused there.
+pub const CITY_ID: &str = "fixture";
+
 /// The fixture's projection centre (degrees north, degrees east).
 pub const CENTRE: (f64, f64) = (-33.87, 151.21);
 /// Metres per degree of latitude in the fixture's `meta`.

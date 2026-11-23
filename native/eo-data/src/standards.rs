@@ -511,10 +511,10 @@ pub enum TableUse<'a> {
     Own { jurisdiction: &'a str, file: &'static str },
     /// Another jurisdiction's, under an approved record.
     Borrowed { record: &'a TableNotYetAuthored, file: &'static str },
-    /// The city's definition names no jurisdiction (a city this build does
-    /// not define: a generated test fixture). It reads the default table as
-    /// before the record type existed, and eo-app says so at start. A city
-    /// that is given a jurisdiction leaves this case for good.
+    /// The generated test fixture (`fixture::CITY_ID`), whose definition
+    /// names no jurisdiction: it reads the default table as before the
+    /// record type existed, and eo-app says so at start. No other city gets
+    /// this case: one with no jurisdiction is an error in `table_for`.
     Unassigned { file: &'static str },
 }
 
@@ -590,11 +590,22 @@ pub fn check_table_records(registry: &[TableNotYetAuthored]) -> Result<()> {
 /// The table `city`, of `jurisdiction`, may read over `registry`: the
 /// jurisdiction's own; else the one its record borrows (the registry must
 /// pass `check_table_records`); else an error that names the city, the
-/// jurisdiction and the two ways out. A city with no jurisdiction is
-/// `TableUse::Unassigned`.
+/// jurisdiction and the two ways out. A city with no jurisdiction reads no
+/// table: an error that names the city and where it gets its jurisdiction.
+/// The one exception is the generated test fixture (`fixture::CITY_ID`),
+/// which is `TableUse::Unassigned`.
 pub fn table_for<'a>(city: &str, jurisdiction: Option<&'a str>, registry: &'a [TableNotYetAuthored]) -> Result<TableUse<'a>> {
     let Some(j) = jurisdiction else {
-        return Ok(TableUse::Unassigned { file: JURISDICTION_TABLES[0].1 });
+        if city == crate::fixture::CITY_ID {
+            return Ok(TableUse::Unassigned { file: JURISDICTION_TABLES[0].1 });
+        }
+        return Err(anyhow!(
+            "city \"{city}\": this build does not define it, so it names no street-standards jurisdiction and reads no table \
+             (another jurisdiction's values are not its own); give the city its jurisdiction in CityId::jurisdiction \
+             (native/eo-data/src/city.rs), with that jurisdiction's own table or an approved '{TABLE_NOT_YET_AUTHORED}' record. \
+             Only the generated test fixture (\"{}\") reads the default table without one",
+            crate::fixture::CITY_ID
+        ));
     };
     if let Some(file) = own_table(j) {
         return Ok(TableUse::Own { jurisdiction: j, file });
@@ -703,8 +714,16 @@ mod table_record_tests {
         }
         // a malformed record lends nothing.
         assert!(table_for("testville", Some("testland"), &broken).is_err());
-        // a city with no jurisdiction is told apart from both.
+        // the generated fixture, with no jurisdiction, is told apart from both.
         assert!(matches!(table_for("fixture", None, &[OK]).unwrap(), TableUse::Unassigned { .. }));
+        assert_eq!(crate::fixture::CITY_ID, "fixture");
+        // any other city with no jurisdiction reads nothing, whatever the records.
+        for registry in [&[][..], &[OK][..]] {
+            for city in ["testville", "sydney", "fixture2", "sf2"] {
+                let e = table_for(city, None, registry).unwrap_err().to_string();
+                assert!(e.contains(&format!("city \"{city}\"")) && e.contains("CityId::jurisdiction") && e.contains("reads no table"), "{e}");
+            }
+        }
     }
 
     #[test]
@@ -717,7 +736,11 @@ mod table_record_tests {
         }
         let other = crate::city::CityId::parse("testville").unwrap();
         assert_eq!(other.jurisdiction(), None);
-        assert!(matches!(table_of(&other).unwrap(), TableUse::Unassigned { .. }));
+        let e = table_of(&other).unwrap_err().to_string();
+        assert!(e.contains("city \"testville\"") && e.contains("CityId::jurisdiction"), "{e}");
+        let fixture = crate::city::CityId::parse(crate::fixture::CITY_ID).unwrap();
+        assert_eq!(fixture.jurisdiction(), None);
+        assert!(matches!(table_of(&fixture).unwrap(), TableUse::Unassigned { .. }));
     }
 }
 

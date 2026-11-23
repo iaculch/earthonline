@@ -31,6 +31,7 @@ fn other() -> DataPaths {
         let _ = std::fs::remove_dir_all(&root);
         let table = "scripts/world-data/sources/california-street-standards.json";
         std::fs::create_dir_all(root.join("public/data/testville")).unwrap();
+        std::fs::create_dir_all(root.join("public/data").join(fixture::CITY_ID)).unwrap();
         std::fs::create_dir_all(root.join(table).parent().unwrap()).unwrap();
         std::fs::copy(sf().repo_root.join(table), root.join(table)).unwrap();
         root
@@ -94,11 +95,31 @@ fn a_jurisdiction_with_neither_a_table_nor_a_record_reads_nothing() {
     assert!(e.contains("city \"testville\"") && e.contains("no street-standards table of its own"), "{e}");
 }
 
-/// A city this build does not define names no jurisdiction: it is told
-/// apart (`TableUse::Unassigned`) and reads the default table as before.
+/// A city this build does not define names no jurisdiction: it reads no
+/// table, by any of the three ways in, though the table's file is there. The
+/// error names the city and where it gets its jurisdiction.
 #[test]
-fn a_city_the_build_does_not_define_is_unassigned() {
+fn a_city_the_build_does_not_define_reads_no_table() {
     let p = other();
+    assert_eq!(p.city.jurisdiction(), None);
+    assert!(p.repo_root.join("scripts/world-data/sources/california-street-standards.json").is_file());
+    let errors = [
+        format!("{:#}", standards::table_of(&p.city).err().expect("no jurisdiction")),
+        format!("{:#}", standards::table_file(&p).err().expect("no jurisdiction")),
+        format!("{:#}", CaStandards::load(&p).err().expect("no jurisdiction")),
+        format!("{:#}", CaStandards::load_in(&p, None, &[ALL]).err().expect("a record of another jurisdiction lends it nothing")),
+    ];
+    for e in errors {
+        assert!(e.contains("city \"testville\"") && e.contains("CityId::jurisdiction") && e.contains("reads no table"), "{e}");
+    }
+}
+
+/// The generated test fixture, under its reserved id, is the one city with no
+/// jurisdiction that is told apart (`TableUse::Unassigned`) and reads the
+/// default table as before.
+#[test]
+fn the_generated_fixture_alone_is_unassigned() {
+    let p = DataPaths::for_city(other().repo_root, fixture::CITY_ID).expect("the fixture's folder");
     assert_eq!(p.city.jurisdiction(), None);
     assert!(matches!(standards::table_of(&p.city).unwrap(), TableUse::Unassigned { .. }));
     assert_eq!(standards::table_file(&p).unwrap(), p.repo_root.join("scripts/world-data/sources/california-street-standards.json"));
