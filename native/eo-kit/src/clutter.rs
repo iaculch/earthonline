@@ -136,7 +136,7 @@ pub fn limits() -> &'static Limits {
     L.get_or_init(|| {
         let none = Limits { street_reach_m: 0.0, alley_reach_m: 0.0, frontage_m: 0.0, read: false };
         let Some(root) = crate::repo_root() else { return none };
-        let Ok(ca) = eo_data::CaStandards::load(&eo_data::DataPaths { repo_root: root }) else { return none };
+        let Ok(ca) = eo_data::DataPaths::at(root).and_then(|p| eo_data::CaStandards::load(&p)) else { return none };
         let get = |id: &str, key: &str| ca.metric_key(id, key).ok();
         let (Some(res), Some(alley), Some(offset), Some(frontage)) = (
             get("sidewalk-width-sf-neighborhood-residential", "minimum"),

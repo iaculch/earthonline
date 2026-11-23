@@ -294,8 +294,8 @@ fn parse(raw: &[String]) -> Result<(Args, PlayOpts)> {
             "--no-occlusion" => a.perf.occlusion = false,           // occlusion
             "--no-view-detail" => a.perf.view_detail.enabled = false,
             "--agent-density" => a.agent_density = val()?.parse::<u32>()?.clamp(1, 64),
-            // read by main's `groundscale_flags` into the environment switches.
-            "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
+            // read by main's `groundscale_flags` into the environment switches (`--city`: its `city_flag`).
+            "--city" | "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
                 val()?;
             }
             "--low-camera" | "--default-camera" => {}

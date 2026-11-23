@@ -177,8 +177,8 @@ impl Flags {
                 "--no-audio" | "--audio-null" => {} // read by audio::AudioRuntime::start
                 "--no-photo-mode" | "--no-dof" => {} // read by photo.rs
                 s if args.props2.parse_flag(s) => {}
-                // read by main's `groundscale_flags`.
-                "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
+                // read by main's `groundscale_flags` (`--city`: its `city_flag`).
+                "--city" | "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
                     val()?;
                 }
                 "--low-camera" | "--default-camera" => {}

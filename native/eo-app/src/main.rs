@@ -691,8 +691,8 @@ fn parse_args_from(raw: &[String]) -> Result<Args> {
                 val()?;
             }
             "--agent-density" => a.agent_density = val()?.parse::<u32>()?.clamp(1, 64),
-            // read by `groundscale_flags` (main) into the environment switches.
-            "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
+            // read by `groundscale_flags` (main) into the environment switches (`--city`: its `city_flag`).
+            "--city" | "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
                 val()?;
             }
             "--low-camera" | "--default-camera" => {}
@@ -1482,6 +1482,25 @@ pub fn load_world(args: &Args) -> Result<World> {
     Ok(World { house_layer_count, house_vertex_base, house, paths, city, elevation, scene, authored: Arc::new(authored), kit_rx, kit: kit_set, kit_city_rx, street, load_ms, street_maps, facade_detail, water, dive_sites, landmarks, hlod, hlod_trees, structures, structures_drawn, berths: Arc::new(berths) }) // hlod
 }
 
+/// `--city ID` (the city this process runs; default `sf`) sets the
+/// environment switch every crate reads (`eo_data::city`, `EO_CITY`), before
+/// any thread starts; the mode parsers skip it. A bad id, or an unknown city
+/// with no `public/data/<id>/` folder, stops here, before any data is read.
+/// Another city than the default is named on one line.
+fn city_flag(a: &[String]) -> Result<()> {
+    if let Some(i) = a.iter().position(|x| x == "--city") {
+        let v = a.get(i + 1).ok_or_else(|| anyhow::anyhow!("--city needs a value"))?;
+        eo_data::CityId::parse(v)?;
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var(eo_data::city::ENV, v) };
+    }
+    let city = eo_data::city::check_at_start()?;
+    if city.as_str() != eo_data::city::DEFAULT {
+        eprintln!("city: {city} (EO_CITY / --city)");
+    }
+    Ok(())
+}
+
 /// the street size. `--ground-scale S` (an explicit ground-plan
 /// scale for A/B; 1.0 is the surveyed, standard world; default: the approved
 /// ground-plan deviation, 1.25), `--default-camera` (the player camera as it
@@ -1495,6 +1514,7 @@ pub fn load_world(args: &Args) -> Result<World> {
 /// deviation or a bad value stops here) and named on one line.
 fn groundscale_flags() -> Result<()> {
     let a: Vec<String> = std::env::args().collect();
+    city_flag(&a)?;
     for (flag, var) in [("--ground-scale", "EO_GROUND_SCALE"), ("--height-scale", "EO_HEIGHT_SCALE"), ("--people-scale", "EO_PEOPLE_SCALE"), ("--vehicle-scale", "EO_VEHICLE_SCALE")] {
         if let Some(i) = a.iter().position(|x| x == flag) {
             let v = a.get(i + 1).ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?;

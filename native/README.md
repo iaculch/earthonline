@@ -317,6 +317,7 @@ switch it does not take.
 
 | Switch | What |
 | --- | --- |
+| `--city ID` | The city this process runs (default `sf`; as `EO_CITY`). An unknown city with no `public/data/<id>/` folder stops the program at start; see "The city" |
 | `--time-of-day H` | Hour of the day, 0 to 24 (default 12) |
 | `--weather KIND` | `clear`, `overcast`, `fog`, `drizzle`, `rain`, `storm`, `damp` (a street an hour after rain: the film and puddles, drying patches, no rain, a clearing deck), or `schedule` for the changing weather |
 | `--weather-seed N`, `--world-time S` | Seed and clock of the weather schedule |
@@ -858,6 +859,16 @@ a file written before the row existed takes the tier of the preset its
 rows match (else Medium). The captures and `--ui-bench` never read the file, and
 `--no-settings-apply` keeps the window to the line alone.
 
+### The city
+
+One city runs per process. `--city <id>` (eo-app in every mode, and
+eo-server) or `EO_CITY` names it; the default is `sf`, San Francisco, the
+only city with data in the repository. An id is lowercase letters, digits
+and hyphens. A city the build does not know is accepted only when its data
+folder `public/data/<id>/` exists; otherwise the program stops at start,
+before reading any data, and names the id and the folder. The switch is
+copied into `EO_CITY` before any thread starts, as the scale switches are.
+
 ### Scale of the ground plan
 
 The street plan is drawn wider than the survey about the map origin, an
@@ -872,6 +883,7 @@ Experiments are not shipped defaults.
 | Variable | What |
 | --- | --- |
 | `EO_REPO_ROOT` | The repository root, if it cannot be found from the working directory |
+| `EO_CITY` | The city this process runs (`--city <id>`; default `sf`); see "The city" |
 | `EO_NATIVE_CACHE` | The cache folder (default `native/cache/`, inside the game's folder in a packaged build) |
 | `EO_UI_SETTINGS` | Where the interface keeps its settings file (default: the user's application-data folder) |
 | `EO_UI_FONT_DIR` | A font folder to use instead of the system font folder |
@@ -923,7 +935,9 @@ is `external/<set>` (`external/aerial` for the imagery).
 
 The program finds the repository by walking up from the working directory
 (and from the executable's folder) to the first folder that holds
-`public/data/sf/sf-city.json.gz`. Set `EO_REPO_ROOT` to override that.
+`public/data/` and `native/assets/`. Set `EO_REPO_ROOT` to override that.
+The city's files are `public/data/<id>/<id>-<kind>` for the city `--city` /
+`EO_CITY` names (`sf` by default; see "The city").
 
 It reads, all tracked in the repository:
 

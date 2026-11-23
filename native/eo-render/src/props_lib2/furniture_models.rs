@@ -85,7 +85,7 @@ const SHAFT_HEAD_DIA_M: f32 = 5.0 * 0.0254;
 impl Sizes {
     /// From the repository's standards table and the furniture export.
     pub fn load(repo: &std::path::Path) -> anyhow::Result<Self> {
-        let ca = eo_data::CaStandards::load(&eo_data::DataPaths { repo_root: repo.to_path_buf() })?;
+        let ca = eo_data::CaStandards::load(&eo_data::DataPaths::at(repo)?)?;
         let pole = "streetlight-sf-residential-pole";
         let fj = eo_props::furniture::data::FurnitureJs::load()?;
         let column = fj.consts.lamp_head.get("column").map(|h| h.height_m).ok_or_else(|| anyhow::anyhow!("the furniture export has no lampHead.column"))?;

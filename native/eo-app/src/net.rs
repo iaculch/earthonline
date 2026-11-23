@@ -294,8 +294,8 @@ fn parse(raw: &[String]) -> Result<(Args, NetOpts)> {
             "--no-submit-pacing" => a.perf.submit_pacing = false,
             "--time-of-day" => a.time_of_day = val()?.parse()?,
             "--no-photo-mode" | "--no-dof" => {} // read by photo.rs
-            // read by main's `groundscale_flags`.
-            "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
+            // read by main's `groundscale_flags` (`--city`: its `city_flag`).
+            "--city" | "--ground-scale" | "--height-scale" | "--people-scale" | "--vehicle-scale" => {
                 val()?;
             }
             "--low-camera" | "--default-camera" => {}

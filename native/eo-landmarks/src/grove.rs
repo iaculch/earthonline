@@ -468,7 +468,7 @@ pub fn build_all(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> O
     let (ways, buildings) = city_near(repo_root, &centres, lane)?;
     let (greens, _) = crate::plaza::load_areas(repo_root)?;
     let lots = load_lots(repo_root)?;
-    let cover = eo_data::LandCover::load(&eo_data::DataPaths { repo_root: repo_root.to_path_buf() })?;
+    let cover = eo_data::LandCover::load(&eo_data::DataPaths::at(repo_root)?)?;
     let tree_cover = |x: f64, z: f64| cover.class_at(x, z) == WORLDCOVER_TREE;
     let mut out = Vec::new();
     let mut lights = Vec::new();

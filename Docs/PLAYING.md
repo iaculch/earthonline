@@ -102,7 +102,7 @@ on Windows and in `~/.config/earth-online/settings.json` on macOS and Linux.
 
 ## If something goes wrong
 
-- **"could not find public/data/sf/sf-city.json.gz"**: the program was moved
+- **"could not find public/data and native/assets"**: the program was moved
   out of its folder, or the zip was not fully extracted. Start it from the
   unzipped folder, next to `public/` and `native/`.
 - **No window, or a graphics error**: update your graphics driver. The game

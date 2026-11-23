@@ -86,9 +86,9 @@ pub struct SimSource {
 
 impl SimSource {
     pub fn load(paths: &DataPaths) -> Result<Self> {
-        let raw: RawSimCity = parse_json(&paths.sf("sf-city.json.gz"))?;
+        let raw: RawSimCity = parse_json(&paths.city_file("city.json.gz"))?;
         if raw.meta.projection.axes != "x east, z south, metres" {
-            bail!("sf-city.json: unexpected frame '{}'", raw.meta.projection.axes);
+            bail!("{}-city.json: unexpected frame '{}'", paths.city, raw.meta.projection.axes);
         }
         let gs = crate::groundscale::scale();
         let roads = raw

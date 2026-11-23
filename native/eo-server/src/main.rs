@@ -7,6 +7,9 @@
 //!   eo-server bandwidth [--seconds 20] [--out DIR]
 //!   eo-server predict [--seconds 40] [--net-sim 80,20,2] [--out DIR]
 //!
+//! Every form takes `--city ID` (the city; default `sf`, as `EO_CITY`; an
+//! unknown city with no `public/data/<id>/` folder is refused at start).
+//!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
 //! ground plan are refused at the handshake. hills: and `--height-scale H`
@@ -90,6 +93,18 @@ fn server_config(f: &Flags) -> Result<ServerConfig> {
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let f = Flags { args: args.clone() };
+    // `--city ID` before anything reads the city (no other thread yet); a bad
+    // id or an unknown city stops here, before any data is read.
+    if let Some(i) = args.iter().position(|a| a == "--city") {
+        let v = args.get(i + 1).ok_or_else(|| anyhow!("--city needs a value"))?;
+        eo_data::CityId::parse(v)?;
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var(eo_data::city::ENV, v) };
+    }
+    let city = eo_data::city::check_at_start()?;
+    if city.as_str() != eo_data::city::DEFAULT {
+        eprintln!("eo-server: city {city} (EO_CITY / --city)");
+    }
     // `--ground-scale S` before anything reads the scale (no other thread yet).
     if let Some(v) = f.get("--ground-scale") {
         eo_data::groundscale::parse_scale(&v)?;

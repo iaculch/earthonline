@@ -81,7 +81,7 @@ struct Ctx {
 
 fn load_ctx() -> Ctx {
     let root = eo_kit::repo_root().expect("repo root (EO_REPO_ROOT)");
-    let paths = eo_data::DataPaths { repo_root: root };
+    let paths = eo_data::DataPaths::at(root).expect("the city (EO_CITY)");
     let city = eo_data::City::load_at(&paths, 1.0).expect("city at 1:1");
     let frame = PlanFrame::from_meta(&city.meta);
     let (mut w, mut e, mut s, mut n) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);

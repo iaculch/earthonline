@@ -5,8 +5,8 @@
 //! lives in `<repo>/external/<set>/`, a git-ignored folder that
 //! `scripts/setup-assets.py` fills from the set's manifest. The set's
 //! environment variable, when set and not empty, names another folder
-//! instead. The repository is found as [`crate::DataPaths::discover`] finds
-//! it (`EO_REPO_ROOT`, or the walk up to `public/data/sf/sf-city.json.gz`);
+//! instead. The repository is found as [`crate::DataPaths::discover_root`] finds
+//! it (`EO_REPO_ROOT`, or the walk up to `public/data/` and `native/assets/`);
 //! no path here is absolute.
 //!
 //! This only says where to look. Whether the folder holds a copy that
@@ -65,7 +65,7 @@ impl Set {
     /// unset and the repository is not found (or `--no-external`).
     pub fn root(&self) -> Option<PathBuf> {
         let var = std::env::var_os(self.env);
-        let repo = if default_enabled() && var.as_ref().is_none_or(|v| v.is_empty()) { crate::DataPaths::discover().ok().map(|p| p.repo_root) } else { None };
+        let repo = if default_enabled() && var.as_ref().is_none_or(|v| v.is_empty()) { crate::DataPaths::discover_root().ok() } else { None };
         self.resolve(var, repo.as_deref())
     }
 

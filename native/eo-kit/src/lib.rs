@@ -57,27 +57,12 @@ pub const KIT_PORT_VERSION: &str = "eo-kit-port-v1";
 /// Digest of this crate's sources and data at build time (build.rs).
 pub const KIT_SOURCE_HASH: &str = env!("KIT_SOURCE_HASH");
 
-/// The repo root: `EO_REPO_ROOT`, or the first ancestor of the working
-/// directory (or of the executable, or of this crate) holding `public/data/sf`.
+/// The repo root, as `eo_data::DataPaths::discover_root` finds it
+/// (`EO_REPO_ROOT`, or the first ancestor of the working directory, of the
+/// executable or of the workspace holding `public/data` and `native/assets`).
 pub fn repo_root() -> Option<PathBuf> {
     static ROOT: OnceLock<Option<PathBuf>> = OnceLock::new();
-    ROOT.get_or_init(|| {
-        if let Ok(r) = std::env::var("EO_REPO_ROOT") {
-            return Some(PathBuf::from(r));
-        }
-        let starts = [std::env::current_dir().ok(), std::env::current_exe().ok(), Some(PathBuf::from(env!("CARGO_MANIFEST_DIR")))];
-        for start in starts.into_iter().flatten() {
-            let mut d: Option<&std::path::Path> = Some(&start);
-            while let Some(p) = d {
-                if p.join("public/data/sf").is_dir() {
-                    return Some(p.to_path_buf());
-                }
-                d = p.parent();
-            }
-        }
-        None
-    })
-    .clone()
+    ROOT.get_or_init(|| eo_data::DataPaths::discover_root().ok()).clone()
 }
 
 /// Kit material name -> spec kind (`glass`, `brick`, ...), from the exported

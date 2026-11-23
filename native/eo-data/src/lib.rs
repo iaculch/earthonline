@@ -10,6 +10,7 @@ use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+pub mod city; // which city this process runs (EO_CITY / --city, default sf) and where its files are
 pub mod detail_ground; // a finer drawn ground than the 8 m grid, when a provider is set (none yet)
 pub mod external; // where the optional open assets are read from (<repo>/external/<set>, or the set's variable)
 pub mod geo; // latitude, longitude and height above mean sea level to game coordinates
@@ -17,25 +18,45 @@ pub mod groundscale; // the street size (the approved ground-plan deviation, 1.2
 pub mod roof_colours; // measured roof colours (aerial imagery)
 pub mod sim_source;
 pub mod standards;
+pub use city::CityId;
 pub use standards::CaStandards;
 
-/// Where the repository's data lives.
+/// Where the repository's data lives, and which city's.
 #[derive(Clone, Debug)]
 pub struct DataPaths {
     /// Repository root (holds `public/` and `scripts/`).
     pub repo_root: PathBuf,
+    /// The city this process runs ([`city`]; San Francisco by default).
+    pub city: CityId,
+}
+
+/// What marks the repository root, in a checkout and in a packaged build
+/// alike (scripts/release/package.sh keeps both), whatever cities it holds:
+/// the cities' data folder and the workspace's assets folder.
+const ROOT_MARKS: [&str; 2] = ["public/data", "native/assets"];
+
+fn is_repo_root(dir: &Path) -> bool {
+    ROOT_MARKS.iter().all(|m| dir.join(m).is_dir())
 }
 
 impl DataPaths {
-    /// `EO_REPO_ROOT` if set, else the first ancestor of the current directory
-    /// or of this crate's manifest directory that holds `public/data/sf/sf-city.json.gz`.
+    /// The repository ([`DataPaths::discover_root`]) and this process's city
+    /// (`EO_CITY`, default `sf`; [`city::resolve`]). An unknown city is an
+    /// error here, before any data is read.
     pub fn discover() -> Result<Self> {
+        Self::at(Self::discover_root()?)
+    }
+
+    /// `EO_REPO_ROOT` if set, else the first ancestor of the current
+    /// directory, of the executable or of this crate's manifest directory
+    /// that holds `public/data/` and `native/assets/`.
+    pub fn discover_root() -> Result<PathBuf> {
         if let Ok(root) = std::env::var("EO_REPO_ROOT") {
             let p = PathBuf::from(root);
-            if p.join("public/data/sf/sf-city.json.gz").is_file() {
-                return Ok(Self { repo_root: p });
+            if is_repo_root(&p) {
+                return Ok(p);
             }
-            bail!("EO_REPO_ROOT={} has no public/data/sf/sf-city.json.gz", p.display());
+            bail!("EO_REPO_ROOT={} has no {} and {}", p.display(), ROOT_MARKS[0], ROOT_MARKS[1]);
         }
         let mut starts = vec![];
         if let Ok(cwd) = std::env::current_dir() {
@@ -47,14 +68,43 @@ impl DataPaths {
         starts.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")));
         for start in starts {
             for dir in start.ancestors() {
-                if dir.join("public/data/sf/sf-city.json.gz").is_file() {
-                    return Ok(Self { repo_root: dir.to_path_buf() });
+                if is_repo_root(dir) {
+                    return Ok(dir.to_path_buf());
                 }
             }
         }
-        bail!("could not find public/data/sf/sf-city.json.gz above the working directory; set EO_REPO_ROOT")
+        bail!("could not find {} and {} above the working directory; set EO_REPO_ROOT", ROOT_MARKS[0], ROOT_MARKS[1])
     }
 
+    /// The repository at `repo_root` with this process's city.
+    pub fn at(repo_root: impl Into<PathBuf>) -> Result<Self> {
+        let repo_root = repo_root.into();
+        let city = city::resolve(&repo_root)?;
+        Ok(Self { repo_root, city })
+    }
+
+    /// The repository at `repo_root` with the city `id` names, whatever this
+    /// process's own city is (same check as [`city::resolve`]).
+    pub fn for_city(repo_root: impl Into<PathBuf>, id: &str) -> Result<Self> {
+        let repo_root = repo_root.into();
+        let city = CityId::pick(Some(id), &repo_root)?;
+        Ok(Self { repo_root, city })
+    }
+
+    /// The city's data folder, `public/data/<id>`.
+    pub fn city_dir(&self) -> PathBuf {
+        self.city.data_dir(&self.repo_root)
+    }
+
+    /// The city's file of one kind, `public/data/<id>/<id>-<kind>`
+    /// (`city_file("city.json.gz")` is `public/data/sf/sf-city.json.gz` in
+    /// San Francisco).
+    pub fn city_file(&self, kind: &str) -> PathBuf {
+        self.city.file(&self.repo_root, kind)
+    }
+
+    /// A file of San Francisco's by its full name, whatever the city is.
+    /// For callers not yet moved to [`DataPaths::city_file`].
     pub fn sf(&self, name: &str) -> PathBuf {
         self.repo_root.join("public/data/sf").join(name)
     }
@@ -67,12 +117,12 @@ impl DataPaths {
 /// checkout, so a build reads its own tables as before). Otherwise, for a
 /// packaged build moved to another computer (scripts/release/package.sh keeps
 /// the repository's layout), the `native/` folder under the root
-/// [`DataPaths::discover`] finds from the working directory or the executable.
+/// [`DataPaths::discover_root`] finds from the working directory or the executable.
 pub fn native_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
         let built = Path::new(env!("CARGO_MANIFEST_DIR")).parent().map(Path::to_path_buf).unwrap_or_default();
-        pick_native_dir(built, || DataPaths::discover().ok().map(|p| p.repo_root))
+        pick_native_dir(built, || DataPaths::discover_root().ok())
     })
     .clone()
 }
@@ -452,12 +502,12 @@ impl City {
     /// the city on the ground plan of scale `s` (1.0: as surveyed),
     /// whatever this process's own scale is (the ground-plan test compares both).
     pub fn load_at(paths: &DataPaths, s: f64) -> Result<City> {
-        let raw: RawCity = parse_json(&paths.sf("sf-city.json.gz"))?;
+        let raw: RawCity = parse_json(&paths.city_file("city.json.gz"))?;
         if raw.meta.projection.axes != "x east, z south, metres" {
-            bail!("sf-city.json: unexpected frame '{}'", raw.meta.projection.axes);
+            bail!("{}-city.json: unexpected frame '{}'", paths.city, raw.meta.projection.axes);
         }
-        let pack: RawPack = parse_json(&paths.sf("sf-footprints.json.gz"))?;
-        let supplement: Vec<RawBuilding> = match parse_json::<RawSupplement>(&paths.sf("sf-footprint-supplement.json")) {
+        let pack: RawPack = parse_json(&paths.city_file("footprints.json.gz"))?;
+        let supplement: Vec<RawBuilding> = match parse_json::<RawSupplement>(&paths.city_file("footprint-supplement.json")) {
             Ok(s) => s.buildings,
             Err(_) => vec![],
         };
@@ -635,7 +685,7 @@ pub struct ElevationGrid {
 
 impl ElevationGrid {
     pub fn load(paths: &DataPaths) -> Result<Self> {
-        let mut g = Self::decode(&read_maybe_gzip(&paths.sf("sf-elevation.bin.gz"))?)?;
+        let mut g = Self::decode(&read_maybe_gzip(&paths.city_file("elevation.bin.gz"))?)?;
         // the grid's horizontal frame scaled (origin and cell), its heights not:
         // the ground under a scaled street is the ground that was under the real one.
         let gs = groundscale::scale();
@@ -861,7 +911,7 @@ impl LandCover {
         let mut frame = Frame::sf();
         frame.m_per_deg_lat *= groundscale::scale();
         frame.m_per_deg_lon *= groundscale::scale();
-        Self::decode(&read_maybe_gzip(&paths.sf("sf-land-cover.bin.gz"))?, frame)
+        Self::decode(&read_maybe_gzip(&paths.city_file("land-cover.bin.gz"))?, frame)
     }
 
     /// `decodeLandCover`: Uint32 header [magic, version, width, height, 0,0,0,0],
