@@ -215,8 +215,22 @@ impl StreetCity {
         Self::from_json(&out)
     }
 
-    /// The exported whole-city contract shipped beside this crate.
+    /// Whether this process's city has a drawn-street contract
+    /// (`eo_data::city::Pack::StreetContract`). The one shipped beside this
+    /// crate is San Francisco's; a city without one has no drawn streets, the
+    /// state `--no-streets` gives, and never San Francisco's.
+    pub fn available() -> bool {
+        eo_data::city::has(eo_data::city::Pack::StreetContract)
+    }
+
+    /// The exported whole-city contract shipped beside this crate: San
+    /// Francisco's. An error, naming the city, for a city without one
+    /// ([`StreetCity::available`]): a caller that can run without streets
+    /// asks first.
     pub fn load() -> Result<Self> {
+        if !Self::available() {
+            anyhow::bail!("city {}: no drawn-street contract for this city (run without streets; the contract beside eo-street is San Francisco's)", eo_data::city::name());
+        }
         let mut c = Self::load_gz(&eo_data::native_dir().join("eo-street/data/street-city.json.gz"))?;
         c.apply_ground_scale();
         Ok(c)

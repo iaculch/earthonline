@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 pub mod city; // which city this process runs (EO_CITY / --city, default sf) and where its files are
 pub mod detail_ground; // a finer drawn ground than the 8 m grid, when a provider is set (none yet)
 pub mod external; // where the optional open assets are read from (<repo>/external/<set>, or the set's variable)
+pub mod fixture; // a small synthetic city written at test time: the proof that another city loads from its own files
 pub mod geo; // latitude, longitude and height above mean sea level to game coordinates
 pub mod groundscale; // the street size (the approved ground-plan deviation, 1.25)
 pub mod roof_colours; // measured roof colours (aerial imagery)
@@ -525,7 +526,11 @@ impl City {
         if raw.meta.projection.axes != "x east, z south, metres" {
             bail!("{}-city.json: unexpected frame '{}'", paths.city, raw.meta.projection.axes);
         }
-        let pack: RawPack = parse_json(&paths.city_file("footprints.json.gz"))?;
+        // the footprint pack: San Francisco's is part of its definition (a missing
+        // file is an error, as it always was); another city may have none, and
+        // then has the extract's buildings alone. A pack that is there must parse.
+        let pack_path = paths.city_file("footprints.json.gz");
+        let pack: RawPack = if paths.city.requires_footprint_pack() || pack_path.exists() { parse_json(&pack_path)? } else { RawPack { detail_buildings: vec![] } };
         let supplement: Vec<RawBuilding> = match parse_json::<RawSupplement>(&paths.city_file("footprint-supplement.json")) {
             Ok(s) => s.buildings,
             Err(_) => vec![],

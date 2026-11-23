@@ -75,6 +75,14 @@ impl CityId {
         [format!("{dir}/building-metadata/v1"), format!("{dir}/building-metadata/v1-pack")]
     }
 
+    /// Whether the city's footprint pack (`<id>-footprints.json.gz`) must be
+    /// there: San Francisco's, whose building set is the extract merged with
+    /// it. Any other city may have none (`City::load` then reads the
+    /// extract's buildings alone).
+    pub fn requires_footprint_pack(&self) -> bool {
+        self.0 == DEFAULT
+    }
+
     /// The projection this build pins for the city, where it has one: San
     /// Francisco's `Frame::sf()` (see there for why it is not read from the
     /// city file). None for every other city: its city file's `meta` is its
@@ -191,6 +199,12 @@ pub enum Pack {
     /// stops, lot frontages, closed ways, turn lanes and the observed block
     /// overlays. Without it: empty tables (the placement rules still run).
     StreetSurvey,
+    /// The drawn-street contract (eo-street `data/street-city.json.gz`: every
+    /// street's centreline, cross-section, junctions and crossings, exported
+    /// once for San Francisco). Without it: no drawn streets, the state
+    /// `--no-streets` gives (the ground is the terrain; the kit buildings
+    /// stand on it); `eo_street::StreetCity::load` is an error that says so.
+    StreetContract,
     /// The placed city sounds (eo-audio `data/sf-sound-places.json`).
     SoundPlaces,
     /// The simulated-window oracle (eo-sim `data/sf-window-oracle.json.gz`).
@@ -230,6 +244,7 @@ impl Pack {
         Pack::RecordFixes,
         Pack::GroundPlanDeviation,
         Pack::StreetSurvey,
+        Pack::StreetContract,
         Pack::SoundPlaces,
         Pack::WindowOracle,
         Pack::Viewpoints,

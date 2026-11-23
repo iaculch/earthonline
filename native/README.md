@@ -910,6 +910,7 @@ city prints the packs it lacks on one line at start.
 | `RecordFixes` | No footprint record is dropped by a hand list |
 | `GroundPlanDeviation` | The ground plan and the heights are the surveyed ones (1.0); `--ground-scale` and `--height-scale` still apply |
 | `StreetSurvey` | The street survey tables compiled into eo-props are empty: trees, signs, meters, racks, surveyed points, light and distribution ways, wires, tracks, hydrants, stops, frontages, closed ways, turn lanes, observed blocks. The placement rules still run |
+| `StreetContract` | No drawn street: the contract beside eo-street (`data/street-city.json.gz`) is San Francisco's, so the city runs as with `--no-streets` (the ground is the terrain, the kit buildings stand on it, the roads are plain ribbons, a player and a server stand on the elevation grid). One line at start says so; `eo_street::StreetCity::load` is an error naming the city |
 | `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn); beds, traffic, weather and footsteps play |
 | `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window |
 | `Viewpoints` | No fast-travel viewpoint |
@@ -924,6 +925,26 @@ city prints the packs it lacks on one line at start.
 
 The title, the Start tile, the HUD objective and the pause map's plate name
 the city (`eo_data::city::display_name`).
+
+**A city's files.** A city needs two files in `public/data/<id>/`: its
+extract `<id>-city.json.gz` (San Francisco's schema: `meta` with the
+projection and `streetDesign.roadSurfaceLift`, `boundary`, `roads`,
+`detailBuildings`, `signals`) and its elevation grid
+`<id>-elevation.bin.gz`. The rest is optional for a city other than San
+Francisco, and a missing file is a clean state: no footprint pack or
+supplement (the extract's buildings alone; San Francisco's pack stays
+required), no land cover (no land-cover tint or ground classes), no lots
+and parks (no beach slopes, ground cover or plazas), no citywide map, no
+storm drains, no building metadata (no tenancy or uses).
+
+**The fixture city.** `eo_data::fixture` writes a small synthetic city (a
+grid of streets, eight buildings, a coast, a 128 x 128 elevation grid; its
+projection centre at 33.87 S, 151.21 E) into a folder at test time; no file
+of it is tracked. `eo-app/tests/fixture_city.rs` points a test process at a
+temporary root that holds only that city (no `public/data/sf`) and loads it
+through eo-data, eo-sim, eo-kit, eo-landmarks, eo-props, eo-water, eo-net
+and eo-server, then runs `eo-app --bench` on it offscreen. To drive the
+binary on it by hand, see the head of that file (`EO_FIXTURE_KEEP`).
 
 ### Scale of the ground plan
 

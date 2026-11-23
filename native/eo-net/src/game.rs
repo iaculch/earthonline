@@ -57,6 +57,8 @@ impl GameWorld {
             set = set.with_decks(landmark_decks(&elevation));
         }
         let buildings = Arc::new(set);
+        // a city without a drawn-street contract stands on its terrain, as with `streets` off.
+        let streets = streets && paths.city.has(eo_data::city::Pack::StreetContract);
         let structures = structures.filter(|_| streets);
         let (ground, decks): (Arc<dyn GroundProvider>, Option<Arc<StructureWorld>>) = if streets {
             let sg = eo_player::street_ground::StreetGround::build_joined(&city, elevation.clone(), structures)?;

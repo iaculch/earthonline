@@ -972,7 +972,7 @@ pub fn build_scene_with_cuts(inp: &SceneInputs, cuts: Option<&eo_structures::Str
         .street_design
         .as_ref()
         .and_then(|s| s.road_surface_lift)
-        .ok_or_else(|| anyhow::anyhow!("sf-city.json meta.streetDesign.roadSurfaceLift missing"))? as f32;
+        .ok_or_else(|| anyhow::anyhow!("{}-city.json meta.streetDesign.roadSurfaceLift missing", eo_data::city::name()))? as f32;
     let road_color = rgba(58, 60, 64);
     let mut per_tile: Vec<Vec<usize>> = vec![Vec::new(); tiles_x * tiles_z];
     for (ri, r) in inp.city.roads.iter().enumerate() {

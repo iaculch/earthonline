@@ -352,7 +352,7 @@ fn parse_args_from(raw: &[String]) -> Result<Args> {
         kit_objects: 32_768,
         kit_radii: KitRadii::default(),
         drive_frames: 3600,
-        streets: true,
+        streets: eo_street::StreetCity::available(), // on, where the city has a drawn-street contract (San Francisco)
         time_of_day: eo_render::look::DEFAULT_HOUR,
         look: Default::default(),
         agents: true, // agents
@@ -1517,6 +1517,9 @@ fn city_flag(a: &[String]) -> Result<()> {
         let missing: Vec<String> = eo_data::city::Pack::ALL.iter().filter(|p| !city.has(**p)).map(|p| format!("{p:?}")).collect();
         if !missing.is_empty() {
             eprintln!("city: {city} has no content pack for: {} (each is empty, off or on its neutral value)", missing.join(", "));
+        }
+        if !city.has(eo_data::city::Pack::StreetContract) {
+            eprintln!("city: {city} has no drawn-street contract: streets are off, as with --no-streets");
         }
     }
     Ok(())
