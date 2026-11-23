@@ -324,9 +324,9 @@ pub struct BeachFeature {
 }
 
 /// sf-lots-parks.json.gz's beaches (greens and water of kind `beach`).
-pub fn load_beaches(repo_root: &std::path::Path) -> anyhow::Result<Vec<BeachFeature>> {
+pub fn load_beaches(paths: &eo_data::DataPaths) -> anyhow::Result<Vec<BeachFeature>> {
     use std::io::Read;
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-lots-parks.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("lots-parks.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let v: Value = serde_json::from_str(&s)?;

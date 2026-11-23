@@ -4,9 +4,9 @@
 use eo_landmarks::LandmarksJs;
 use eo_landmarks::skyline;
 
-fn elevation() -> (eo_data::ElevationGrid, std::path::PathBuf) {
+fn elevation() -> (eo_data::ElevationGrid, eo_data::DataPaths) {
     let paths = eo_data::DataPaths::discover().unwrap();
-    (eo_data::ElevationGrid::load(&paths).unwrap(), paths.repo_root)
+    (eo_data::ElevationGrid::load(&paths).unwrap(), paths)
 }
 
 /// Every skyline entry names a facade style of the table, every style is a
@@ -154,7 +154,7 @@ fn the_towers_carry_their_aviation_lights() {
     let elevation = eo_data::ElevationGrid::load(&paths).unwrap();
     let ca = eo_data::CaStandards::load(&paths).unwrap();
     let on = eo_landmarks::set::Options { towers2: true, skyline: true, ..eo_landmarks::set::Options::default() };
-    let set = eo_landmarks::LandmarkSet::build_with(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca, on).unwrap();
+    let set = eo_landmarks::LandmarkSet::build_with(&paths, &|x, z| elevation.sample(x, z), &ca, on).unwrap();
     let sky = skyline::data().buildings.iter().filter(|b| b.aviation).count();
     // the aviation lights by their red (the fourth pass adds the grove's white loop lamps round Coit Tower).
     let (red, white): (Vec<&eo_landmarks::LandmarkLight>, Vec<&eo_landmarks::LandmarkLight>) = set.tower_lights.iter().partition(|l| l.colour_linear[1] < 0.3 * l.colour_linear[0]);
@@ -164,7 +164,7 @@ fn the_towers_carry_their_aviation_lights() {
     }
     assert_eq!(white.is_empty(), !eo_landmarks::towers4_on(), "{} loop lamps", white.len());
     let off = eo_landmarks::set::Options { towers2: false, skyline: false, ..eo_landmarks::set::Options::default() };
-    let set = eo_landmarks::LandmarkSet::build_with(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca, off).unwrap();
+    let set = eo_landmarks::LandmarkSet::build_with(&paths, &|x, z| elevation.sample(x, z), &ca, off).unwrap();
     // no aviation light (the groves are their own switch: their loop lamps may stay).
     assert!(set.tower_lights.iter().all(|l| l.colour_linear[1] >= 0.3 * l.colour_linear[0]));
 }

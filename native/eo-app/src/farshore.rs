@@ -3,7 +3,7 @@
 //! `external/dem` or the folder `EO_DEM_ROOT` names, else none) and its attach to the renderer. `--no-farshore`
 //! or `EO_FARSHORE=0` leaves it out (the "before" of every comparison).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::thread::JoinHandle;
 
@@ -18,13 +18,13 @@ pub fn enabled() -> bool {
 }
 
 /// Start reading (or cooking) the far terrain.
-pub fn spawn(repo_root: &Path, cache: Option<PathBuf>) {
+pub fn spawn(paths: &eo_data::DataPaths, cache: Option<PathBuf>) {
     if !enabled() {
         return;
     }
-    let root = repo_root.to_path_buf();
+    let paths = paths.clone();
     *CACHE.lock().unwrap() = cache.clone();
-    *JOB.lock().unwrap() = Some(std::thread::spawn(move || eo_farshore::load_or_bake(&root, cache.as_deref())));
+    *JOB.lock().unwrap() = Some(std::thread::spawn(move || eo_farshore::load_or_bake(&paths, cache.as_deref())));
 }
 
 /// Hand the far terrain to the renderer over the world's elevation grid (the

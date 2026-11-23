@@ -301,7 +301,7 @@ pub fn plain_material(roughness: f64, metalness: f64, env: &str, flood: Option<[
 }
 
 /// The skyline entries' footprint records (`detailBuildings` of sf-city.json, by id), unscaled.
-pub fn load_records(repo_root: &std::path::Path) -> Result<BTreeMap<String, Vec<f64>>> {
+pub fn load_records(paths: &eo_data::DataPaths) -> Result<BTreeMap<String, Vec<f64>>> {
     #[derive(Deserialize)]
     struct Rec {
         id: Value,
@@ -313,7 +313,7 @@ pub fn load_records(repo_root: &std::path::Path) -> Result<BTreeMap<String, Vec<
         #[serde(rename = "detailBuildings")]
         detail_buildings: Vec<Rec>,
     }
-    let path = repo_root.join("public/data/sf/sf-city.json.gz");
+    let path = paths.city_file("city.json.gz");
     let f = std::fs::File::open(&path).with_context(|| format!("eo-landmarks skyline: {}", path.display()))?;
     let city: CityFile = serde_json::from_reader(std::io::BufReader::new(flate2::read::GzDecoder::new(f)))?;
     let want: Vec<&str> = data().buildings.iter().map(|b| b.record.as_str()).collect();
@@ -648,8 +648,8 @@ pub fn build_tower(e: &Entry, points: &[f64], ground_at: &dyn Fn(f64, f64) -> f6
 
 /// Every skyline tower, on the drawn ground `height_at` (moved to its scaled
 /// site, as the registry's landmark buildings are).
-pub fn build_all(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync)) -> Result<(Vec<Landmark>, Vec<LandmarkLight>)> {
-    let recs = load_records(repo_root)?;
+pub fn build_all(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync)) -> Result<(Vec<Landmark>, Vec<LandmarkLight>)> {
+    let recs = load_records(paths)?;
     let s = eo_data::groundscale::scale();
     let mut out = Vec::new();
     let mut lights = Vec::new();

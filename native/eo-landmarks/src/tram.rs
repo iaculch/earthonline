@@ -87,7 +87,7 @@ pub const SEALANT_M: f64 = 0.006;
 pub const SEALANT_LINEAR: Rgb = [0.032, 0.031, 0.03];
 
 /// The OSM tram and light-rail ways' runs within the corridor, on the scaled plan.
-pub fn load_corridor_ways(repo_root: &std::path::Path, centre_surveyed: [f64; 2]) -> Result<Vec<Vec<[f64; 2]>>> {
+pub fn load_corridor_ways(paths: &eo_data::DataPaths, centre_surveyed: [f64; 2]) -> Result<Vec<Vec<[f64; 2]>>> {
     use std::io::Read;
     #[derive(serde::Deserialize)]
     struct Way {
@@ -101,7 +101,7 @@ pub fn load_corridor_ways(repo_root: &std::path::Path, centre_surveyed: [f64; 2]
         #[serde(rename = "railWays", default)]
         rail_ways: Vec<Way>,
     }
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-city.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("city.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let r: Rails = serde_json::from_str(&s)?;

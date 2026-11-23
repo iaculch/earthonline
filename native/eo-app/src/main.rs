@@ -910,10 +910,10 @@ pub fn load_world(args: &Args) -> Result<World> {
     };
     // the shore field (baked from sf-city.json's boundary, or read from the cache) and the spectrum, beside the load
     // (also with `--no-water`: the bench's water paths are placed on the field; nothing is drawn from it then).
-    farshore::spawn(&paths.repo_root, cache_dir(args)); // the far terrain, beside the load
+    farshore::spawn(&paths, cache_dir(args)); // the far terrain, beside the load
     let water_job = Some({
-        let (root, cache) = (paths.repo_root.clone(), cache_dir(args));
-        std::thread::spawn(move || eo_water::load(&root, cache.as_deref()))
+        let (paths, cache) = (paths.clone(), cache_dir(args));
+        std::thread::spawn(move || eo_water::load(&paths, cache.as_deref()))
     });
     let t = Instant::now();
     let city = Arc::new(City::load(&paths)?);
@@ -931,13 +931,13 @@ pub fn load_world(args: &Args) -> Result<World> {
         let opts = eo_landmarks::set::Options { floating_docks: opts.floating_docks && args.floating_docks, ..opts };
         std::thread::spawn(move || -> Result<eo_landmarks::LandmarkSet> {
             let ca = CaStandards::load(&p)?;
-            eo_landmarks::LandmarkSet::build_with(&p.repo_root, &|x: f64, z: f64| g.sample(x, z), &ca, opts)
+            eo_landmarks::LandmarkSet::build_with(&p, &|x: f64, z: f64| g.sample(x, z), &ca, opts)
         })
     });
     // the open spaces' ground (the greens' tones, beach sand) beside the load.
     let cover_job = (args.landmarks && args.landmarks2).then(|| {
-        let root = paths.repo_root.clone();
-        std::thread::spawn(move || eo_landmarks::ground_cover::GroundCover::load(&root))
+        let paths = paths.clone();
+        std::thread::spawn(move || eo_landmarks::ground_cover::GroundCover::load(&paths))
     });
     let t = Instant::now();
     let land = LandCover::load(&paths).ok().map(Arc::new);
@@ -977,7 +977,7 @@ pub fn load_world(args: &Args) -> Result<World> {
     // seawalls on the drawn land and beach (the carpet), beside the rest of the load.
     let plaza_job = match (&street_world, args.landmarks) {
         (Some(sw), true) => {
-            let (sw, city, root) = (sw.clone(), city.clone(), paths.repo_root.clone());
+            let (sw, city, paths) = (sw.clone(), city.clone(), paths.clone());
             let bay_tones = args.landmarks2;
             Some(std::thread::spawn(move || -> Result<(eo_landmarks::LandmarkSet, eo_landmarks::set::PlazaReport, [(usize, usize); 2])> {
                 let fps: Vec<Vec<[f64; 2]>> = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
@@ -985,7 +985,7 @@ pub fn load_world(args: &Args) -> Result<World> {
                 // stands well over the carpet (ground + openGroundLift) the JS also keeps it above.
                 let o = &sw.o;
                 let mut s = eo_landmarks::LandmarkSet::default();
-                let r = s.add_plazas_with(&root, &|x, z| sw.buildings.contains(x, z), &fps, &|x, z| sw.ground(x, z) + o.footway_lift, &|x, z| sw.paved_at(x, z), o.verge_max_drop, bay_tones)?; // bay tones
+                let r = s.add_plazas_with(&paths, &|x, z| sw.buildings.contains(x, z), &fps, &|x, z| sw.ground(x, z) + o.footway_lift, &|x, z| sw.paved_at(x, z), o.verge_max_drop, bay_tones)?; // bay tones
                 let carpet = |x: f64, z: f64| sw.carpet_y(x, z);
                 let pr = s.add_promenades(&carpet, &carpet);
                 // the Ferry Building on the footway datum (eo-landmarks ferry_building.rs) and the
@@ -998,7 +998,7 @@ pub fn load_world(args: &Args) -> Result<World> {
                         }
                     }
                     let lift = o.junction_paint_lift + (o.junction_paint_lift - o.marking_lift).abs();
-                    match s.add_tram_tracks(&root, &|x, z| sw.surface_at(x, z, None), lift) {
+                    match s.add_tram_tracks(&paths, &|x, z| sw.surface_at(x, z, None), lift) {
                         Ok(Some((n, m, tris))) if trace => eprintln!("landmarks: streetcar rails {n} tracks, {m:.0} m, {tris} triangles"),
                         Err(e) => eprintln!("warning: streetcar rails not built ({e:#})"),
                         _ => {}
@@ -1078,7 +1078,7 @@ pub fn load_world(args: &Args) -> Result<World> {
         let street_tag = street_world.as_ref().map(|w| w.o.structures_tag()).unwrap_or_default();
         // the facade clutter the kit tiles are cooked with (`--facade-clutter`; 0: none, the tiles and their key as before).
         eo_kit::clutter::set_level(args.facade_clutter);
-        kit_city_rx = Some(eo_render::kit::spawn_kit_city(city.clone(), paths.repo_root.clone(), set.palette.clone(), args.streets, street_tag));
+        kit_city_rx = Some(eo_render::kit::spawn_kit_city(city.clone(), paths.clone(), set.palette.clone(), args.streets, street_tag));
         set.streets = street_world.clone();
         kit_set = Some(Arc::new(set));
     }

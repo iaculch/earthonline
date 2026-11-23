@@ -58,7 +58,7 @@ pub fn cc0_survey(city: &City) {
     let frame = eo_data::Frame::from_meta(&city.meta);
     let drains: Vec<[f64; 2]> = eo_data::DataPaths::discover()
         .ok()
-        .and_then(|p| eo_data::read_maybe_gzip(&p.sf("sf-storm-drains.json.gz")).ok())
+        .and_then(|p| eo_data::read_maybe_gzip(&p.city_file("storm-drains.json.gz")).ok())
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|v| v["drains"].as_array().cloned())
         .map(|rows| {

@@ -47,15 +47,16 @@ fn read_gz(path: &Path) -> Result<Vec<u8>> {
     Ok(raw)
 }
 
-/// The `boundary` rings of sf-city.json.gz (only that field is kept).
-pub fn load_boundary(repo_root: &Path) -> Result<Vec<Vec<f64>>> {
+/// The `boundary` rings of the city's extract (`sf-city.json.gz` in San
+/// Francisco; only that field is kept).
+pub fn load_boundary(paths: &eo_data::DataPaths) -> Result<Vec<Vec<f64>>> {
     #[derive(Deserialize)]
     struct Raw {
         #[serde(default)]
         boundary: Vec<Vec<f64>>,
     }
-    let bytes = read_gz(&repo_root.join("public/data/sf/sf-city.json.gz"))?;
-    let raw: Raw = serde_json::from_slice(&bytes).context("sf-city.json boundary")?;
+    let bytes = read_gz(&paths.city_file("city.json.gz"))?;
+    let raw: Raw = serde_json::from_slice(&bytes).with_context(|| format!("{}-city.json boundary", paths.city))?;
     let mut boundary = raw.boundary;
     let gs = ground_scale();
     if gs != 1.0 {
@@ -73,8 +74,10 @@ pub fn ground_scale() -> f64 {
     eo_data::groundscale::scale()
 }
 
-/// `sfShoreBeaches(lotsParks)`: the mapped beaches of sf-lots-parks.json.gz.
-pub fn load_beaches(repo_root: &Path) -> Result<Vec<field::Beach>> {
+/// `sfShoreBeaches(lotsParks)`: the mapped beaches of the city's lots and
+/// parks file (`sf-lots-parks.json.gz` in San Francisco). A city without
+/// the file is an error here; `load` then bakes with no beaches.
+pub fn load_beaches(paths: &eo_data::DataPaths) -> Result<Vec<field::Beach>> {
     #[derive(Deserialize)]
     struct Green {
         #[serde(default)]
@@ -87,8 +90,8 @@ pub fn load_beaches(repo_root: &Path) -> Result<Vec<field::Beach>> {
         #[serde(default)]
         greens: Vec<Green>,
     }
-    let bytes = read_gz(&repo_root.join("public/data/sf/sf-lots-parks.json.gz"))?;
-    let raw: Raw = serde_json::from_slice(&bytes).context("sf-lots-parks.json greens")?;
+    let bytes = read_gz(&paths.city_file("lots-parks.json.gz"))?;
+    let raw: Raw = serde_json::from_slice(&bytes).with_context(|| format!("{}-lots-parks.json greens", paths.city))?;
     Ok(raw
         .greens
         .into_iter()
@@ -116,10 +119,10 @@ pub struct WaterData {
 /// the digest of the two source files and the bake version. (the
 /// spectrum is the sea state's, built on the GPU; the JS port's
 /// `spectrum::build_spectrum` is kept for the oracle tests only.)
-pub fn load(repo_root: &Path, cache: Option<&Path>) -> Result<WaterData> {
+pub fn load(paths: &eo_data::DataPaths, cache: Option<&Path>) -> Result<WaterData> {
     let t = std::time::Instant::now();
-    let city = repo_root.join("public/data/sf/sf-city.json.gz");
-    let lots = repo_root.join("public/data/sf/sf-lots-parks.json.gz");
+    let city = paths.city_file("city.json.gz");
+    let lots = paths.city_file("lots-parks.json.gz");
     let key = {
         use sha2::{Digest, Sha256};
         let mut k = format!("{}|{}|{}", field::FIELD_VERSION, file_sha256(&city)?, file_sha256(&lots).unwrap_or_default());
@@ -146,9 +149,9 @@ pub fn load(repo_root: &Path, cache: Option<&Path>) -> Result<WaterData> {
     let field = match field {
         Some(f) => f,
         None => {
-            let boundary = load_boundary(repo_root)?;
-            let oracle = shoreline::Oracle::citywide(&boundary).context("sf-city.json has no shoreline rings")?;
-            let beaches = load_beaches(repo_root).unwrap_or_default();
+            let boundary = load_boundary(paths)?;
+            let oracle = shoreline::Oracle::citywide(&boundary).with_context(|| format!("{}-city.json has no shoreline rings", paths.city))?;
+            let beaches = load_beaches(paths).unwrap_or_default();
             let f = field::bake_citywide(&oracle, field::FAR_FIELD_CELL_M, field::MAX_TEXELS, &beaches);
             if let Some(p) = &path {
                 if let Some(dir) = p.parent() {
@@ -164,14 +167,14 @@ pub fn load(repo_root: &Path, cache: Option<&Path>) -> Result<WaterData> {
     };
     // (iteration 2, water-1) the exposure field over the same shore, unless --no-water-exposure
     if switches::is_on(switches::EXPOSURE) {
-        match exposure::load(repo_root, cache, &field, &key) {
+        match exposure::load(paths, cache, &field, &key) {
             Ok(e) => eprintln!("water: exposure {} x {} cells of {} m ({})", e.width, e.height, e.cell_m, if e.from_cache { "from the cache".to_string() } else { format!("baked in {:.0} ms", e.bake_ms) }),
             Err(e) => eprintln!("water: no exposure field ({e:#}); the earlier ramp across the Gate stands"),
         }
     }
     // (iteration 2, water-3) each beach's own foreshore slope, unless --no-beach-profiles
     if switches::is_on(switches::BEACH_PROFILES) {
-        match beaches::load(repo_root, &field) {
+        match beaches::load(paths, &field) {
             Ok(v) => eprintln!(
                 "water: beach slopes measured: {}",
                 v.iter().map(|b| format!("1:{:.0} ({} transects) at ({:.0}, {:.0})", 1.0 / b.slope, b.transects, 0.5 * (b.bbox[0] + b.bbox[2]), 0.5 * (b.bbox[1] + b.bbox[3]))).collect::<Vec<_>>().join(", ")
@@ -181,7 +184,7 @@ pub fn load(repo_root: &Path, cache: Option<&Path>) -> Result<WaterData> {
     }
     // (iteration 3) the bridge's south fender, for the white water against it, unless --no-obstacle-foam
     if switches::is_on(switches::OBSTACLE_FOAM) {
-        match obstacles::south_fender(repo_root) {
+        match obstacles::south_fender(&paths.repo_root) {
             Ok(v) => obstacles::set_named("golden-gate-south-fender", v),
             Err(e) => eprintln!("water: no fender outline ({e:#})"),
         }

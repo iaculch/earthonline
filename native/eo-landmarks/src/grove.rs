@@ -401,7 +401,7 @@ pub fn landmark(site: &Site, centre: [f64; 2], trees: &[Tree]) -> Option<Landmar
 /// of the city lane, plus one lane (a path: one lane) as the trunk's
 /// clearance; and the `detailBuildings` footprints there (the kit draws
 /// them on the scaled plan), with their bounds.
-pub fn city_near(repo_root: &std::path::Path, centres: &[([f64; 2], f64)], lane_m: f64) -> Result<(Vec<Way>, Vec<(Vec<[f64; 2]>, [f64; 4])>)> {
+pub fn city_near(paths: &eo_data::DataPaths, centres: &[([f64; 2], f64)], lane_m: f64) -> Result<(Vec<Way>, Vec<(Vec<[f64; 2]>, [f64; 4])>)> {
     #[derive(serde::Deserialize)]
     struct Building {
         #[serde(default)]
@@ -423,7 +423,7 @@ pub fn city_near(repo_root: &std::path::Path, centres: &[([f64; 2], f64)], lane_
         #[serde(rename = "detailBuildings")]
         detail_buildings: Vec<Building>,
     }
-    let path = repo_root.join("public/data/sf/sf-city.json.gz");
+    let path = paths.city_file("city.json.gz");
     let f = std::fs::File::open(&path)?;
     let city: CityFile = serde_json::from_reader(std::io::BufReader::new(flate2::read::GzDecoder::new(f)))?;
     let s = eo_data::groundscale::scale();
@@ -454,7 +454,7 @@ pub fn city_near(repo_root: &std::path::Path, centres: &[([f64; 2], f64)], lane_
 
 /// Every grove, on the drawn ground `height_at` (the scaled plan: a grove
 /// is ground cover, so it is planted where the scaled greens are).
-pub fn build_all(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<(Vec<Landmark>, Vec<LandmarkLight>)> {
+pub fn build_all(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<(Vec<Landmark>, Vec<LandmarkLight>)> {
     let js = crate::LandmarksJs::get();
     let s = eo_data::groundscale::scale();
     let centres: Vec<([f64; 2], f64)> = SITES
@@ -465,10 +465,10 @@ pub fn build_all(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> O
         })
         .collect();
     let lane = ca.metric(eo_data::standards::CITY_LANE_ID)?;
-    let (ways, buildings) = city_near(repo_root, &centres, lane)?;
-    let (greens, _) = crate::plaza::load_areas(repo_root)?;
-    let lots = load_lots(repo_root)?;
-    let cover = eo_data::LandCover::load(&eo_data::DataPaths::at(repo_root)?)?;
+    let (ways, buildings) = city_near(paths, &centres, lane)?;
+    let (greens, _) = crate::plaza::load_areas(paths)?;
+    let lots = load_lots(paths)?;
+    let cover = eo_data::LandCover::load(paths)?;
     let tree_cover = |x: f64, z: f64| cover.class_at(x, z) == WORLDCOVER_TREE;
     let mut out = Vec::new();
     let mut lights = Vec::new();
@@ -512,9 +512,9 @@ pub fn build_all(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> O
 }
 
 /// The car parks of sf-lots-parks.json.gz (`lots`), on the scaled plan.
-pub fn load_lots(repo_root: &std::path::Path) -> Result<Vec<Vec<[f64; 2]>>> {
+pub fn load_lots(paths: &eo_data::DataPaths) -> Result<Vec<Vec<[f64; 2]>>> {
     use std::io::Read;
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-lots-parks.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("lots-parks.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let v: Value = serde_json::from_str(&s)?;

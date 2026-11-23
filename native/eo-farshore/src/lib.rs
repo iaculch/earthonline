@@ -222,8 +222,9 @@ fn vnoise(x: f64, z: f64, cell: f64, seed: u32) -> f64 {
 }
 
 /// Read and check every tile, then cook. Fails when a tile is missing or its
-/// digest is not the manifest's.
-pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Option<&LandCover>) -> Result<FarTerrain> {
+/// digest is not the manifest's. `land_cover_file` names the city's raster
+/// in the cooked header (`DataPaths::city_rel_file`).
+pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Option<&LandCover>, land_cover_file: &str) -> Result<FarTerrain> {
     let manifest = DemManifest::get();
     let t0 = std::time::Instant::now();
     // Check and decode the tiles in parallel (each about 52 MB of float32).
@@ -325,7 +326,7 @@ pub fn bake(dem_dir: &Path, grid: &ElevationGrid, grid_sha: &str, land_cover: Op
         height: h,
         sea_level_y: SEA_LEVEL_Y,
         heights: "int16 decimetres of game y (NAVD88 + NAVD88_TO_GAME_Y), texel centres, row 0 north, each row delta coded from 0".into(),
-        classes: format!("RGBA8 at {cw} x {ch} (2 x 2 texels each): built-up, lake (hydro-flattened water above sea level), wood, marsh; guesses from heights and slopes, except inside the city's land-cover raster (public/data/sf/sf-land-cover.bin.gz: ESA WorldCover 10 m 2021 v200, CC BY 4.0, (c) ESA WorldCover project 2021 / contains modified Copernicus Sentinel data) where its built, tree and wetland shares{}", if land_cover.is_some() { "" } else { " (not read: absent)" }),
+        classes: format!("RGBA8 at {cw} x {ch} (2 x 2 texels each): built-up, lake (hydro-flattened water above sea level), wood, marsh; guesses from heights and slopes, except inside the city's land-cover raster ({land_cover_file}: ESA WorldCover 10 m 2021 v200, CC BY 4.0, (c) ESA WorldCover project 2021 / contains modified Copernicus Sentinel data) where its built, tree and wetland shares{}", if land_cover.is_some() { "" } else { " (not read: absent)" }),
         shape: format!("RG8 at {cw} x {ch}: sky visibility (cosine-weighted open sky from the horizon in 8 directions to 2.6 km), valley (0.5 + (mean height 190 m round - height) / 160 m)"),
         source: format!("{} ({}), public domain, USGS; inside the city's elevation grid the grid itself", manifest.product, manifest.tiles.iter().map(|t| t.id.as_str()).collect::<Vec<_>>().join(", ")),
         tiles: manifest.tiles.iter().map(|t| format!("{} sha256 {}", t.id, t.sha256)).collect(),
@@ -660,12 +661,12 @@ pub fn decode(bytes: &[u8]) -> Result<FarTerrain> {
 /// The far terrain for this process: the cooked file from the cache, else
 /// cooked from the DEM (and written to the cache), else None (no DEM: the game
 /// draws no far terrain, as before). The city grid is read unscaled.
-pub fn load_or_bake(repo_root: &Path, cache: Option<&Path>) -> Result<Option<FarTerrain>> {
-    let grid_path = repo_root.join("public/data/sf/sf-elevation.bin.gz");
+pub fn load_or_bake(paths: &eo_data::DataPaths, cache: Option<&Path>) -> Result<Option<FarTerrain>> {
+    let grid_path = paths.city_file("elevation.bin.gz");
     let grid_bytes = std::fs::read(&grid_path).with_context(|| format!("reading {}", grid_path.display()))?;
     let grid_sha = hex(&Sha256::digest(&grid_bytes));
     // The city's land-cover raster (optional: without it the guesses stand everywhere).
-    let lc_path = repo_root.join("public/data/sf/sf-land-cover.bin.gz");
+    let lc_path = paths.city_file("land-cover.bin.gz");
     let lc_bytes = std::fs::read(&lc_path).ok();
     let lc_sha = lc_bytes.as_ref().map(|b| hex(&Sha256::digest(b))).unwrap_or_default();
     let key = cache_key(&grid_sha, &lc_sha);
@@ -695,7 +696,7 @@ pub fn load_or_bake(repo_root: &Path, cache: Option<&Path>) -> Result<Option<Far
     eprintln!("farshore: cooking the far terrain from the USGS DEM tiles under {}", dem.display());
     let grid = ElevationGrid::decode(&eo_data::read_maybe_gzip(&grid_path)?)?;
     let land_cover = lc_bytes.as_ref().and_then(|_| eo_data::read_maybe_gzip(&lc_path).ok()).and_then(|b| LandCover::decode(&b, Frame::sf()).ok());
-    let t = bake(&dem, &grid, &grid_sha, land_cover.as_ref())?;
+    let t = bake(&dem, &grid, &grid_sha, land_cover.as_ref(), &paths.city_rel_file("land-cover.bin.gz"))?;
     if let Some(f) = &file {
         let bytes = encode(&t)?;
         if let Some(d) = f.parent() {

@@ -33,10 +33,10 @@ fn touches(d: &Decal, key: (i32, i32), tile: f32) -> bool {
 }
 
 /// The building-metadata packs' `use` by id (as eo-app street_life.rs reads them).
-fn uses(repo: &std::path::Path) -> HashMap<String, String> {
+fn uses(paths: &eo_data::DataPaths) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    for base in ["public/data/sf/building-metadata/v1", "public/data/sf/building-metadata/v1-pack"] {
-        let dir = repo.join(base);
+    for base in &paths.building_metadata_rel_dirs() {
+        let dir = paths.repo_root.join(base);
         let Ok(text) = std::fs::read(dir.join("index.json")) else { continue };
         let index: serde_json::Value = serde_json::from_slice(&text).unwrap();
         let mut files: Vec<String> = index["tiles"].as_object().unwrap().values().map(|t| t["file"].as_str().unwrap().to_string()).collect();
@@ -71,7 +71,7 @@ fn uses(repo: &std::path::Path) -> HashMap<String, String> {
 /// over (DataSF, on the scaled plan), set before the hotspots are first read.
 fn set_drains(city: &eo_data::City, paths: &eo_data::DataPaths) -> usize {
     let frame = eo_data::Frame::from_meta(&city.meta);
-    let drains: Vec<[f64; 2]> = eo_data::read_maybe_gzip(&paths.sf("sf-storm-drains.json.gz"))
+    let drains: Vec<[f64; 2]> = eo_data::read_maybe_gzip(&paths.city_file("storm-drains.json.gz"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|v| v["drains"].as_array().cloned())
@@ -100,7 +100,7 @@ fn street_life_decals_are_deterministic_seamless_and_by_land_use() {
     let lift = o.open_ground_lift;
     let rings: Vec<Vec<[f64; 2]>> = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
     let sw = StreetWorld::build(o, StreetCity::load().unwrap(), Terrain { grid: Arc::new(elev), carpet_lift: lift }, BuildingIndex::new(rings));
-    let uses = uses(&paths.repo_root);
+    let uses = uses(&paths);
     let classes: Vec<u8> = city
         .buildings
         .iter()
@@ -265,7 +265,7 @@ fn street_life_at_a_point() {
     let lift = o.open_ground_lift;
     let rings: Vec<Vec<[f64; 2]>> = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
     let sw = StreetWorld::build(o, StreetCity::load().unwrap(), Terrain { grid: Arc::new(elev), carpet_lift: lift }, BuildingIndex::new(rings));
-    let uses = uses(&paths.repo_root);
+    let uses = uses(&paths);
     let classes: Vec<u8> = city.buildings.iter().map(|b| uses.get(&b.id).and_then(|u| LandUse::from_metadata(u)).unwrap_or_else(|| LandUse::from_osm(&b.tags.building, &b.tags.amenity)) as u8).collect();
     let cx = Context { level: 1, classes: &classes, structures: None, trees: Trees::get(), hot: Hotspots::get() };
     let key = eo_street::tile_key(at[0], at[1]);

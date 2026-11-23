@@ -8,7 +8,7 @@ fn main() -> anyhow::Result<()> {
     let elevation = eo_data::ElevationGrid::load(&paths)?;
     let ca = eo_data::CaStandards::load(&paths)?;
     let t = std::time::Instant::now();
-    let mut set = eo_landmarks::LandmarkSet::build(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca)?;
+    let mut set = eo_landmarks::LandmarkSet::build(&paths, &|x, z| elevation.sample(x, z), &ca)?;
     let pr = set.add_promenades(&|x, z| elevation.ground(x, z), &|x, z| elevation.ground(x, z));
     println!("built in {:.0} ms (bridges {:.0} ms, shore {:.0} ms)", t.elapsed().as_secs_f64() * 1e3, set.build_ms, set.walls_ms);
     for l in &set.landmarks {

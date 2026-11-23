@@ -145,7 +145,7 @@ pub fn run(
             }
         }
     }
-    let tenancy = eo_kit::tenancy::Tenancy::load(&world.paths.repo_root).map_err(anyhow::Error::msg)?;
+    let tenancy = eo_kit::tenancy::Tenancy::load(&world.paths).map_err(anyhow::Error::msg)?;
     let kc = eo_kit::city::KitCity::build(&world.city, &tenancy, &eo_kit::city::load_exclusions());
     let escapes = |p: &eo_kit::pipeline::Planned, c: &eo_kit::clutter::Census| c.fire_escapes >= 1 && p.plan.storeys.len() >= 4;
     let shops = |_: &eo_kit::pipeline::Planned, c: &eo_kit::clutter::Census| c.awnings + c.blade_signs + c.sign_faces + c.shutters >= 4 && c.awnings + c.blade_signs >= 1;

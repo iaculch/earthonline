@@ -3,18 +3,11 @@
 //! point the sea hands over to it is covered by it.
 
 use eo_water::surf_strip::{self, N_LAND_M, Strip, surf_cover};
-use std::path::PathBuf;
 use std::sync::OnceLock;
 
-fn repo_root() -> PathBuf {
-    if let Ok(r) = std::env::var("EO_REPO_ROOT") {
-        return PathBuf::from(r);
-    }
-    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    while !p.join("public/data/sf/sf-city.json.gz").exists() {
-        assert!(p.pop(), "repo root not found (set EO_REPO_ROOT)");
-    }
-    p
+/// The repository and its city (San Francisco: what this test measures).
+fn paths() -> eo_data::DataPaths {
+    eo_data::DataPaths::discover().expect("repository data (set EO_REPO_ROOT)")
 }
 
 struct Fixture {
@@ -25,7 +18,7 @@ struct Fixture {
 fn fixture() -> &'static Fixture {
     static F: OnceLock<Fixture> = OnceLock::new();
     F.get_or_init(|| {
-        let root = repo_root();
+        let root = paths();
         let data = eo_water::load(&root, None).expect("water data");
         let beaches = eo_water::load_beaches(&root).expect("beaches");
         let strips = surf_strip::build_strips(&data.field, &beaches);

@@ -65,7 +65,7 @@ impl KitCity {
     pub fn load(repo_root: &Path) -> Result<(eo_data::City, Self), String> {
         let paths = eo_data::DataPaths::at(repo_root).map_err(|e| format!("{e:#}"))?;
         let city = eo_data::City::load(&paths).map_err(|e| format!("{e:#}"))?;
-        let tenancy = Tenancy::load(repo_root)?;
+        let tenancy = Tenancy::load(&paths)?;
         let kc = Self::build(&city, &tenancy, &load_exclusions());
         Ok((city, kc))
     }

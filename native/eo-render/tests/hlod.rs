@@ -115,7 +115,7 @@ fn every_building_is_in_exactly_one_cell() {
 #[test]
 fn a_real_cell_bakes_deterministically_and_the_cache_refuses_damage() {
     let r = real();
-    let tenancy = eo_kit::tenancy::Tenancy::load(&r.paths.repo_root).unwrap();
+    let tenancy = eo_kit::tenancy::Tenancy::load(&r.paths).unwrap();
     let kc = Arc::new(KitCity::build(&r.city, &tenancy, &eo_kit::city::load_exclusions()));
     let colours = MaterialColours::new(&r.authored.materials.gpu, &vec![[0.5; 3]; r.authored.materials.layers.len()]);
     let dir = std::env::temp_dir().join(format!("eo-hlod-test-{}", std::process::id()));

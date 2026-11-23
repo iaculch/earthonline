@@ -200,9 +200,9 @@ pub fn measure(field: &ShoreField, beaches: &[Beach], ground: &dyn Fn(f64, f64) 
 }
 
 /// Measure the slopes for the field from the repository's elevation grid and install them.
-pub fn load(repo_root: &std::path::Path, field: &ShoreField) -> anyhow::Result<&'static [BeachSlope]> {
-    let beaches = crate::load_beaches(repo_root)?;
-    let mut grid = eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&repo_root.join("public/data/sf/sf-elevation.bin.gz"))?)?;
+pub fn load(paths: &eo_data::DataPaths, field: &ShoreField) -> anyhow::Result<&'static [BeachSlope]> {
+    let beaches = crate::load_beaches(paths)?;
+    let mut grid = eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&paths.city_file("elevation.bin.gz"))?)?;
     let scale = crate::ground_scale();
     grid.meta.origin_x *= scale;
     grid.meta.origin_z *= scale;

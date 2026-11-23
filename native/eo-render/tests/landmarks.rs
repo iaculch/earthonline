@@ -13,7 +13,7 @@ fn scene_of_landmarks() -> (Scene, MaterialTable, eo_render::landmarks::Landmark
     let paths = eo_data::DataPaths::discover().unwrap();
     let elevation = eo_data::ElevationGrid::load(&paths).unwrap();
     let ca = eo_data::CaStandards::load(&paths).unwrap();
-    let set = eo_landmarks::LandmarkSet::build(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca).unwrap();
+    let set = eo_landmarks::LandmarkSet::build(&paths, &|x, z| elevation.sample(x, z), &ca).unwrap();
     let mut scene = Scene { vertices: vec![], indices: vec![], objects: vec![], stats: SceneStats::default(), world_min: [f32::MAX; 3], world_max: [f32::MIN; 3] };
     let mut materials = MaterialTable::new();
     let st = append(&mut scene, &set, &mut materials, 0);
@@ -145,10 +145,10 @@ fn landmark_lights_join_the_sky_gather() {
     let paths = eo_data::DataPaths::discover().unwrap();
     let elevation = eo_data::ElevationGrid::load(&paths).unwrap();
     let ca = eo_data::CaStandards::load(&paths).unwrap();
-    let off = eo_landmarks::LandmarkSet::build_with(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca, eo_landmarks::set::Options::off()).unwrap();
+    let off = eo_landmarks::LandmarkSet::build_with(&paths, &|x, z| elevation.sample(x, z), &ca, eo_landmarks::set::Options::off()).unwrap();
     assert!(off.lights.is_empty(), "the JS bridges carry no lights");
     // the bridges' lights.
-    let set = eo_landmarks::LandmarkSet::build(&paths.repo_root, &|x, z| elevation.sample(x, z), &ca).unwrap();
+    let set = eo_landmarks::LandmarkSet::build(&paths, &|x, z| elevation.sample(x, z), &ca).unwrap();
     let lamps = eo_render::landmarks::sky_lamps(&set.lights);
     let red = lamps.iter().filter(|l| l.kind == eo_sky::lights::LampKind::Point && l.color[0] > 3.0 * l.color[1]).collect::<Vec<_>>();
     let deck = lamps.iter().filter(|l| l.kind == eo_sky::lights::LampKind::Street).collect::<Vec<_>>();

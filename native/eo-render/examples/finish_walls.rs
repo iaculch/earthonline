@@ -19,7 +19,7 @@ fn main() {
     let lift = o.open_ground_lift;
     let rings: Vec<Vec<[f64; 2]>> = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
     let sw = Arc::new(StreetWorld::build(o, StreetCity::load().unwrap(), Terrain { grid: Arc::new(elev.clone()), carpet_lift: lift }, BuildingIndex::new(rings)));
-    let tenancy = eo_kit::tenancy::Tenancy::load(&paths.repo_root).unwrap();
+    let tenancy = eo_kit::tenancy::Tenancy::load(&paths).unwrap();
     let kc = KitCity::build(&city, &tenancy, &eo_kit::city::load_exclusions());
     let mut best: BTreeMap<String, (f64, String)> = BTreeMap::new();
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();

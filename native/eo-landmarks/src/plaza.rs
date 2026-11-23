@@ -474,9 +474,9 @@ pub fn pieces(plan: &Plan, bay: f64, footprints: &[(Vec<[f64; 2]>, Bounds)]) -> 
 }
 
 /// sf-lots-parks's greens and inland water as the JS carpet receives them.
-pub fn load_areas(repo_root: &std::path::Path) -> anyhow::Result<(Vec<Area>, Vec<Area>)> {
+pub fn load_areas(paths: &eo_data::DataPaths) -> anyhow::Result<(Vec<Area>, Vec<Area>)> {
     use std::io::Read;
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-lots-parks.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("lots-parks.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let v: Value = serde_json::from_str(&s)?;

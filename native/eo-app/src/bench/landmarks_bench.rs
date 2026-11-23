@@ -249,7 +249,7 @@ mod tests {
 
 /// A green's area centroid and its south-west-most corner (sf-lots-parks), by the JS carpet's id.
 fn green_centre(world: &World, id: &str) -> Option<(Vec3, Vec3)> {
-    let (greens, _) = eo_landmarks::plaza::load_areas(&world.paths.repo_root).ok()?;
+    let (greens, _) = eo_landmarks::plaza::load_areas(&world.paths).ok()?;
     let g = greens.iter().find(|g| g.id == id)?;
     let n = g.polygon.len() as f64;
     let (sx, sz) = g.polygon.iter().fold((0.0, 0.0), |s, p| (s.0 + p[0], s.1 + p[1]));

@@ -5,21 +5,21 @@
 use super::*;
 use std::sync::OnceLock;
 
-fn repo_root() -> PathBuf {
-    eo_data::DataPaths::discover().expect("repository data").repo_root
+fn paths() -> eo_data::DataPaths {
+    eo_data::DataPaths::discover().expect("repository data")
 }
 
 fn terrain() -> Option<&'static FarTerrain> {
     static T: OnceLock<Option<FarTerrain>> = OnceLock::new();
     T.get_or_init(|| {
         let cache = std::env::var("EO_FARSHORE_TEST_CACHE").ok().map(PathBuf::from);
-        load_or_bake(&repo_root(), cache.as_deref()).expect("farshore cook")
+        load_or_bake(&paths(), cache.as_deref()).expect("farshore cook")
     })
     .as_ref()
 }
 
 fn grid_unscaled() -> ElevationGrid {
-    let p = repo_root().join("public/data/sf/sf-elevation.bin.gz");
+    let p = paths().city_file("elevation.bin.gz");
     ElevationGrid::decode(&eo_data::read_maybe_gzip(&p).unwrap()).unwrap()
 }
 
@@ -89,7 +89,7 @@ fn starts_without_the_dem() {
     // SAFETY: the test reads the variable once, in this thread, before restoring it.
     let before = std::env::var("EO_DEM_ROOT").ok();
     unsafe { std::env::set_var("EO_DEM_ROOT", &empty) };
-    let r = load_or_bake(&repo_root(), None);
+    let r = load_or_bake(&paths(), None);
     match before {
         Some(v) => unsafe { std::env::set_var("EO_DEM_ROOT", v) },
         None => unsafe { std::env::remove_var("EO_DEM_ROOT") },
@@ -309,4 +309,19 @@ fn print_dem_around_reservoirs() {
             println!("  {}", row.join(" "));
         }
     }
+}
+
+/// (the city seam) a city reads its own elevation grid: without it the cook
+/// stops and names that city's file, and does not cook from another city's.
+#[test]
+fn a_city_without_a_grid_is_an_error_that_names_its_own_file() {
+    let root = std::env::temp_dir().join(format!("farshore-city-seam-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("public/data/sf")).unwrap();
+    std::fs::create_dir_all(root.join("public/data/testville")).unwrap();
+    std::fs::write(root.join("public/data/sf/sf-elevation.bin.gz"), b"not a grid").unwrap();
+    let other = eo_data::DataPaths::for_city(&root, "testville").unwrap();
+    let e = format!("{:#}", load_or_bake(&other, None).err().expect("no grid"));
+    assert!(e.contains("testville-elevation.bin.gz"), "{e}");
+    let _ = std::fs::remove_dir_all(&root);
 }

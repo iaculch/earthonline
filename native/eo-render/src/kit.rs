@@ -601,15 +601,15 @@ pub fn cache_path(dir: &Path, inputs_key: &str, tile: &KitTile, rung: u8) -> Pat
 }
 
 /// The cache folder name: planner build, input data and palette.
-pub fn inputs_key(repo_root: &Path, palette: &[String], streets: bool) -> String {
-    inputs_key_with(repo_root, palette, streets, "")
+pub fn inputs_key(paths: &eo_data::DataPaths, palette: &[String], streets: bool) -> String {
+    inputs_key_with(paths, palette, streets, "")
 }
 
 /// `inputs_key` over a street world whose options carry `street_tag`
 /// (`eo_street::StreetOptions::structures_tag`: the structures' joins, which
 /// change the street surface near structure ends that floors and skirts
 /// stand on). An empty tag (no joins) is `inputs_key`'s key.
-pub fn inputs_key_with(repo_root: &Path, palette: &[String], streets: bool, street_tag: &str) -> String {
+pub fn inputs_key_with(paths: &eo_data::DataPaths, palette: &[String], streets: bool, street_tag: &str) -> String {
     let mut h = Sha256::new();
     h.update(eo_kit::KIT_PORT_VERSION.as_bytes());
     h.update(eo_kit::KIT_SOURCE_HASH.as_bytes());
@@ -654,20 +654,29 @@ pub fn inputs_key_with(repo_root: &Path, palette: &[String], streets: bool, stre
         h.update(p.as_bytes());
         h.update([0u8]);
     }
-    for f in [
-        "public/data/sf/sf-city.json.gz",
-        "public/data/sf/sf-footprints.json.gz",
-        "public/data/sf/sf-footprint-supplement.json",
-        "public/data/sf/sf-elevation.bin.gz",
-        "native/eo-kit/data/district-era-prior.data.js",
-        "public/data/sf/building-metadata/v1/index.json",
-        "public/data/sf/building-metadata/v1-pack/index.json",
-    ] {
+    for f in inputs_key_files(paths) {
         h.update(f.as_bytes());
-        h.update(std::fs::read(repo_root.join(f)).unwrap_or_default());
+        h.update(std::fs::read(paths.repo_root.join(&f)).unwrap_or_default());
     }
     let d = h.finalize();
     d.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The data files `inputs_key` hashes, name then bytes, in this order: the
+/// city's extract, footprints, supplement and elevation grid, the kit's
+/// district prior, and the index of each building-metadata pack. Named from
+/// the repository root, so another city's key is its own.
+pub fn inputs_key_files(paths: &eo_data::DataPaths) -> [String; 7] {
+    let [meta, meta_pack] = paths.building_metadata_rel_dirs();
+    [
+        paths.city_rel_file("city.json.gz"),
+        paths.city_rel_file("footprints.json.gz"),
+        paths.city_rel_file("footprint-supplement.json"),
+        paths.city_rel_file("elevation.bin.gz"),
+        "native/eo-kit/data/district-era-prior.data.js".to_string(),
+        format!("{meta}/index.json"),
+        format!("{meta_pack}/index.json"),
+    ]
 }
 
 /// The kit tile cache folder for the planner's inputs key: the key itself,
@@ -1487,16 +1496,16 @@ impl GpuObject {
 
 /// Build the planner's city off the render thread (load time). `street_tag`:
 /// the street world's `structures_tag` (empty without the structures' joins).
-pub fn spawn_kit_city(city: Arc<eo_data::City>, repo_root: PathBuf, palette: Vec<String>, streets: bool, street_tag: String) -> Receiver<Result<(Arc<KitCity>, String), String>> {
+pub fn spawn_kit_city(city: Arc<eo_data::City>, paths: eo_data::DataPaths, palette: Vec<String>, streets: bool, street_tag: String) -> Receiver<Result<(Arc<KitCity>, String), String>> {
     let (tx, rx) = std::sync::mpsc::channel();
     // (stage S1) the shop signs' words drawn meanwhile (with `--facade-clutter`; the renderer waits for them).
     crate::sign_letters::start();
     std::thread::spawn(move || {
         let r = (|| {
-            eo_data::roof_colours::install(&repo_root); // before the planner and the cache key read it
-            let tenancy = eo_kit::tenancy::Tenancy::load(&repo_root)?;
+            eo_data::roof_colours::install(&paths.repo_root); // before the planner and the cache key read it
+            let tenancy = eo_kit::tenancy::Tenancy::load(&paths)?;
             let kc = KitCity::build(&city, &tenancy, &eo_kit::city::load_exclusions());
-            Ok((Arc::new(kc), inputs_key_with(&repo_root, &palette, streets, &street_tag)))
+            Ok((Arc::new(kc), inputs_key_with(&paths, &palette, streets, &street_tag)))
         })();
         let _ = tx.send(r);
     });

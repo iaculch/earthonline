@@ -33,7 +33,7 @@ fn fixture() -> &'static Fixture {
         }
         let set = KitSet::prepare(&city, &elev, &excluded, 0, &mut materials, &lib);
         eo_data::roof_colours::install(&paths.repo_root);
-        let tenancy = eo_kit::tenancy::Tenancy::load(&paths.repo_root).unwrap();
+        let tenancy = eo_kit::tenancy::Tenancy::load(&paths).unwrap();
         let kc = KitCity::build(&city, &tenancy, &eo_kit::city::load_exclusions());
         Fixture { city, kc, set }
     })

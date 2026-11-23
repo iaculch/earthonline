@@ -115,7 +115,7 @@ mod tests {
     fn cove_joins_the_waterline_to_the_offshore_survey() {
         let paths = eo_data::DataPaths::discover().unwrap();
         let grid = ElevationGrid::load(&paths).unwrap();
-        let water = eo_water::load(&paths.repo_root, None).unwrap();
+        let water = eo_water::load(&paths, None).unwrap();
         let bed = CoveBed::new(&grid, &water.field);
         let [x, start] = groundscale::plan([-365.0, -3070.0]);
         let z = (0..500)

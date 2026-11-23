@@ -30,7 +30,7 @@ fn the_lights_the_rooms_and_the_boards_agree_on_which_shops_are_vacant() {
     }
     let set = KitSet::prepare(&city, &elev, &excluded, 0, &mut materials, &lib);
     eo_data::roof_colours::install(&paths.repo_root);
-    let tenancy = eo_kit::tenancy::Tenancy::load(&paths.repo_root).unwrap();
+    let tenancy = eo_kit::tenancy::Tenancy::load(&paths).unwrap();
     let kc = KitCity::build(&city, &tenancy, &eo_kit::city::load_exclusions());
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(8);
     let (lights, fronts, st) = shop_lights::build_with_fronts(&kc, &set, 1, threads);

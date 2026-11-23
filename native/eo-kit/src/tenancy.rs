@@ -6,7 +6,6 @@
 use crate::classify::TenancyUnit;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::Path;
 
 #[derive(Deserialize)]
 struct Index {
@@ -57,10 +56,12 @@ impl Tenancy {
         Self { units: HashMap::new(), tiles_read: 0 }
     }
 
-    pub fn load(repo_root: &Path) -> anyhow_lite::Result<Self> {
+    /// The city's packs (`DataPaths::building_metadata_rel_dirs`). A city
+    /// with no pack has no recorded tenancy: `empty()`, not another city's.
+    pub fn load(paths: &eo_data::DataPaths) -> anyhow_lite::Result<Self> {
         let mut out = Self::empty();
-        for base in ["public/data/sf/building-metadata/v1", "public/data/sf/building-metadata/v1-pack"] {
-            let dir = repo_root.join(base);
+        for base in &paths.building_metadata_rel_dirs() {
+            let dir = paths.repo_root.join(base);
             let Ok(text) = std::fs::read(dir.join("index.json")) else { continue };
             let index: Index = serde_json::from_slice(&text).map_err(|e| format!("{base}/index.json: {e}"))?;
             let mut files: Vec<&String> = index.tiles.values().map(|t| &t.file).collect();

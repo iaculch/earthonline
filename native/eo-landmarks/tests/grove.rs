@@ -10,14 +10,14 @@ fn the_groves_stand_on_the_mapped_woods() {
     let elev = eo_data::ElevationGrid::load(&paths).unwrap();
     let ca = eo_data::CaStandards::load(&paths).unwrap();
     let height_at = |x: f64, z: f64| elev.sample(x, z);
-    let (groves, lights) = grove::build_all(&paths.repo_root, &height_at, &ca).unwrap();
+    let (groves, lights) = grove::build_all(&paths, &height_at, &ca).unwrap();
     // the fourth pass lights Coit's parking loop (and nothing else); the third none.
     let v4 = eo_landmarks::towers4_on();
     assert_eq!(lights.is_empty(), !v4, "{} grove lights", lights.len());
     assert_eq!(groves.len(), grove::SITES.len(), "every site plants trees");
     let s = eo_data::groundscale::scale();
     let js = eo_landmarks::LandmarksJs::get();
-    let lots = grove::load_lots(&paths.repo_root).unwrap();
+    let lots = grove::load_lots(&paths).unwrap();
     for (site, l) in grove::SITES.iter().zip(&groves) {
         let a = &js.registry[site.landmark].anchor;
         let c = [a["x"].as_f64().unwrap() * s, a["z"].as_f64().unwrap() * s];
@@ -77,9 +77,9 @@ fn the_fourth_pass_keeps_the_summit_and_the_houses_open() {
         })
         .collect();
     let lane = ca.metric(eo_data::standards::CITY_LANE_ID).unwrap();
-    let (ways, buildings) = grove::city_near(&paths.repo_root, &centres, lane).unwrap();
-    let lots = grove::load_lots(&paths.repo_root).unwrap();
-    let (greens, _) = eo_landmarks::plaza::load_areas(&paths.repo_root).unwrap();
+    let (ways, buildings) = grove::city_near(&paths, &centres, lane).unwrap();
+    let lots = grove::load_lots(&paths).unwrap();
+    let (greens, _) = eo_landmarks::plaza::load_areas(&paths).unwrap();
     let cover = eo_data::LandCover::load(&paths).unwrap();
     let tree_cover = |x: f64, z: f64| cover.class_at(x, z) == grove::WORLDCOVER_TREE;
     for (site, (c, _)) in grove::SITES.iter().zip(&centres) {

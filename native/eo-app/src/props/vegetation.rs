@@ -261,8 +261,8 @@ pub const SERPENTINE_SHORE_M: f64 = 200.0;
 
 /// The Presidio's mapped park polygon: the largest park green holding
 /// `PRESIDIO_POINT` (None when the greens cannot be read).
-fn presidio_ring(repo_root: &std::path::Path) -> Option<Vec<[f64; 2]>> {
-    let (greens, _) = eo_landmarks::plaza::load_areas(repo_root).map_err(|e| eprintln!("vegetation: greens not read ({e:#})")).ok()?;
+fn presidio_ring(paths: &eo_data::DataPaths) -> Option<Vec<[f64; 2]>> {
+    let (greens, _) = eo_landmarks::plaza::load_areas(paths).map_err(|e| eprintln!("vegetation: greens not read ({e:#})")).ok()?;
     let (px, pz) = game_xz(PRESIDIO_POINT.0, PRESIDIO_POINT.1);
     let area = |r: &[[f64; 2]]| (0..r.len()).map(|i| r[i][0] * r[(i + 1) % r.len()][1] - r[(i + 1) % r.len()][0] * r[i][1]).sum::<f64>().abs() / 2.0;
     greens
@@ -295,7 +295,7 @@ pub struct VegGround {
 }
 
 impl VegGround {
-    pub fn new(grid: TerrainGrid, street: Arc<eo_street::StreetWorld>, land: Option<eo_data::LandCover>, water: Option<Arc<eo_water::WaterData>>, switches: Switches, repo_root: &std::path::Path) -> Self {
+    pub fn new(grid: TerrainGrid, street: Arc<eo_street::StreetWorld>, land: Option<eo_data::LandCover>, water: Option<Arc<eo_water::WaterData>>, switches: Switches, paths: &eo_data::DataPaths) -> Self {
         let tm = eo_street::STREET_TILE_M;
         let mut tiles = HashSet::new();
         for j in 0..grid.h {
@@ -313,7 +313,7 @@ impl VegGround {
         if let Some(w) = water.clone() {
             eo_landmarks::vegetation::install_shore_distance(Box::new(move |x, z| w.field.signed_at(x, z).abs()));
         }
-        let presidio_ring = presidio_ring(repo_root);
+        let presidio_ring = presidio_ring(paths);
         if presidio_ring.is_none() {
             eprintln!("vegetation: the Presidio's park polygon not found in the greens; its coastal stands follow the mapped woods only");
         }

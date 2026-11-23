@@ -328,7 +328,7 @@ pub fn make_renderer(ctx: &GpuContext, world: &World, args: &Args, format: wgpu:
     // surface weathering (`--grime`): its street decals (kerb paint, building-line dirt) placed from the first tile on.
     eo_render::cc0_decals::set_weathering(args.look.grime > 0);
     // street life (`--street-life`): its level, and the land-use survey its decals place by (read beside the load).
-    crate::street_life::start(args.look.street_life, world.city.clone(), world.paths.repo_root.clone(), world.structures.clone());
+    crate::street_life::start(args.look.street_life, world.city.clone(), world.paths.clone(), world.structures.clone());
     // the street's scanned sets (written once, before the first frame).
     if let Some((maps, _)) = &world.street_maps {
         r.bytes.textures += r.upload_street_maps(ctx, maps);
@@ -377,7 +377,7 @@ pub fn make_renderer(ctx: &GpuContext, world: &World, args: &Args, format: wgpu:
         // the surf strip along the mapped beaches (eo-water surf_strip, eo-render surf.rs); drawn unless `EO_SURF=0`
         if eo_render::surf::enabled() {
             let t = std::time::Instant::now();
-            let beaches = eo_water::load_beaches(&world.paths.repo_root).unwrap_or_default();
+            let beaches = eo_water::load_beaches(&world.paths).unwrap_or_default();
             let strips = eo_water::surf_strip::build_strips(&data.field, &beaches);
             let built = t.elapsed().as_secs_f64() * 1e3;
             r.bytes.vertex += r.attach_surf(ctx, &strips);

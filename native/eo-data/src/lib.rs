@@ -103,10 +103,29 @@ impl DataPaths {
         self.city.file(&self.repo_root, kind)
     }
 
-    /// A file of San Francisco's by its full name, whatever the city is.
-    /// For callers not yet moved to [`DataPaths::city_file`].
+    /// The city's data folder from the repository root, `public/data/<id>`
+    /// ([`CityId::rel_dir`]).
+    pub fn city_rel_dir(&self) -> String {
+        self.city.rel_dir()
+    }
+
+    /// The city's file of one kind from the repository root
+    /// ([`CityId::rel_file`]): what a cache key hashes beside the bytes.
+    pub fn city_rel_file(&self, kind: &str) -> String {
+        self.city.rel_file(kind)
+    }
+
+    /// The city's building-metadata packs from the repository root, in read
+    /// order ([`CityId::building_metadata_rel_dirs`]).
+    pub fn building_metadata_rel_dirs(&self) -> [String; 2] {
+        self.city.building_metadata_rel_dirs()
+    }
+
+    /// A file of San Francisco's by its full name, whatever the city is: for
+    /// a test that is a San Francisco fixture. A loader reads
+    /// [`DataPaths::city_file`], never this.
     pub fn sf(&self, name: &str) -> PathBuf {
-        self.repo_root.join("public/data/sf").join(name)
+        CityId::sf().data_dir(&self.repo_root).join(name)
     }
 }
 

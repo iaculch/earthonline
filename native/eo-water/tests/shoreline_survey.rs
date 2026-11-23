@@ -5,17 +5,9 @@
 //! ground (the city's elevation grid pressed by the shore field) meets the
 //! still sea. Prints the offsets; skips without `EO_SURVEY_ROOT`.
 
-use std::path::PathBuf;
-
-fn repo_root() -> PathBuf {
-    if let Ok(r) = std::env::var("EO_REPO_ROOT") {
-        return PathBuf::from(r);
-    }
-    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    while !p.join("public/data/sf/sf-city.json.gz").exists() {
-        assert!(p.pop(), "repo root not found (set EO_REPO_ROOT)");
-    }
-    p
+/// The repository and its city (San Francisco: what this test measures).
+fn paths() -> eo_data::DataPaths {
+    eo_data::DataPaths::discover().expect("repository data (set EO_REPO_ROOT)")
 }
 
 #[test]
@@ -24,7 +16,7 @@ fn the_beach_rings_against_the_surveyed_waterline() {
         eprintln!("shoreline survey: skipped, EO_SURVEY_ROOT not set");
         return;
     };
-    let repo = repo_root();
+    let repo = paths();
     let data = eo_water::load(&repo, None).expect("water data");
     let f = &data.field;
     let bathy = eo_farshore::survey::bathy::Bathy::open(&root).expect("B1");
@@ -35,7 +27,7 @@ fn the_beach_rings_against_the_surveyed_waterline() {
         let (lat, lon) = fr.unproject(x / gs, z / gs);
         bathy.height(lon, lat).map(|h| h as f64 - msl_navd)
     };
-    let mut grid = eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&repo.join("public/data/sf/sf-elevation.bin.gz")).unwrap()).unwrap();
+    let mut grid = eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&repo.city_file("elevation.bin.gz")).unwrap()).unwrap();
     grid.meta.origin_x *= gs;
     grid.meta.origin_z *= gs;
     grid.meta.cell_size *= gs;
@@ -91,7 +83,7 @@ fn the_beach_rings_against_the_surveyed_waterline() {
     }
     // (iteration 3) the fender drawn into the field's land distance
     if let Some(xf) = eo_water::extra::field() {
-        let fen = eo_water::obstacles::south_fender(&repo).unwrap();
+        let fen = eo_water::obstacles::south_fender(&repo.repo_root).unwrap();
         let (cx, cz) = (fen.iter().map(|o| o.x).sum::<f64>() / fen.len() as f64, fen.iter().map(|o| o.z).sum::<f64>() / fen.len() as f64);
         let a = |x: f64, z: f64| {
             let i = ((x - xf.origin[0]) / xf.cell_m) as usize;

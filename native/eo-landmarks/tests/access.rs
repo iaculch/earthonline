@@ -72,7 +72,7 @@ fn every_deck_is_walkable_at_its_view_and_fenced() {
 fn decks_stand_at_the_published_heights() {
     let js = LandmarksJs::get();
     let w = world();
-    let full = LandmarkSet::build(&w.paths.repo_root, &|x, z| w.elevation.sample(x, z), &w.ca).unwrap();
+    let full = LandmarkSet::build(&w.paths, &|x, z| w.elevation.sample(x, z), &w.ca).unwrap();
     let a = full.access.as_ref().expect("the default set builds the decks");
     let stat = |id: &str, k: &str| full.landmarks.iter().find(|l| l.id == id).unwrap().stats[k].as_f64().unwrap();
     let deck = |id: &str| a.deck(id).unwrap();
@@ -122,8 +122,8 @@ fn decks_are_the_same_bit_for_bit_when_built_again() {
 fn with_access_off_the_set_is_built_as_before() {
     let w = world();
     let h = |x: f64, z: f64| w.elevation.sample(x, z);
-    let off = LandmarkSet::build_with(&w.paths.repo_root, &h, &w.ca, Options { access: false, ..Default::default() }).unwrap();
-    let on = LandmarkSet::build(&w.paths.repo_root, &h, &w.ca).unwrap();
+    let off = LandmarkSet::build_with(&w.paths, &h, &w.ca, Options { access: false, ..Default::default() }).unwrap();
+    let on = LandmarkSet::build(&w.paths, &h, &w.ca).unwrap();
     assert!(off.access.is_none());
     assert!(!off.structures.iter().any(|s| s.name.starts_with("access:")), "access structures with access off");
     assert!(on.structures.iter().any(|s| s.name.starts_with("access:")));

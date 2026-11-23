@@ -108,9 +108,9 @@ fn fixture() -> Fixture {
     let cache = eo_assets::default_cache_dir();
     let maps = kit::bake_all(&lib, &materials.layers, kit::HIGH_RES, Some(&cache)).unwrap();
     renderer.upload_kit(&ctx.queue, &KitUpload::build(&maps)).unwrap();
-    let tenancy = eo_kit::tenancy::Tenancy::load(&paths.repo_root).unwrap();
+    let tenancy = eo_kit::tenancy::Tenancy::load(&paths).unwrap();
     let kc = Arc::new(KitCity::build(&city, &tenancy, &eo_kit::city::load_exclusions()));
-    let key = eo_render::kit::inputs_key(&paths.repo_root, &set.palette, false);
+    let key = eo_render::kit::inputs_key(&paths, &set.palette, false);
     let (tx, rx) = std::sync::mpsc::channel();
     tx.send(Ok((kc.clone(), key.clone()))).unwrap();
     let start = Vec3::new(STREET[0][0], 0.0, STREET[0][1]);

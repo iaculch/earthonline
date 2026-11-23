@@ -54,9 +54,30 @@ impl CityId {
         KNOWN.contains(&self.0.as_str())
     }
 
+    /// The city's data folder from the repository root, `public/data/<id>`
+    /// (forward slashes: also the text a cache key or a message names it by).
+    pub fn rel_dir(&self) -> String {
+        format!("public/data/{}", self.0)
+    }
+
+    /// The city's file of one kind from the repository root,
+    /// `public/data/<id>/<id>-<kind>`.
+    pub fn rel_file(&self, kind: &str) -> String {
+        format!("{}/{}-{kind}", self.rel_dir(), self.0)
+    }
+
+    /// The city's building-metadata packs from the repository root, in the
+    /// order they are read (the first pack that records an id wins):
+    /// `public/data/<id>/building-metadata/v1`, then `v1-pack`. A city may
+    /// have neither; its buildings then have no recorded use or tenancy.
+    pub fn building_metadata_rel_dirs(&self) -> [String; 2] {
+        let dir = self.rel_dir();
+        [format!("{dir}/building-metadata/v1"), format!("{dir}/building-metadata/v1-pack")]
+    }
+
     /// The city's data folder, `<repo>/public/data/<id>`.
     pub fn data_dir(&self, repo_root: &Path) -> PathBuf {
-        repo_root.join(format!("public/data/{}", self.0))
+        repo_root.join(self.rel_dir())
     }
 
     /// The city's file of one kind, `<repo>/public/data/<id>/<id>-<kind>`
@@ -150,6 +171,8 @@ mod tests {
         let root = Path::new("/repo");
         let sf = CityId::sf();
         assert_eq!(sf.data_dir(root), root.join("public/data/sf"));
+        assert_eq!(sf.rel_dir(), "public/data/sf");
+        assert_eq!(sf.building_metadata_rel_dirs(), ["public/data/sf/building-metadata/v1", "public/data/sf/building-metadata/v1-pack"]);
         for (kind, name) in [
             ("city.json.gz", "sf-city.json.gz"),
             ("footprints.json.gz", "sf-footprints.json.gz"),
@@ -164,6 +187,9 @@ mod tests {
             let now = sf.file(root, kind);
             assert_eq!(now, before);
             assert_eq!(now.as_os_str(), before.as_os_str(), "{kind}: not the same bytes");
+            // the text from the root is the literal the loaders and the cache keys wrote.
+            assert_eq!(sf.rel_file(kind), format!("public/data/sf/{name}"));
+            assert_eq!(root.join(sf.rel_file(kind)).as_os_str(), before.as_os_str(), "{kind}");
         }
     }
 

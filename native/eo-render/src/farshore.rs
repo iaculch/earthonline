@@ -807,7 +807,7 @@ mod tests {
     fn chooses_few_nodes_quickly() {
         let paths = eo_data::DataPaths::discover().unwrap();
         let cache = std::env::var("EO_FARSHORE_TEST_CACHE").ok().map(std::path::PathBuf::from);
-        let Some(t) = eo_farshore::load_or_bake(&paths.repo_root, cache.as_deref()).unwrap() else {
+        let Some(t) = eo_farshore::load_or_bake(&paths, cache.as_deref()).unwrap() else {
             eprintln!("skipped: no DEM and no cooked file");
             return;
         };

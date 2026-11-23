@@ -10,7 +10,7 @@
 use eo_render::street_life::LandUse;
 use serde::Deserialize;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -37,10 +37,11 @@ struct Record {
 }
 
 /// Building id -> the packs' `use`; the first pack that records an id wins.
-pub fn load_uses(repo_root: &Path) -> HashMap<String, String> {
+/// A city with no pack has no recorded use (every building falls to its OSM tags).
+pub fn load_uses(paths: &eo_data::DataPaths) -> HashMap<String, String> {
     let mut out: HashMap<String, String> = HashMap::new();
-    for base in ["public/data/sf/building-metadata/v1", "public/data/sf/building-metadata/v1-pack"] {
-        let dir = repo_root.join(base);
+    for base in &paths.building_metadata_rel_dirs() {
+        let dir = paths.repo_root.join(base);
         let Ok(text) = std::fs::read(dir.join("index.json")) else { continue };
         let Ok(index) = serde_json::from_slice::<Index>(&text) else {
             eprintln!("street life: {base}/index.json not read");
@@ -90,7 +91,7 @@ pub fn classes(city: &eo_data::City, uses: &HashMap<String, String>) -> Vec<u8> 
 
 /// With `--street-life`: the placement level, and the survey read on a
 /// thread of its own (the street tiles wait for it). Without: nothing.
-pub fn start(level: u8, city: Arc<eo_data::City>, repo_root: PathBuf, structures: Option<Arc<eo_structures::StructureWorld>>) {
+pub fn start(level: u8, city: Arc<eo_data::City>, paths: eo_data::DataPaths, structures: Option<Arc<eo_structures::StructureWorld>>) {
     eo_render::street_life::set_level(level);
     if level == 0 {
         return;
@@ -98,7 +99,7 @@ pub fn start(level: u8, city: Arc<eo_data::City>, repo_root: PathBuf, structures
     let spawned = std::thread::Builder::new().name("eo-street-life".into()).spawn(move || {
         eo_render::hitch::worker_started();
         let t = Instant::now();
-        let uses = load_uses(&repo_root);
+        let uses = load_uses(&paths);
         let cls = classes(&city, &uses);
         let mut count = [0usize; 8];
         for &c in &cls {
@@ -124,5 +125,28 @@ pub fn start(level: u8, city: Arc<eo_data::City>, repo_root: PathBuf, structures
     if let Err(e) = spawned {
         eprintln!("street life: survey thread not started ({e}); placing without it");
         eo_render::street_life::set_survey(vec![], None);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// (the city seam) a city reads its own building-metadata packs; a city
+    /// with none has no recorded use, not another city's.
+    #[test]
+    fn a_city_without_packs_has_no_recorded_use_and_not_another_citys() {
+        let root = std::env::temp_dir().join(format!("eo-app-street-life-seam-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pack = root.join("public/data/sf/building-metadata/v1");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::create_dir_all(root.join("public/data/testville")).unwrap();
+        std::fs::write(pack.join("index.json"), br#"{"tiles":{"0_0":{"file":"t.json"}}}"#).unwrap();
+        std::fs::write(pack.join("t.json"), br#"{"buildings":{"7":{"use":"retail"}}}"#).unwrap();
+        let sf = load_uses(&eo_data::DataPaths::for_city(&root, "sf").unwrap());
+        assert_eq!(sf.get("7").map(String::as_str), Some("retail"));
+        let other = load_uses(&eo_data::DataPaths::for_city(&root, "testville").unwrap());
+        assert!(other.is_empty(), "{other:?}");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -374,7 +374,7 @@ pub fn ring_distance(ring: &[[f64; 2]], x: f64, z: f64) -> f64 {
 
 /// The citywide map's pier rings (`piers`: `len` vertices per feature, `xy`
 /// feature-delta encoded, times `meta.quantum`), in world metres.
-pub fn load_pier_rings(repo_root: &std::path::Path) -> Result<Vec<Vec<[f64; 2]>>> {
+pub fn load_pier_rings(paths: &eo_data::DataPaths) -> Result<Vec<Vec<[f64; 2]>>> {
     use std::io::Read;
     #[derive(serde::Deserialize)]
     struct Meta {
@@ -390,7 +390,7 @@ pub fn load_pier_rings(repo_root: &std::path::Path) -> Result<Vec<Vec<[f64; 2]>>
         meta: Meta,
         piers: Layer,
     }
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-map-citywide.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("map-citywide.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let m: Map = serde_json::from_str(&s)?;
@@ -427,7 +427,7 @@ pub fn load_pier_rings(repo_root: &std::path::Path) -> Result<Vec<Vec<[f64; 2]>>
 /// outline) and the Coast Guard pier's walkway (its two edges) come out of
 /// it; the `piers` layer has neither. Rings inside an existing pier ring are
 /// dropped. World metres at the scaled ground plan.
-pub fn load_pier_line_rings(repo_root: &std::path::Path, existing: &[Vec<[f64; 2]>]) -> Result<Vec<Vec<[f64; 2]>>> {
+pub fn load_pier_line_rings(paths: &eo_data::DataPaths, existing: &[Vec<[f64; 2]>]) -> Result<Vec<Vec<[f64; 2]>>> {
     use std::io::Read;
     #[derive(serde::Deserialize)]
     struct Meta {
@@ -444,7 +444,7 @@ pub fn load_pier_line_rings(repo_root: &std::path::Path, existing: &[Vec<[f64; 2
         meta: Meta,
         pier_lines: Layer,
     }
-    let bytes = std::fs::read(repo_root.join("public/data/sf/sf-map-citywide.json.gz"))?;
+    let bytes = std::fs::read(paths.city_file("map-citywide.json.gz"))?;
     let mut s = String::new();
     flate2::read::GzDecoder::new(&bytes[..]).read_to_string(&mut s)?;
     let m: Map = serde_json::from_str(&s)?;

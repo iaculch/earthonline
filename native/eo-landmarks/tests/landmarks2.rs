@@ -10,16 +10,16 @@ struct World {
     elevation: eo_data::ElevationGrid,
     oracle: eo_water::shoreline::Oracle,
     beaches: Vec<eo_landmarks::shore::BeachFeature>,
-    root: std::path::PathBuf,
+    paths: eo_data::DataPaths,
 }
 
 fn world() -> World {
     let paths = eo_data::DataPaths::discover().unwrap();
     let elevation = eo_data::ElevationGrid::load(&paths).unwrap();
-    let boundary = eo_water::load_boundary(&paths.repo_root).unwrap();
+    let boundary = eo_water::load_boundary(&paths).unwrap();
     let oracle = eo_water::shoreline::Oracle::citywide(&boundary).unwrap();
-    let beaches = eo_landmarks::shore::load_beaches(&paths.repo_root).unwrap();
-    World { elevation, oracle, beaches, root: paths.repo_root }
+    let beaches = eo_landmarks::shore::load_beaches(&paths).unwrap();
+    World { elevation, oracle, beaches, paths }
 }
 
 /// The Embarcadero between Rincon Park and the Bay Bridge (one 373 m ring
@@ -34,7 +34,7 @@ fn the_waterfront_is_built() {
     let sh = &js.shore;
     let h = |x: f64, z: f64| w.elevation.sample(x, z);
     let rule = eo_landmarks::shore::BeachRule { beaches: &w.beaches, reach_m: sh.beach_wall_reach_m, wide_reach_m: sh.wide_foreshore_reach_m, wide_sources: &sh.wide_foreshore_sources };
-    let rings = wf::load_pier_rings(&w.root).unwrap();
+    let rings = wf::load_pier_rings(&w.paths).unwrap();
     let piers = wf::plan_piers(&rings, &w.oracle, &h, js.sea_level_y, sh.road_lift);
     let (edges, c) = wf::classify_edges(&w.oracle, &h, js.sea_level_y, &rule, &piers);
     println!("{c:?}; {} piers", piers.len());
@@ -97,8 +97,8 @@ fn the_waterfront_is_built() {
 fn the_open_space_ground_is_the_js_rule() {
     eo_data::groundscale::pin(1.0); // the JS game this compares with is 1:1
     let w = world();
-    let cover = GroundCover::load(&w.root).unwrap();
-    let (greens, _) = eo_landmarks::plaza::load_areas(&w.root).unwrap();
+    let cover = GroundCover::load(&w.paths).unwrap();
+    let (greens, _) = eo_landmarks::plaza::load_areas(&w.paths).unwrap();
     let centre = |id: &str| {
         let g = greens.iter().find(|g| g.id == id).unwrap();
         let n = g.polygon.len() as f64;
@@ -156,8 +156,8 @@ fn the_registry_holds_the_bridges_and_buildings() {
 fn the_beach_sand_fits_the_city_shore() {
     eo_data::groundscale::pin(1.0);
     let w = world();
-    let cover = GroundCover::load(&w.root).unwrap();
-    let (greens, _) = eo_landmarks::plaza::load_areas(&w.root).unwrap();
+    let cover = GroundCover::load(&w.paths).unwrap();
+    let (greens, _) = eo_landmarks::plaza::load_areas(&w.paths).unwrap();
     let shore = |x: f64, z: f64| w.oracle.edge_distance(x, z, 400.0);
     let land = |x: f64, z: f64| w.oracle.is_land(x, z);
     // Aquatic Park: the beach polygon is sand either way.
@@ -260,9 +260,9 @@ fn the_harbour_docks_float_and_offer_berths() {
     let w = world();
     let js = LandmarksJs::get();
     let h = |x: f64, z: f64| w.elevation.sample(x, z);
-    let rings = wf::load_pier_rings(&w.root).unwrap();
+    let rings = wf::load_pier_rings(&w.paths).unwrap();
     let piers = wf::plan_piers(&rings, &w.oracle, &h, js.sea_level_y, js.shore.road_lift);
-    let lines = fd::load_pier_lines(&w.root).unwrap();
+    let lines = fd::load_pier_lines(&w.paths).unwrap();
     let docks = fd::plan_docks(&lines, &w.oracle, &piers);
     // Hyde Street Harbor, between the Hyde Street Pier and Pier 45.
     let in_harbour = |p: [f64; 2]| p[0] > -230.0 && p[0] < -30.0 && p[1] > -3600.0 && p[1] < -3450.0;

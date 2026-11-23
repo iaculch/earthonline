@@ -262,7 +262,7 @@ struct ShoreRocks {
 /// toes, steep faces over the sea) on the drawn ground (the surveyed ground
 /// pressed as the carpet is: the beach foreshore and the rings' seabed).
 fn shore_rocks(
-    repo_root: &std::path::Path,
+    paths: &eo_data::DataPaths,
     height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync),
     edges: &[crate::waterfront::ShoreEdge],
     crest_at: &dyn Fn(f64, f64) -> f64,
@@ -280,7 +280,7 @@ fn shore_rocks(
     let lib = if sw.scan { rocks::scan::library() } else { None };
     // the shore field from the cache main.rs's water load writes (read, not baked again, once it is there)
     let t = Instant::now();
-    let field = if boulders || lib.is_some() { eo_water::load(repo_root, crate::features::cache_dir().as_deref()).ok() } else { None };
+    let field = if boulders || lib.is_some() { eo_water::load(paths, crate::features::cache_dir().as_deref()).ok() } else { None };
     let field_ms = t.elapsed().as_secs_f64() * 1e3;
     // the scans are placed only with both the library and the field: without either, round 2's meshes
     let scans_on = lib.is_some() && field.is_some();
@@ -304,7 +304,7 @@ fn shore_rocks(
     });
     let armour_ms = t.elapsed().as_secs_f64() * 1e3;
     let t = Instant::now();
-    let cover = if boulders { crate::ground_cover::GroundCover::load(repo_root).ok() } else { None };
+    let cover = if boulders { crate::ground_cover::GroundCover::load(paths).ok() } else { None };
     let load_ms = field_ms + t.elapsed().as_secs_f64() * 1e3;
     let t = Instant::now();
     let stones = match (&field, &cover) {
@@ -334,8 +334,8 @@ fn shore_rocks(
                 })
             };
             // the candidate boxes: the beaches and the mapped bare rock, padded by the rocks' reach
-            let mut boxes: Vec<[f64; 4]> = crate::shore::load_beaches(repo_root).unwrap_or_default().iter().map(|b| b.polygon.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |m, p| [m[0].min(p[0]), m[1].min(p[1]), m[2].max(p[0]), m[3].max(p[1])])).collect();
-            if let Ok((greens, _)) = crate::plaza::load_areas(repo_root) {
+            let mut boxes: Vec<[f64; 4]> = crate::shore::load_beaches(paths).unwrap_or_default().iter().map(|b| b.polygon.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |m, p| [m[0].min(p[0]), m[1].min(p[1]), m[2].max(p[0]), m[3].max(p[1])])).collect();
+            if let Ok((greens, _)) = crate::plaza::load_areas(paths) {
                 boxes.extend(greens.iter().filter(|g| crate::ground_cover::surface_tone(g) == Some("bareRock")).map(|g| g.polygon.iter().fold([f64::MAX, f64::MAX, f64::MIN, f64::MIN], |m, p| [m[0].min(p[0]), m[1].min(p[1]), m[2].max(p[0]), m[3].max(p[1])])));
             }
             let pad = rocks::INLAND_REACH_M;
@@ -631,12 +631,12 @@ impl LandmarkSet {
 
     /// Every landmark this port has a generator for, on the ground `height_at`
     /// (the drawn terrain's sampler; None outside its grid, which the JS reads as 0).
-    pub fn build(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<Self> {
-        Self::build_with(repo_root, height_at, ca, Options::default())
+    pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<Self> {
+        Self::build_with(paths, height_at, ca, Options::default())
     }
 
     /// `build` with the landmarks2 parts chosen by `opts`.
-    pub fn build_with(repo_root: &std::path::Path, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards, opts: Options) -> Result<Self> {
+    pub fn build_with(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards, opts: Options) -> Result<Self> {
         let t0 = Instant::now();
         crate::rocks::scan::start(); // the scanned rock library loads beside the build (rocks/scan.rs)
         let js = LandmarksJs::get();
@@ -647,9 +647,9 @@ impl LandmarkSet {
         }
         let (built, skyline) = std::thread::scope(|s| {
             // the named skyline towers (skyline.rs) beside the landmarks.
-            let sky = opts.skyline.then(|| s.spawn(|| crate::skyline::build_all(repo_root, height_at)));
+            let sky = opts.skyline.then(|| s.spawn(|| crate::skyline::build_all(paths, height_at)));
             // the groves round Coit and Sutro towers (grove.rs; `--no-grove`).
-            let grove = (opts.buildings && crate::grove::grove_on()).then(|| s.spawn(|| crate::grove::build_all(repo_root, height_at, ca)));
+            let grove = (opts.buildings && crate::grove::grove_on()).then(|| s.spawn(|| crate::grove::build_all(paths, height_at, ca)));
             let hs: Vec<_> = ids
                 .iter()
                 .map(|id| {
@@ -703,9 +703,9 @@ impl LandmarkSet {
         // The shore edge: the citywide quay wall and the Ferry Plaza pier.
         let t1 = Instant::now();
         let sh = &js.shore;
-        let boundary = eo_water::load_boundary(repo_root)?;
+        let boundary = eo_water::load_boundary(paths)?;
         let oracle = eo_water::shoreline::Oracle::citywide(&boundary).ok_or_else(|| anyhow::anyhow!("no shoreline rings"))?;
-        let beaches = crate::shore::load_beaches(repo_root)?;
+        let beaches = crate::shore::load_beaches(paths)?;
         let rule = crate::shore::BeachRule { beaches: &beaches, reach_m: sh.beach_wall_reach_m, wide_reach_m: sh.wide_foreshore_reach_m, wide_sources: &sh.wide_foreshore_sources };
         // renderer.js: crest = heightAt + roadLift + 0.04, foot = SEA_LEVEL_Y - 1.6.
         let top_at = |x: f64, z: f64| height_at(x, z).unwrap_or(0.0) + sh.road_lift + sh.crest_above_road_m;
@@ -737,9 +737,9 @@ impl LandmarkSet {
             // piers of the citywide map as decks over the water, the quay wall
             // without its landward side under the apron, and the terrain press.
             use crate::waterfront as wf;
-            let mut rings = wf::load_pier_rings(repo_root)?;
+            let mut rings = wf::load_pier_rings(paths)?;
             // the piers the citywide map draws as lines (Torpedo Wharf, the Coast Guard walkway)
-            let line_rings = if crate::features::shore_ground("pier-lines") { wf::load_pier_line_rings(repo_root, &rings)? } else { Vec::new() };
+            let line_rings = if crate::features::shore_ground("pier-lines") { wf::load_pier_line_rings(paths, &rings)? } else { Vec::new() };
             let first_line_pier = rings.len();
             rings.extend(line_rings.iter().cloned());
             let piers = wf::plan_piers(&rings, &oracle, height_at, js.sea_level_y, sh.road_lift);
@@ -792,7 +792,7 @@ impl LandmarkSet {
             }
             // the harbours' floating docks: the pier lines over open water, off the decked piers.
             if opts.floating_docks {
-                let lines = crate::floating_docks::load_pier_lines(repo_root)?;
+                let lines = crate::floating_docks::load_pier_lines(paths)?;
                 docks = crate::floating_docks::plan_docks(&lines, &oracle, &piers);
                 let dm = crate::floating_docks::build_meshes(&docks, js.sea_level_y);
                 docks_built = (dm.docks, dm.piles, dm.length_m);
@@ -842,7 +842,7 @@ impl LandmarkSet {
             let (riprap, boulders) = (crate::features::shore_ground("riprap"), crate::features::shore_ground("rocks"));
             if riprap || boulders || crate::rocks::scan::switches().scan {
                 let t = Instant::now();
-                let r = shore_rocks(repo_root, height_at, &edges, &crest_at, js.sea_level_y, riprap, boulders);
+                let r = shore_rocks(paths, height_at, &edges, &crest_at, js.sea_level_y, riprap, boulders);
                 let (nr, nr_s) = r.armour.as_ref().map(|m| (m.0.triangles(), m.1)).unwrap_or((0, 0));
                 let (nb, nb_small, nb_s) = r.boulders.as_ref().map(|m| (m.0.triangles(), m.1.triangles(), m.2)).unwrap_or((0, 0, 0));
                 if let Some((m, _)) = r.armour {
@@ -918,21 +918,21 @@ impl LandmarkSet {
     #[allow(clippy::too_many_arguments)]
     pub fn add_plazas(
         &mut self,
-        repo_root: &std::path::Path,
+        paths: &eo_data::DataPaths,
         building_at: &dyn Fn(f64, f64) -> bool,
         footprints: &[Vec<[f64; 2]>],
         level_at: &(dyn Fn(f64, f64) -> f64 + Sync),
         paved_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync),
         band_m: f64,
     ) -> Result<PlazaReport> {
-        self.add_plazas_with(repo_root, building_at, footprints, level_at, paved_at, band_m, true)
+        self.add_plazas_with(paths, building_at, footprints, level_at, paved_at, band_m, true)
     }
 
     /// `add_plazas`, each bay in its own tone (`bay_tones`) or all in the style's.
     #[allow(clippy::too_many_arguments)]
     pub fn add_plazas_with(
         &mut self,
-        repo_root: &std::path::Path,
+        paths: &eo_data::DataPaths,
         building_at: &dyn Fn(f64, f64) -> bool,
         footprints: &[Vec<[f64; 2]>],
         level_at: &(dyn Fn(f64, f64) -> f64 + Sync),
@@ -951,7 +951,7 @@ impl LandmarkSet {
                 t = Instant::now();
             }
         };
-        let (greens, water) = crate::plaza::load_areas(repo_root)?;
+        let (greens, water) = crate::plaza::load_areas(paths)?;
         lap(&mut stage_ms[0]);
         let plan = crate::plaza::plan(&os.plaza, &greens, &water, Some(building_at));
         lap(&mut stage_ms[1]);
@@ -1103,11 +1103,11 @@ impl LandmarkSet {
     /// The streetcar rails of the corridor (tram.rs) over `surface_at` (the
     /// drawn street surface), `lift` over it; nothing when `--no-tram-tracks`.
     /// Returns (tracks, metres, triangles).
-    pub fn add_tram_tracks(&mut self, repo_root: &std::path::Path, surface_at: &dyn Fn(f64, f64) -> f64, lift: f64) -> Result<Option<(usize, f64, usize)>> {
+    pub fn add_tram_tracks(&mut self, paths: &eo_data::DataPaths, surface_at: &dyn Fn(f64, f64) -> f64, lift: f64) -> Result<Option<(usize, f64, usize)>> {
         if !crate::features::tram_tracks() {
             return Ok(None);
         }
-        let ways = crate::tram::load_corridor_ways(repo_root, crate::ferry_building::spec().tower.centre_surveyed)?;
+        let ways = crate::tram::load_corridor_ways(paths, crate::ferry_building::spec().tower.centre_surveyed)?;
         let t = crate::tram::build(&ways, surface_at, lift);
         let tris = t.heads.triangles() + t.grooves.triangles() + t.sides.triangles() + t.polish.triangles();
         // the polished heads as bare steel; the grooves a matte dark. With the

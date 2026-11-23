@@ -81,7 +81,7 @@ fn the_claim_follows_the_kill_switch() {
 #[test]
 fn the_corridor_has_its_streetcar_tracks() {
     let paths = eo_data::DataPaths::discover().unwrap();
-    let ways = eo_landmarks::tram::load_corridor_ways(&paths.repo_root, fb::spec().tower.centre_surveyed).unwrap();
+    let ways = eo_landmarks::tram::load_corridor_ways(&paths, fb::spec().tower.centre_surveyed).unwrap();
     assert!(ways.len() >= 10, "{} tram ways", ways.len());
     let t = eo_landmarks::tram::build(&ways, &|_, _| 2.0, 0.018);
     // the corridor's share of the network only (its runs end within a segment of the corridor's edge).

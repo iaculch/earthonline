@@ -5,15 +5,9 @@
 
 use std::path::PathBuf;
 
-fn repo_root() -> PathBuf {
-    if let Ok(r) = std::env::var("EO_REPO_ROOT") {
-        return PathBuf::from(r);
-    }
-    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    while !p.join("public/data/sf/sf-city.json.gz").exists() {
-        assert!(p.pop(), "repo root not found (set EO_REPO_ROOT)");
-    }
-    p
+/// The repository and its city (San Francisco: what this test measures).
+fn paths() -> eo_data::DataPaths {
+    eo_data::DataPaths::discover().expect("repository data (set EO_REPO_ROOT)")
 }
 
 // game metres at the 1.25 ground plan
@@ -24,7 +18,7 @@ fn game(lon: f64, lat: f64) -> (f64, f64) {
 
 #[test]
 fn the_real_sea_is_exposed_where_it_should_be() {
-    let root = repo_root();
+    let root = paths();
     let data = eo_water::load(&root, None).expect("water data");
     let e = eo_water::exposure::installed().expect("the exposure installed by load");
     let at = |name: &str, lon: f64, lat: f64| {

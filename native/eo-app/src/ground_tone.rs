@@ -235,8 +235,8 @@ mod tests {
             return;
         };
         let elev = eo_data::ElevationGrid::load(&paths).expect("elevation grid");
-        let cover = eo_landmarks::ground_cover::GroundCover::load(&paths.repo_root).expect("ground cover");
-        let water = eo_water::load(&paths.repo_root, None).expect("shore field");
+        let cover = eo_landmarks::ground_cover::GroundCover::load(&paths).expect("ground cover");
+        let water = eo_water::load(&paths, None).expect("shore field");
         let (mut slopes, mut heights) = (vec![], vec![]);
         let cell = elev.meta.cell_size;
         for j in 0..elev.meta.height {

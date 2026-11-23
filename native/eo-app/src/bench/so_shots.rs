@@ -265,7 +265,7 @@ pub fn run(
     // the beach cards' water clock: each Ocean Beach card
     // is taken when the swash there has just drained back to the waterline (0.75 of its cycle,
     // the wet glaze behind it in the foreground), at the clock nearest 20 s; the other cards keep 20 s.
-    let surf_strips = world.water.as_ref().map(|w| eo_water::surf_strip::build_strips(&w.field, &eo_water::load_beaches(&world.paths.repo_root).unwrap_or_default())).unwrap_or_default();
+    let surf_strips = world.water.as_ref().map(|w| eo_water::surf_strip::build_strips(&w.field, &eo_water::load_beaches(&world.paths).unwrap_or_default())).unwrap_or_default();
     let beach_card = |c: &str| ["ocean-beach", "ocean-surf", "ocean-swash", "ocean-breakers"].iter().any(|k| c.starts_with(k));
     let only = std::env::var("EO_SO_SHOTS").ok();
     let want = |n: &str| only.as_deref().is_none_or(|o| o.split(',').any(|k| n.contains(k)));

@@ -355,9 +355,9 @@ pub fn tree_class_of(kind: &str) -> u8 {
 }
 
 impl GroundCover {
-    pub fn load(repo_root: &std::path::Path) -> Result<Self> {
-        let (greens, water) = crate::plaza::load_areas(repo_root)?;
-        let beaches = crate::shore::load_beaches(repo_root)?;
+    pub fn load(paths: &eo_data::DataPaths) -> Result<Self> {
+        let (greens, water) = crate::plaza::load_areas(paths)?;
+        let beaches = crate::shore::load_beaches(paths)?;
         Ok(Self::new(&greens, &water, &beaches))
     }
 

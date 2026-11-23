@@ -400,8 +400,8 @@ pub fn installed() -> Option<&'static Exposure> {
 
 /// Bake (or read from `cache`) the exposure for the field and the city's
 /// elevation grid, and install it for the renderer.
-pub fn load(repo_root: &std::path::Path, cache: Option<&std::path::Path>, field: &ShoreField, field_key: &str) -> Result<&'static Exposure> {
-    let grid_path = repo_root.join("public/data/sf/sf-elevation.bin.gz");
+pub fn load(paths: &eo_data::DataPaths, cache: Option<&std::path::Path>, field: &ShoreField, field_key: &str) -> Result<&'static Exposure> {
+    let grid_path = paths.city_file("elevation.bin.gz");
     let grid_sha = crate::file_sha256(&grid_path)?;
     let scale = crate::ground_scale();
     let hs = eo_data::groundscale::height_scale();
