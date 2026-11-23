@@ -115,6 +115,12 @@ pub fn shader_source() -> String {
 
 /// `bits`: what the sea's pipelines compile in (`WaterGpu::shader_bits`, water.rs `common_source`).
 fn shader_source_with_cove(cove_detail: bool, bits: crate::water::ShaderBits) -> String {
+    shader_source_of(cove_detail, bits, &crate::city_wgsl::water())
+}
+
+/// `shader_source_with_cove` over a given water.wgsl (`city_wgsl`: the file
+/// itself for San Francisco).
+pub(crate) fn shader_source_of(cove_detail: bool, bits: crate::water::ShaderBits, water_wgsl: &str) -> String {
     format!(
         "{}
 {}
@@ -127,7 +133,7 @@ fn shader_source_with_cove(cove_detail: bool, bits: crate::water::ShaderBits) ->
         crate::look::look_common_source(),
         include_str!("sky_light_core.wgsl"),
         crate::look::LOOK_EXT_WGSL, // group 1 bindings 12-18
-        include_str!("water.wgsl"),
+        water_wgsl,
         include_str!("water_surf.wgsl"),
         include_str!("surf.wgsl")
     ) + "\n" + crate::far_shadow::WGSL // the far sun shadow map's lookup (water.wgsl `w_shadow`, lighting)

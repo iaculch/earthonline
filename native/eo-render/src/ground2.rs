@@ -49,10 +49,16 @@ pub fn on(name: &str) -> bool {
     !matches!(std::env::var(format!("EO_GROUND_{}", name.to_ascii_uppercase())).as_deref(), Ok("off") | Ok("0"))
 }
 
-/// The table, read once (None: no file, or unreadable).
+/// The table, read once (None: no file, or unreadable, or a city without
+/// the measured table: it is San Francisco's survey on San Francisco's plan,
+/// `eo_data::city::Pack::RoofSurvey`).
 pub fn grid() -> Option<&'static GreenGrid> {
     static G: OnceLock<Option<GreenGrid>> = OnceLock::new();
     G.get_or_init(|| {
+        if !eo_data::city::has(eo_data::city::Pack::RoofSurvey) {
+            eprintln!("ground2: no ground-green table for this city; the ground as before");
+            return None;
+        }
         let p = native_assets().join("ground-green-v1.bin.gz");
         match eo_data::read_maybe_gzip(&p).and_then(|b| GreenGrid::decode(&b)) {
             Ok(g) => {

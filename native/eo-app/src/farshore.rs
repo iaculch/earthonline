@@ -17,9 +17,16 @@ pub fn enabled() -> bool {
     !std::env::args().any(|a| a == "--no-farshore") && std::env::var("EO_FARSHORE").map_or(true, |v| v.trim() != "0")
 }
 
-/// Start reading (or cooking) the far terrain.
+/// Start reading (or cooking) the far terrain. It is cooked from the DEM
+/// tiles round San Francisco at fixed plan extents
+/// (`eo_data::city::Pack::FarShore`): a city without the pack has none, as
+/// with `--no-farshore`, and the outer ring with it.
 pub fn spawn(paths: &eo_data::DataPaths, cache: Option<PathBuf>) {
     if !enabled() {
+        return;
+    }
+    if !paths.city.has(eo_data::city::Pack::FarShore) {
+        eprintln!("farshore: no far terrain for city {} (none is cooked for it)", paths.city);
         return;
     }
     let paths = paths.clone();

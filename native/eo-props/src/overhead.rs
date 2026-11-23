@@ -278,7 +278,17 @@ pub struct OverheadJs {
 }
 
 impl OverheadJs {
+    /// The export for this process's city (`crate::street_survey`).
     pub fn load() -> Result<Self> {
+        Self::load_with(crate::street_survey())
+    }
+
+    /// The export with (`survey`) or without San Francisco's tables: the
+    /// ways with trolley wire, with overhead distribution and with lantern
+    /// strings, the streetcar track samples and the observed block overlays.
+    /// Without them every table is empty (no wire, pole or track is placed
+    /// from them) and the constants stand.
+    pub fn load_with(survey: bool) -> Result<Self> {
         let mut s = String::new();
         flate2::read::GzDecoder::new(OVERHEAD_JS_GZ).read_to_string(&mut s).context("overhead-js.json.gz")?;
         let v: Value = serde_json::from_str(&s).context("overhead-js.json")?;
@@ -289,6 +299,14 @@ impl OverheadJs {
         crate::props_v2::apply_overhead(&mut consts)?;
         let seats: Vec<Seat> = serde_json::from_value(consts["utilityPole"]["attach"].clone())?;
         let mut tables = v["tables"].clone();
+        if !survey {
+            for k in ["trolleyWireYes", "distributionWays", "lanternWays", "observed"] {
+                tables[k] = Value::Array(vec![]);
+            }
+            for k in ["xs", "zs", "txs", "tzs", "trackOf", "ranges"] {
+                tables["streetcar"][k] = Value::Array(vec![]);
+            }
+        }
         // groundscale (the street size, 1.25 by default): the streetcar track samples at
         // their scaled positions (the observed overlays read only their axis direction).
         if eo_data::groundscale::active() {

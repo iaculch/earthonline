@@ -353,7 +353,7 @@ fn title_screen(p: &mut Painter, c: &mut Ctx) {
     let base = p.text.baseline(eb, y, 1.0);
     p.dy = (1.0 - rise) * 12.0;
     p.opacity = rise;
-    p.text(x0, base, "San Francisco", eb, title::ACCENT);
+    p.text(x0, base, eo_data::city::display_name(), eb, title::ACCENT); // the city this process runs (San Francisco by default)
     p.dy = 0.0;
     p.opacity = 1.0;
     y += eb.size + c.len(Len::Clamp(theme::rem(0.5), theme::vh(1.4), theme::rem(1.0)));
@@ -474,7 +474,13 @@ fn menu_list(p: &mut Painter, c: &mut Ctx, x: f32, top: f32, interactive: bool) 
     let gap = c.len(Len::Clamp(theme::rem(0.1), theme::vh(0.5), theme::rem(0.4)));
     let cap = st(Stack::TitleSans, 600, 0.7 * 16.0).tracking(0.08);
     let mut y = top;
+    // the Start tile's caption names the city this process runs (the table holds San Francisco's).
+    let enter_city = (eo_data::city::display_name() != "San Francisco").then(|| format!("Enter {}", eo_data::city::display_name()));
     for (i, (label, caption, action)) in MENU_ITEMS.iter().enumerate() {
+        let caption: &str = match (&enter_city, action) {
+            (Some(c), Action::Start) => c.as_str(),
+            _ => caption,
+        };
         let primary = i == 0;
         let style = item_style(c, primary);
         let ih = item_height(c, primary);
@@ -1161,14 +1167,15 @@ fn pause_map(p: &mut Painter, c: &mut Ctx, r: Rect) {
     let name = c.map.as_ref().and_then(|m| m.streets.nearest(c.hud.player[0], c.hud.player[1], 150.0)).map(|(n, _)| n).unwrap_or("Current location");
     let ls = st(Stack::Pause, 600, c.len(pause::LOCATION_SIZE)).tracking(0.12).upper();
     let ws = st(Stack::Pause, 400, 11.0).tracking(0.08);
-    let nw = p.text_width(name, ls).max(p.text_width("San Francisco", ws));
+    let city_name = eo_data::city::display_name(); // the city this process runs (San Francisco by default)
+    let nw = p.text_width(name, ls).max(p.text_width(city_name, ws));
     let plate = Rect::new(pane.x + 16.0, pane.y + 14.0, 2.0 + 14.0 + nw + 14.0, 10.0 + ls.size * 1.15 + 4.0 + 11.0 * 1.15 + 9.0);
     p.rect(plate, pause::LOCATION_BG);
     p.rect(Rect::new(plate.x, plate.y, 2.0, plate.h), pause::ACCENT);
     let b = p.text.baseline(ls, plate.y + 10.0, 1.15);
     p.text(plate.x + 16.0, b, name, ls, pause::ACCENT);
     let b = p.text.baseline(ws, plate.y + 10.0 + ls.size * 1.15 + 4.0, 1.15);
-    p.text(plate.x + 16.0, b, "San Francisco", ws, pause::MUTED);
+    p.text(plate.x + 16.0, b, city_name, ws, pause::MUTED);
     // North and the tools (top right).
     let ns = st(Stack::Pause, 600, 11.0);
     let nw = p.text_width("N", ns);

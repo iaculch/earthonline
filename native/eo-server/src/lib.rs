@@ -110,9 +110,10 @@ impl Default for ServerConfig {
             player_threads: (n / 2).max(1),
             sim_threads: (n / 2).max(1),
             tile_threads: 4,
-            // eo-app's bench spawn on Folsom near 4th (on the scaled plan, as eo-app's `bench::spawn()`).
+            // eo-app's bench spawn on Folsom near 4th (on the scaled plan, as eo-app's `bench::spawn()`):
+            // the city's own spawn (`eo_data::city::spawn_surveyed`: San Francisco's is that point).
             default_spawn: {
-                let p = eo_data::groundscale::plan([1539.0, -366.0]);
+                let p = eo_data::groundscale::plan(eo_data::city::spawn_surveyed());
                 [p[0], p[1], 0.0]
             },
             // The game's default hour (eo-render's `DEFAULT_HOUR`), the real day's pace, clear.

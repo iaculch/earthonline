@@ -107,8 +107,14 @@ pub fn cell_tri(h00: f32, h10: f32, h01: f32, h11: f32, u: f32, v: f32) -> f32 {
     if u + v <= 1.0 { h00 + u * (h10 - h00) + v * (h01 - h00) } else { h11 + (1.0 - u) * (h01 - h11) + (1.0 - v) * (h10 - h11) }
 }
 
-/// The patches chosen round `REGIONS` that lie inside the grid.
+/// The patches chosen round `REGIONS` that lie inside the grid. The regions
+/// are photo eyes at the Golden Gate, on San Francisco's plan, and the relief
+/// is its survey set's (`eo_data::city::Pack::FarShore`): a city without the
+/// pack has no patch.
 pub fn patch_keys(l: &Lattice) -> Vec<(i64, i64)> {
+    if !eo_data::city::has(eo_data::city::Pack::FarShore) {
+        return Vec::new();
+    }
     let mut set = HashSet::new();
     let pm = PATCH_CELLS as f64 * l.cell;
     for (_, c) in REGIONS {

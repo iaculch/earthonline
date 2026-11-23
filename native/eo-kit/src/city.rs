@@ -18,7 +18,14 @@ pub struct KitCity {
 }
 
 /// `native/eo-kit/data/kit-exclusions.json`: the authored registry's ids.
+///
+/// The registry is San Francisco's hand-built buildings
+/// (`eo_data::city::Pack::HandBuiltBuildings`): a city without them excludes
+/// none, and the kit draws every record.
 pub fn load_exclusions() -> HashSet<String> {
+    if !eo_data::city::has(eo_data::city::Pack::HandBuiltBuildings) {
+        return HashSet::new();
+    }
     let path = eo_data::native_dir().join("eo-kit/data/kit-exclusions.json");
     let Ok(text) = std::fs::read_to_string(path) else { return HashSet::new() };
     let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();

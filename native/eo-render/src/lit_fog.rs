@@ -130,11 +130,17 @@ pub fn wgsl() -> String {
 /// The passes' WGSL (look_common, the constants, lit_fog.wgsl, and the
 /// light shadows' lookup with the names it reads on this group).
 pub fn shader_source() -> String {
+    shader_source_with(&crate::city_wgsl::lit_fog())
+}
+
+/// `shader_source` over a given lit_fog.wgsl (`city_wgsl`: the file itself
+/// for San Francisco).
+pub(crate) fn shader_source_with(lit_fog_wgsl: &str) -> String {
     format!(
         "{}\n{}\n{}\n// (lighting) the light shadow atlas, its table and the comparison sampler (light_shadow_use.wgsl)\n@group(0) @binding(14) var lx_light_shadow_atlas: texture_depth_2d_array;\n@group(0) @binding(15) var<storage, read> lx_light_shadow_table: array<vec4<f32>>;\n@group(0) @binding(16) var lk_shadow_cmp: sampler_comparison;\n{}",
         crate::look::look_common_source(),
         wgsl(),
-        include_str!("lit_fog.wgsl"),
+        lit_fog_wgsl,
         crate::light_shadow::use_wgsl(true)
     )
 }

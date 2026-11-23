@@ -172,7 +172,7 @@ impl Default for HudState {
             hour: 9.0,
             mode: HudMode::OnFoot,
             weapon: None,
-            objective: Some(("Explore freely".into(), "San Francisco".into())),
+            objective: Some(("Explore freely".into(), eo_data::city::display_name().into())),
             prompt: None,
             sky: theme::hud::SKY,
         }

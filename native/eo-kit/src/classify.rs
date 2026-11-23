@@ -498,8 +498,19 @@ pub fn prior_year_for(prior: &Prior, u: f64) -> Option<f64> {
 static PRIOR: OnceLock<Option<PriorStore>> = OnceLock::new();
 
 /// The prior (`data/district-era-prior.data.js`, baked in), decoded once.
+/// It is San Francisco's (`eo_data::city::Pack::DistrictEraPrior`): a city
+/// without the pack has none, and every footprint is classified from its own
+/// record (`classify_v2`).
 pub fn prior_store() -> Option<&'static PriorStore> {
-    PRIOR.get_or_init(|| PriorStore::from_js(include_str!("../data/district-era-prior.data.js"))).as_ref()
+    PRIOR.get_or_init(|| prior_for(eo_data::city::has(eo_data::city::Pack::DistrictEraPrior))).as_ref()
+}
+
+/// The baked prior where the city has it, else none.
+fn prior_for(has_pack: bool) -> Option<PriorStore> {
+    if !has_pack {
+        return None;
+    }
+    PriorStore::from_js(include_str!("../data/district-era-prior.data.js"))
 }
 
 /// The roll evidence a footprint without its own record takes from its block.
@@ -1054,5 +1065,22 @@ pub fn infer_usage(type_: &str, program: &str) -> &'static str {
         "warehouse" => "industrial",
         "shop" | "retail" => "retail",
         _ => "mixed",
+    }
+}
+
+#[cfg(test)]
+mod city_gate_tests {
+    use super::*;
+
+    /// The prior is one city's: with its pack the baked grid decodes (and
+    /// answers inside San Francisco's grid); without it there is none, so
+    /// `district_era_civic` returns None and `classify_v2` stands alone.
+    #[test]
+    fn the_prior_is_none_for_a_city_without_its_pack() {
+        let sf = prior_for(true).expect("the baked prior decodes");
+        assert!(sf.at(1539.0, -366.0).is_some(), "a cell in San Francisco's grid");
+        assert!(prior_for(false).is_none());
+        // this process is San Francisco: the gate leaves the prior as it was.
+        assert!(prior_store().is_some());
     }
 }

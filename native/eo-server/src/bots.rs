@@ -113,6 +113,10 @@ pub struct Tour {
 /// starting a few metres out and walking up to its place in the group.
 pub fn landmark_visits(gf: &eo_data::geo::GeoFrame, n: usize, seed: u64) -> anyhow::Result<Vec<Visit>> {
     let vps = eo_net::presence::viewpoints()?;
+    if vps.is_empty() {
+        // a city without the viewpoint table (`eo_data::city::Pack::Viewpoints`): nowhere to visit.
+        anyhow::bail!("this city has no landmark viewpoints for the bots to visit");
+    }
     let mut dice = Dice::new(seed.wrapping_add(41));
     Ok((0..n)
         .map(|i| {

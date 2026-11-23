@@ -48,7 +48,14 @@ impl LandmarkSpec {
 /// the landmark generators build on (`set::ground_of` over the elevation
 /// grid's sampler, as eo-app hands `LandmarkSet::build_with`). A landmark the
 /// registry does not list is left out.
+///
+/// The two bridges are San Francisco's (`eo_data::city::Pack::Landmarks`): a
+/// city without the pack has no landmark deck, and every way is solved as
+/// its own tags say.
 pub(crate) fn specs(js: &LandmarksJs, grid: &ElevationGrid, roads: &HashMap<String, RoadTags>) -> Vec<LandmarkSpec> {
+    if !eo_landmarks::features::landmarks_pack() {
+        return vec![];
+    }
     let mut out = vec![];
     let sample = |x: f64, z: f64| grid.sample(x, z);
     if js.registry.contains_key("golden-gate-bridge") && js.golden_gate.carriageways.len() >= 2 {

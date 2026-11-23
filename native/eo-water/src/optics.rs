@@ -37,6 +37,23 @@ pub const COASTAL: Body = Body { sigma_a: [1.14, 0.5, 0.72], sigma_s: [0.08, 0.0
 /// `GOLDEN_GATE_X`: world x over which the bay's water becomes the coast's.
 pub const GOLDEN_GATE_X: [f64; 2] = [-6000.0, -6800.0];
 
+/// The ramp of a city with no strait in its definition: so far west that
+/// every point of any city is east of it, where the ramp is 0. Its sea is
+/// one body, the sheltered one (`BAY`'s optics and wind sea), everywhere.
+pub const NO_GATE_X: [f64; 2] = [-1.0e9, -1.0e9 - 800.0];
+
+/// The world x over which the sheltered water becomes the open coast's for
+/// a city: San Francisco's `GOLDEN_GATE_X` (it has the strait's pack), else
+/// `NO_GATE_X`.
+pub fn gate_x_for(strait: bool) -> [f64; 2] {
+    if strait { GOLDEN_GATE_X } else { NO_GATE_X }
+}
+
+/// `gate_x_for` this process's city (`eo_data::city::Pack::StraitWaters`).
+pub fn gate_x() -> [f64; 2] {
+    gate_x_for(eo_data::city::has(eo_data::city::Pack::StraitWaters))
+}
+
 fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
@@ -44,7 +61,12 @@ fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
 
 /// `regionalWaterOptics(x)`: the bay east of the Golden Gate, the coast west.
 pub fn regional(x: f64) -> Body {
-    let w = smoothstep(GOLDEN_GATE_X[0], GOLDEN_GATE_X[1], x);
+    regional_at(gate_x(), x)
+}
+
+/// `regional` over a given ramp.
+pub fn regional_at(gate: [f64; 2], x: f64) -> Body {
+    let w = smoothstep(gate[0], gate[1], x);
     let mix3 = |a: [f64; 3], b: [f64; 3]| [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w];
     Body { sigma_a: mix3(BAY.sigma_a, COASTAL.sigma_a), sigma_s: mix3(BAY.sigma_s, COASTAL.sigma_s), backscatter: BAY.backscatter + (COASTAL.backscatter - BAY.backscatter) * w }
 }
@@ -348,7 +370,8 @@ pub fn wgsl_constants() -> String {
     s.push_str(&format!("const WO_COAST_A: vec3<f32> = {};\n", v3(COASTAL.sigma_a)));
     s.push_str(&format!("const WO_COAST_S: vec3<f32> = {};\n", v3(COASTAL.sigma_s)));
     s.push_str(&format!("const WO_COAST_BB: f32 = {:.6};\n", COASTAL.backscatter));
-    s.push_str(&format!("const WO_GATE_X: vec2<f32> = vec2<f32>({:.1}, {:.1});\n", GOLDEN_GATE_X[0], GOLDEN_GATE_X[1]));
+    let gate = gate_x(); // the city's ramp (San Francisco: GOLDEN_GATE_X, the same text as before)
+    s.push_str(&format!("const WO_GATE_X: vec2<f32> = vec2<f32>({:.1}, {:.1});\n", gate[0], gate[1]));
     // the water-leaving reflectance (water r1, `deep_rrs`, `fill_rate`)
     let v3e = |v: [f64; 3]| format!("vec3<f32>({:.7}, {:.7}, {:.7})", v[0], v[1], v[2]);
     s.push_str(&format!("const WO_BAY_RRS: vec3<f32> = {};\n", v3e(deep_rrs(&BAY_IOP))));
@@ -373,6 +396,28 @@ pub fn wgsl_constants() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_without_the_strait_has_one_sheltered_sea_and_san_francisco_its_ramp() {
+        // San Francisco: the ramp and the shader constant as they always were.
+        assert_eq!(gate_x_for(true), GOLDEN_GATE_X);
+        assert_eq!(gate_x(), GOLDEN_GATE_X);
+        assert!(wgsl_constants().contains("const WO_GATE_X: vec2<f32> = vec2<f32>(-6000.0, -6800.0);\n"));
+        for x in [-9000.0, -6400.0, 0.0, 4000.0] {
+            let (a, b) = (regional(x), regional_at(GOLDEN_GATE_X, x));
+            assert_eq!((a.sigma_a, a.sigma_s, a.backscatter), (b.sigma_a, b.sigma_s, b.backscatter));
+        }
+        // another city: the sheltered body at any x a city can have, also in f32 as the shader holds it.
+        let g = gate_x_for(false);
+        assert_eq!(g, NO_GATE_X);
+        assert!((g[0] as f32) > (g[1] as f32), "the two ends stay apart in f32");
+        for x in [-200_000.0, -6400.0, 0.0, 200_000.0] {
+            let b = regional_at(g, x);
+            assert_eq!((b.sigma_a, b.sigma_s, b.backscatter), (BAY.sigma_a, BAY.sigma_s, BAY.backscatter), "x {x}");
+            let t = ((x as f32 - g[0] as f32) / ((g[1] - 2200.0) as f32 - g[0] as f32)).clamp(0.0, 1.0);
+            assert_eq!(t, 0.0, "the shader's ocean share at x {x}");
+        }
+    }
 
     #[test]
     fn gordon_and_lee_by_hand() {

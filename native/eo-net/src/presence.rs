@@ -231,8 +231,19 @@ struct ViewpointFile {
     viewpoints: Vec<Viewpoint>,
 }
 
-/// The table (checked: unique ids, finite coordinates inside the city's box).
+/// The table (checked: unique ids, finite coordinates inside the city's box)
+/// for this process's city: the file is San Francisco's
+/// (`eo_data::city::Pack::Viewpoints`), so a city without the pack has no
+/// viewpoint, on the server and on every client alike.
 pub fn viewpoints() -> Result<Vec<Viewpoint>> {
+    viewpoints_for(eo_data::city::has(eo_data::city::Pack::Viewpoints))
+}
+
+/// `viewpoints` for a city with (`has_pack`) or without the table.
+pub fn viewpoints_for(has_pack: bool) -> Result<Vec<Viewpoint>> {
+    if !has_pack {
+        return Ok(Vec::new());
+    }
     let f: ViewpointFile = serde_json::from_str(VIEWPOINTS_JSON).context("native/assets/landmark-viewpoints.json")?;
     if f.version != "landmark-viewpoints-v1" {
         return Err(anyhow!("landmark-viewpoints.json: unexpected version {}", f.version));
@@ -277,6 +288,15 @@ impl Viewpoint {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_without_the_viewpoint_table_has_none() {
+        assert!(viewpoints_for(false).unwrap().is_empty());
+        // San Francisco (this process): the table, as before.
+        let (sf, here) = (viewpoints_for(true).unwrap(), viewpoints().unwrap());
+        assert!(!sf.is_empty());
+        assert_eq!(sf.iter().map(|v| v.id.clone()).collect::<Vec<_>>(), here.iter().map(|v| v.id.clone()).collect::<Vec<_>>());
+    }
 
     #[test]
     fn the_sky_clock_round_trips_and_eases_without_jumping() {

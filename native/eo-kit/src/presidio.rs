@@ -106,7 +106,13 @@ pub fn enabled() -> bool {
             *ARGS.get_or_init(|| !std::env::args().any(|a| a == "--no-presidio-rule" || a == "--no-gg2-far"))
         }
     };
-    on && crate::wall_paint::enabled()
+    on && crate::wall_paint::enabled() && named_area()
+}
+
+/// The post is a named area of San Francisco
+/// (`eo_data::city::Pack::NamedAreas`): a city without the pack has no post.
+fn named_area() -> bool {
+    eo_data::city::has(eo_data::city::Pack::NamedAreas)
 }
 
 /// The kit cache key's part (empty when off: the key as before).
@@ -139,11 +145,15 @@ pub fn inside(ring: &[[f64; 2]], x: f64, z: f64) -> bool {
 /// (-122.4632, 37.8051) to (-122.4778, 37.8110), on the Crissy Field shore
 /// the relation itself includes.
 pub fn on_post(ring: &[[f64; 2]], record_id: &str, x: f64, z: f64) -> bool {
-    OVERRIDES.iter().any(|o| o.0 == record_id) || inside(ring, x, z)
+    named_area() && (OVERRIDES.iter().any(|o| o.0 == record_id) || inside(ring, x, z))
 }
 
-/// The boundary on the drawn ground plan (game x, z) of `city`.
+/// The boundary on the drawn ground plan (game x, z) of `city`; empty for a
+/// city without the post (`named_area`).
 pub fn boundary(meta: &eo_data::CityMeta) -> Vec<[f64; 2]> {
+    if !named_area() {
+        return Vec::new();
+    }
     let gf = eo_data::geo::GeoFrame::of_city(meta);
     BOUNDARY_LON_LAT.iter().map(|&(lon, lat)| gf.plan_xz(lat, lon)).collect()
 }

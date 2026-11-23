@@ -106,10 +106,27 @@ pub struct ParkingJs {
 }
 
 impl ParkingJs {
+    /// The export for this process's city (`crate::street_survey`).
     pub fn load() -> Result<Self> {
+        Self::load_with(crate::street_survey())
+    }
+
+    /// The export with (`survey`) or without San Francisco's surveyed
+    /// hydrants, bus stops, lot frontages, closed ways, mapped turn lanes and
+    /// observed block overlays; without them those lists are empty and the
+    /// rules' constants stand.
+    pub fn load_with(survey: bool) -> Result<Self> {
         let mut s = String::new();
         flate2::read::GzDecoder::new(PARKING_JS_GZ).read_to_string(&mut s).context("parking-js.json.gz")?;
         let mut raw: RawParking = serde_json::from_str(&s).context("parking-js.json")?;
+        if !survey {
+            raw.hydrants.clear();
+            raw.bus_stops.clear();
+            raw.lot_frontages.clear();
+            raw.closed_ways.clear();
+            raw.turn_lanes.clear();
+            raw.overlays.clear();
+        }
         // groundscale (the street size, 1.25 by default): the surveyed hydrants, stops,
         // lot frontages and the observed-block overlays at their scaled positions
         // (a frontage's curb-cut width and a car's reach stay real).

@@ -4,12 +4,21 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+/// Whether this process's city has the landmark set
+/// (`eo_data::city::Pack::Landmarks`: San Francisco). A city without it has
+/// no landmark, no claimed record and none of the corridor's features below,
+/// whatever their switches say.
+pub fn landmarks_pack() -> bool {
+    eo_data::city::has(eo_data::city::Pack::Landmarks)
+}
+
 static FERRY_BUILDING: AtomicBool = AtomicBool::new(true);
 
 /// The Ferry Building (ferry_building.rs) in place of its record's plain box
-/// (`--no-ferry-building`: the box, as before).
+/// (`--no-ferry-building`: the box, as before). Never in a city without the
+/// landmark set.
 pub fn ferry_building() -> bool {
-    FERRY_BUILDING.load(Ordering::Relaxed)
+    FERRY_BUILDING.load(Ordering::Relaxed) && landmarks_pack()
 }
 
 pub fn set_ferry_building(on: bool) {
@@ -21,7 +30,7 @@ static QUAY_RAILING: AtomicBool = AtomicBool::new(true);
 
 /// The streetcar rails of the corridor (tram.rs; `--no-tram-tracks`: none, as before).
 pub fn tram_tracks() -> bool {
-    TRAM_TRACKS.load(Ordering::Relaxed)
+    TRAM_TRACKS.load(Ordering::Relaxed) && landmarks_pack()
 }
 
 pub fn set_tram_tracks(on: bool) {
@@ -68,7 +77,7 @@ pub fn set_rail_finish(on: bool) {
 /// The Canary Island date palms of the Embarcadero and the Ferry Building
 /// plaza (palms.rs; `--no-corridor-palms`: none, as before).
 pub fn corridor_palms() -> bool {
-    CORRIDOR_PALMS.load(Ordering::Relaxed)
+    CORRIDOR_PALMS.load(Ordering::Relaxed) && landmarks_pack()
 }
 
 pub fn set_corridor_palms(on: bool) {

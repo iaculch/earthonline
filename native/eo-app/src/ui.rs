@@ -378,7 +378,7 @@ fn demo_hud(player: [f32; 2], heading: f32) -> HudState {
         hour: 9.0,
         mode: HudMode::OnFoot,
         weapon: Some(Weapon { kind: WeaponKind::Pistol, magazine: 12, reserve: 48 }),
-        objective: Some(("Explore freely".into(), "San Francisco".into())),
+        objective: Some(("Explore freely".into(), eo_data::city::display_name().into())),
         prompt: None,
         sky: eo_ui::theme::hud::SKY,
     }

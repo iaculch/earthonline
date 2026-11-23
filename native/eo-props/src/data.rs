@@ -94,9 +94,25 @@ pub struct JsProps {
 }
 
 impl JsProps {
-    /// The export compiled into the crate.
+    /// The export compiled into the crate, for this process's city: with
+    /// its surveys where the city has them (`crate::street_survey`), else
+    /// without (`load_with`).
     pub fn load() -> Result<Self> {
+        Self::load_with(crate::street_survey())
+    }
+
+    /// The export with (`survey`) or without the street tree list and the
+    /// sign inventory. Both are San Francisco's surveys; without them the
+    /// tables are empty and the constants, the vehicle specs, the paint sets
+    /// and the street props stand, so the rules place what they derive from
+    /// the city's own streets.
+    pub fn load_with(survey: bool) -> Result<Self> {
         let mut p = Self::from_gz(PROPS_JS_GZ)?;
+        if !survey {
+            p.trees.data.clear();
+            p.signs.posts.clear();
+            p.signs.plates.clear();
+        }
         crate::props_v2::apply(&mut p.street_props); // street props v2 (eo-app `--no-street-props-v2`)
         // groundscale (the street size, 1.25 by default): the surveyed trees and sign
         // posts stand at their scaled positions (decimetre integers, as packed).

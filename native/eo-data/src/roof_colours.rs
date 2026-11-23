@@ -230,12 +230,16 @@ pub fn native_assets() -> PathBuf {
 }
 
 /// Where the table is read from: `EO_ROOF_COLOURS=<path>` overrides, `off`
-/// (or `0`) disables; else `roof-colours-v1.bin.gz` in `native_assets()`, or
-/// failing that `TABLE_PATH` under the repository root.
+/// (or `0`) disables; else, for a city that has the roof survey
+/// (`city::Pack::RoofSurvey`), `roof-colours-v1.bin.gz` in `native_assets()`,
+/// or failing that `TABLE_PATH` under the repository root; else none.
 pub fn table_path(repo_root: &Path) -> Option<PathBuf> {
     match std::env::var("EO_ROOF_COLOURS") {
         Ok(v) if v == "off" || v == "0" => None,
         Ok(v) if !v.is_empty() => Some(PathBuf::from(v)),
+        // the shipped table is one city's survey (`Pack::RoofSurvey`): a city
+        // without it has none (its ids are hashed, so another city's table could tint a roof).
+        _ if !crate::city::has(crate::city::Pack::RoofSurvey) => None,
         _ => {
             let own = native_assets().join("roof-colours-v1.bin.gz");
             Some(if own.is_file() { own } else { repo_root.join(TABLE_PATH) })

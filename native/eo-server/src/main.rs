@@ -406,7 +406,7 @@ fn bandwidth_main(f: &Flags) -> Result<()> {
     let cfg = server_config(f)?;
     let (game, source) = load_with(cfg.streets, cfg.structures)?;
     let mut reports = vec![];
-    let at = eo_data::groundscale::plan([1539.0, -366.0]); // the spawn on the scaled plan
+    let at = eo_data::groundscale::plan(eo_data::city::spawn_surveyed()); // the city's spawn on the scaled plan (San Francisco: Folsom near 4th)
     let around = format!("{},{},80", at[0], at[1]);
     let busy = ["--count", "32", "--around", around.as_str(), "--drive", "0.4", "--drive-mps", "9", "--threads", "2"];
     let fast = ["--count", "16", "--drive", "1.0", "--drive-mps", "25", "--threads", "2"];

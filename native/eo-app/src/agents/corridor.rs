@@ -34,7 +34,8 @@ use eo_sim::native::{Chain, NativeSource};
 pub fn switches() -> (bool, bool) {
     let args: Vec<String> = std::env::args().collect();
     let has = |s: &str| args.iter().any(|a| a == s);
-    let traffic = !has("--no-corridor-traffic");
+    // the corridors are the Golden Gate's (the landmark set's bridge and its counts): none in a city without it.
+    let traffic = !has("--no-corridor-traffic") && eo_landmarks::features::landmarks_pack();
     (traffic, traffic && !has("--no-deck-walkers"))
 }
 

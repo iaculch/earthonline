@@ -102,7 +102,8 @@ fn park_model(species: &str) -> u32 {
 
 /// The far tier's far-species context (`--no-far-species`): the Presidio's green.
 fn presidio_green(cover: &eo_landmarks::ground_cover::GroundCover, g3: &eo_landmarks::vegetation::Gg3) -> Option<usize> {
-    g3.far_species
+    // (the Presidio is a named area of San Francisco: no such green in a city without the pack.)
+    (g3.far_species && eo_data::city::has(eo_data::city::Pack::NamedAreas))
         .then(|| {
             let (lat, lon) = eo_landmarks::vegetation::PRESIDIO_POINT;
             let (px, pz) = eo_landmarks::vegetation::game_xz(lat, lon);

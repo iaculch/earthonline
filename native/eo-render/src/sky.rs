@@ -877,7 +877,8 @@ impl SkyGpu {
         let streaks_pipe = crate::look::shader_features().cinematic.then(|| compute("lights_streaks", &ll, &lm, "lights_streaks"));
 
         // Cloud noise (once).
-        let (vol_src, noise_src) = include_str!("sky_volume.wgsl").split_once("// ---- noise module").expect("noise marker");
+        let vol_file = crate::city_wgsl::sky_volume(); // the file itself for San Francisco
+        let (vol_src, noise_src) = vol_file.split_once("// ---- noise module").expect("noise marker");
         let noise_bgl = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("sky-noise-bgl"),
             entries: &[entry(0, cs, wgpu::BindingType::StorageTexture { access: wgpu::StorageTextureAccess::WriteOnly, format: wgpu::TextureFormat::Rgba8Unorm, view_dimension: wgpu::TextureViewDimension::D3 })],

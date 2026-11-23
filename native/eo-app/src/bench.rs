@@ -9,9 +9,6 @@ use glam::Vec3;
 use serde_json::json;
 use std::time::Instant;
 
-/// The game's spawn near Folsom and 4th, surveyed city metres (x east, z
-/// south) at 1:1; `spawn()` is where it is on the scaled ground plan.
-pub const SPAWN_SURVEYED: [f32; 2] = [1539.0, -366.0];
 /// Eye height above ground for the street walk.
 pub(crate) const EYE_HEIGHT_M: f32 = 1.7;
 /// Walking speed, metres per frame at a nominal 60 frames per second.
@@ -43,8 +40,14 @@ pub fn on_plan(v: Vec3) -> Vec3 {
 }
 
 /// the spawn on the scaled ground plan (the same spot on the street).
+///
+/// It is the city's spawn (`eo_data::city::spawn_surveyed`): San Francisco's
+/// is near Folsom and 4th, (1539, -366) in surveyed city metres (x east, z
+/// south) at 1:1; a city with no named places starts on the road vertex
+/// nearest its map origin, found when its city file is loaded.
 pub fn spawn() -> [f32; 2] {
-    eo_data::groundscale::plan32(SPAWN_SURVEYED)
+    let p = eo_data::city::spawn_surveyed();
+    eo_data::groundscale::plan32([p[0] as f32, p[1] as f32])
 }
 
 /// the kit street on the scaled ground plan.
@@ -235,10 +238,99 @@ fn along(path: &[Vec3], s: f32) -> (Vec3, Vec3) {
         left -= l;
     }
     let n = path.len();
+    if n < 2 {
+        // (a street with no such stretch: stand at its one point, or the origin, facing west.)
+        return (path.first().copied().unwrap_or(Vec3::ZERO), Vec3::NEG_X);
+    }
     (path[n - 1], (path[n - 1] - path[n - 2]).normalize_or(Vec3::NEG_X))
 }
 
+/// The names of San Francisco's bench paths that a city without named
+/// places does not have (`city_segments`): each is a street, a landmark or a
+/// stretch of shore named or placed in code.
+const NAMED_PLACE_SEGMENTS: &str = "city_overview, authored_street, kit_street, drive, sidewalk_walk, the house, water, structure, surf, landmark and turn-around paths";
+
+/// Direction of the road segment nearest the spawn, whatever its name,
+/// oriented east (`folsom_heading` for a city without that street).
+fn spawn_heading(world: &World) -> Vec3 {
+    let s = glam::Vec2::from(spawn());
+    let mut best = (f32::MAX, glam::Vec2::new(1.0, -1.0));
+    for r in world.city.roads.iter().filter(|r| eo_data::standards::is_vehicle_way(&r.highway)) {
+        for w in r.points.windows(2) {
+            let (a, b) = (glam::Vec2::from(w[0]), glam::Vec2::from(w[1]));
+            let ab = b - a;
+            let t = ((s - a).dot(ab) / ab.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            let d = (a + ab * t).distance(s);
+            if d < best.0 {
+                best = (d, ab);
+            }
+        }
+    }
+    let mut dir = best.1.normalize_or(glam::Vec2::new(1.0, -1.0).normalize());
+    if dir.x < 0.0 {
+        dir = -dir;
+    }
+    Vec3::new(dir.x, 0.0, dir.y)
+}
+
+/// The bench paths of a city with no named places
+/// (`eo_data::city::Pack::NamedPlaces`): the two standard paths that need
+/// only a spawn, at the city's own (`spawn()`: the road vertex nearest its
+/// map origin), the walk along the nearest road and the orbit round the
+/// spawn at San Francisco's radius and altitude. San Francisco's named paths
+/// (Folsom, Castro, Geary, the waterfront, the bridges) are skipped, with a
+/// line saying so.
+fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| eprintln!("bench: city {} has no named bench paths: running street_walk and elevated_sweep at its spawn ({:.0}, {:.0}); skipping San Francisco's {NAMED_PLACE_SEGMENTS}", world.paths.city, spawn()[0], spawn()[1]));
+    let frames = args.frames;
+    let heading = spawn_heading(world);
+    let start = Vec3::new(spawn()[0], 0.0, spawn()[1]);
+    let ground: Vec<f32> = (0..=1024)
+        .map(|i| {
+            let p = start + heading * WALK_M_PER_FRAME * i as f32;
+            world.elevation.ground(p.x as f64, p.z as f64) as f32
+        })
+        .collect();
+    let base_yaw = yaw_of(heading);
+    let (center, radius, altitude) = (start, 1800.0f32 * gsf(), 350.0f32);
+    vec![
+        Segment {
+            name: "street_walk",
+            description: format!("eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), walking 1.4 m/s (per frame at a nominal 60 fps) along the nearest road while the view turns one full 360 degrees over the segment", spawn()[0], spawn()[1]),
+            camera: Box::new(move |i, n| {
+                let p = start + heading * WALK_M_PER_FRAME * i as f32;
+                let eye = Vec3::new(p.x, ground[i.min(1024)] + EYE_HEIGHT_M, p.z);
+                let yaw = base_yaw + std::f32::consts::TAU * i as f32 / n as f32;
+                Camera { far, ..Camera::new(eye, yaw, 0.0, aspect) }
+            }),
+            frames,
+            paced: false,
+            streams: false,
+        },
+        Segment {
+            name: "elevated_sweep",
+            description: format!("orbit of radius {radius} m at {altitude} m around the city's spawn ({}, {}), looking at the orbit centre, one revolution over the segment", center.x, center.z),
+            camera: Box::new(move |i, n| {
+                let a = std::f32::consts::TAU * i as f32 / n as f32;
+                let eye = center + Vec3::new(a.sin() * radius, altitude, a.cos() * radius);
+                let to = (center + Vec3::new(0.0, 20.0, 0.0)) - eye;
+                let yaw = yaw_of(to);
+                let pitch = (to.y / Vec3::new(to.x, 0.0, to.z).length()).atan();
+                Camera { far, ..Camera::new(eye, yaw, pitch, aspect) }
+            }),
+            frames,
+            paced: false,
+            streams: true,
+        },
+    ]
+}
+
 fn segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
+    // San Francisco's paths are named places (`Pack::NamedPlaces`); another city runs its own two.
+    if !world.paths.city.has(eo_data::city::Pack::NamedPlaces) {
+        return city_segments(world, args, aspect, far);
+    }
     let frames = args.frames;
     let heading = folsom_heading(world);
     let start = Vec3::new(spawn()[0], 0.0, spawn()[1]); // spawn()
@@ -2460,6 +2552,27 @@ const PREPAY_FREE_WAIT_MS: f64 = eo_render::pace::PREPAY_FREE_WAIT_MS; // one va
 
 fn fmt_opt(v: &[f64], p: f64) -> String {
     if v.is_empty() { "n/a".into() } else { format!("{:.3}", percentile(v, p)) }
+}
+
+#[cfg(test)]
+mod city_gate_tests {
+    use super::*;
+
+    /// San Francisco's spawn is the point it always was, to the bit, and a
+    /// street with no stretch to drive (another city has no such street)
+    /// gives a pose, not a panic.
+    #[test]
+    fn the_spawn_is_san_franciscos_and_a_missing_street_is_a_pose() {
+        assert_eq!(spawn(), eo_data::groundscale::plan32([1539.0, -366.0]));
+        assert_eq!(along(&[], 5.0), (Vec3::ZERO, Vec3::NEG_X));
+        let p = Vec3::new(3.0, 0.0, 4.0);
+        assert_eq!(along(&[p], 5.0), (p, Vec3::NEG_X));
+        // two points and more: as before.
+        let (q, d) = along(&[Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)], 4.0);
+        assert_eq!((q, d), (Vec3::new(4.0, 0.0, 0.0), Vec3::X));
+        let (q, d) = along(&[Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)], 40.0);
+        assert_eq!((q, d), (Vec3::new(10.0, 0.0, 0.0), Vec3::X));
+    }
 }
 
 #[cfg(test)]

@@ -50,8 +50,13 @@ pub fn parse_scale(v: &str) -> Result<f64> {
     Ok(s)
 }
 
+/// Where the scale of a city without the ground-plan deviation comes from
+/// (`city::Pack::GroundPlanDeviation`): the surveyed world, 1.0.
+pub const SURVEYED_CITY: &str = "surveyed (this city has no ground-plan deviation)";
+
 /// Resolve the scale once for the process: a pinned value, else
-/// `EO_GROUND_SCALE`, else the approved ground-plan deviation. An error when
+/// `EO_GROUND_SCALE`, else the approved ground-plan deviation of a city that
+/// has one (San Francisco), else 1.0, the surveyed world. An error when
 /// the override does not parse or the deviation is not approved.
 pub fn resolve() -> Result<f64> {
     if let Some((s, _)) = SCALE.get() {
@@ -59,6 +64,8 @@ pub fn resolve() -> Result<f64> {
     }
     let (s, from) = match std::env::var("EO_GROUND_SCALE") {
         Ok(v) if !v.trim().is_empty() => (parse_scale(&v).context("EO_GROUND_SCALE")?, "EO_GROUND_SCALE / --ground-scale"),
+        // a city without the deviation is drawn as surveyed: the registry is not consulted for it.
+        _ if !crate::city::has(crate::city::Pack::GroundPlanDeviation) => (1.0, SURVEYED_CITY),
         _ => (crate::standards::ground_plan_scale().context("the ground-plan deviation (CALIFORNIA_STREET_DEVIATIONS ground-plan-*)")?, "the approved ground-plan deviation"),
     };
     Ok(SCALE.get_or_init(|| (s, from)).0)
@@ -141,6 +148,8 @@ pub fn resolve_height() -> Result<f64> {
     }
     let (h, from) = match std::env::var("EO_HEIGHT_SCALE") {
         Ok(v) if !v.trim().is_empty() => (parse_scale(&v).context("EO_HEIGHT_SCALE")?, "EO_HEIGHT_SCALE / --height-scale"),
+        // a city without the deviations: surveyed heights, whatever its plan scale.
+        _ if !crate::city::has(crate::city::Pack::GroundPlanDeviation) => (1.0, SURVEYED_CITY),
         _ => {
             if crate::standards::terrain_heights_follow_plan().context("the terrain-heights deviation (CALIFORNIA_STREET_DEVIATIONS ground-plan-terrain-heights)")? {
                 (resolve()?, "the ground plan (approved terrain-heights deviation)")
@@ -346,7 +355,30 @@ const BLENDER_GENERATED_DIR: &str = "native/assets/blender-buildings";
 /// (anchored at its authored front edge) and every record a landmark
 /// building claims (anchored at the landmark's anchor).
 pub fn hand_built_records(repo_root: &Path) -> Result<HashMap<String, Anchor>> {
+    hand_built_records_with(repo_root, true, true)
+}
+
+/// `hand_built_records` for the city `paths` names: the Blender buildings
+/// where it has them (`Pack::HandBuiltBuildings`; the list must then not be
+/// empty) and the landmark claims where it has landmarks (`Pack::Landmarks`).
+/// A city with neither moves no record whole: every record is scaled.
+pub fn hand_built_records_of(paths: &crate::DataPaths) -> Result<HashMap<String, Anchor>> {
+    use crate::city::Pack;
+    hand_built_records_with(&paths.repo_root, paths.city.has(Pack::HandBuiltBuildings), paths.city.has(Pack::Landmarks))
+}
+
+fn hand_built_records_with(repo_root: &Path, blender: bool, landmarks: bool) -> Result<HashMap<String, Anchor>> {
     let mut m = HashMap::new();
+    if blender {
+        blender_records(repo_root, &mut m)?;
+    }
+    if landmarks {
+        landmark_claims(&mut m)?;
+    }
+    Ok(m)
+}
+
+fn blender_records(repo_root: &Path, m: &mut HashMap<String, Anchor>) -> Result<()> {
     let dir = repo_root.join(BLENDER_GENERATED_DIR);
     let index = std::fs::read_to_string(dir.join("index.js")).with_context(|| format!("reading {}", dir.join("index.js").display()))?;
     for line in index.lines().map(str::trim).filter(|l| l.starts_with("import ")) {
@@ -364,6 +396,10 @@ pub fn hand_built_records(repo_root: &Path) -> Result<HashMap<String, Anchor>> {
     if m.is_empty() {
         bail!("{} lists no Blender buildings", dir.join("index.js").display());
     }
+    Ok(())
+}
+
+fn landmark_claims(m: &mut HashMap<String, Anchor>) -> Result<()> {
     let js: serde_json::Value = serde_json::from_str(LANDMARKS_JS).context("eo-landmarks/data/landmarks-js.json")?;
     if let Some(reg) = js["registry"].as_object() {
         for r in reg.values() {
@@ -373,7 +409,7 @@ pub fn hand_built_records(repo_root: &Path) -> Result<HashMap<String, Anchor>> {
             }
         }
     }
-    Ok(m)
+    Ok(())
 }
 
 /// What `GroundPlan::build` found (printed at load, asserted by the tests).

@@ -75,7 +75,8 @@ fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
 
 /// The sea's open-Pacific share at world x (water_common.wgsl `wg_ocean`).
 pub fn ocean_share(x: f64) -> f64 {
-    smooth(crate::optics::GOLDEN_GATE_X[0], crate::optics::GOLDEN_GATE_X[1] - 2200.0, x)
+    let gate = crate::optics::gate_x(); // 0 everywhere for a city without the strait
+    smooth(gate[0], gate[1] - 2200.0, x)
 }
 
 /// The hand-over: 1 where the strip draws alone, 0 where the sea draws alone

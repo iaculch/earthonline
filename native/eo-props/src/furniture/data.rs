@@ -299,9 +299,33 @@ pub struct FurnitureJs {
 }
 
 impl FurnitureJs {
-    /// The export compiled into the crate.
+    /// The export compiled into the crate, for this process's city
+    /// (`crate::street_survey`).
     pub fn load() -> Result<Self> {
+        Self::load_with(crate::street_survey())
+    }
+
+    /// The export with (`survey`) or without San Francisco's surveyed
+    /// inputs: the street-light and distribution ways, the meters, the bike
+    /// racks, the street points (stops, hydrants, dressing), the tree
+    /// overrides, the observed block overlays and the building attributes.
+    /// Without them each is empty and the kinds, options and constants stand.
+    pub fn load_with(survey: bool) -> Result<Self> {
         let mut f = Self::from_gz(FURNITURE_JS_GZ)?;
+        if !survey {
+            f.street_lights.ways.clear();
+            f.distribution_ways.clear();
+            f.meters.data.clear();
+            f.bike_racks.data.clear();
+            f.street_points.bbox = None;
+            for p in f.street_points.features.values_mut() {
+                p.xz.clear();
+            }
+            f.tree_overrides.clear();
+            f.overlays.clear();
+            f.buildings.ids.clear();
+            f.buildings.attrs.clear();
+        }
         f.apply_ground_scale();
         Ok(f)
     }

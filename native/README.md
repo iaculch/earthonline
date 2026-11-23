@@ -895,11 +895,43 @@ read; San Francisco's needs no file):
   without one its projection's centre on the mean solar hour of its
   longitude.
 
+**Content packs.** Content this build holds for one city only is listed on
+the city's definition as content packs (`eo_data::city::Pack`,
+`CityId::packs`). San Francisco has every pack and behaves as it always
+did. Any other city has none, and gets none of San Francisco's content:
+each item below is empty, off, or on the neutral value named. A non-default
+city prints the packs it lacks on one line at start.
+
+| Pack | Without it |
+| --- | --- |
+| `DistrictEraPrior` | No district and era prior: the kit classifies each footprint from its own record |
+| `Landmarks` | An empty landmark set (no bridge, landmark building, skyline tower, grove, waterfront, pier, promenade, tram track, corridor palm or plaza), no claimed or excluded building record, no landmark deck in the grade-separated roads, no walkable deck, no corridor traffic |
+| `HandBuiltBuildings` | No hand-built (Blender) building, an empty kit exclusion list; the ground plan moves no record whole |
+| `RecordFixes` | No footprint record is dropped by a hand list |
+| `GroundPlanDeviation` | The ground plan and the heights are the surveyed ones (1.0); `--ground-scale` and `--height-scale` still apply |
+| `StreetSurvey` | The street survey tables compiled into eo-props are empty: trees, signs, meters, racks, surveyed points, light and distribution ways, wires, tracks, hydrants, stops, frontages, closed ways, turn lanes, observed blocks. The placement rules still run |
+| `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn); beds, traffic, weather and footsteps play |
+| `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window |
+| `Viewpoints` | No fast-travel viewpoint |
+| `NamedPlaces` | The spawn is the vehicle-way vertex nearest the map origin; the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site |
+| `RoofSurvey` | No measured roof colour and no ground-green table (`EO_ROOF_COLOURS=<path>` still names one) |
+| `FarShore` | No far terrain and no outer ring (as `--no-farshore`); no survey relief patch |
+| `Lithology` | Every rock is the default type (sandstone) |
+| `NamedAreas` | No point is in a named area (the Presidio rules for buildings and vegetation are off); land outside the city's rings is not planted |
+| `StraitWaters` | One sheltered sea everywhere (no bay and ocean split, no ocean surf strip), no tidal jet, and the strait's water parts off as with their switches (`--no-water-exposure`, `--no-water-current`, `--no-water-streak-caps`, `--no-baker-surf`, `--no-bathymetry`, `--no-obstacle-foam`) |
+| `OffshoreFogBank` | No offshore fog bank; the marine layer is the weather's alone |
+| `Climatology` | Every clear day is cloudless, and a held cirrus sky without its own amount takes the least |
+
+The title, the Start tile, the HUD objective and the pause map's plate name
+the city (`eo_data::city::display_name`).
+
 ### Scale of the ground plan
 
 The street plan is drawn wider than the survey about the map origin, an
 approved deviation from the California street standards recorded in
-`eo-data/src/standards.rs`. `--ground-scale`, `--height-scale`,
+`eo-data/src/standards.rs`. The deviation is San Francisco's (its
+`GroundPlanDeviation` content pack, "The city"): another city is drawn as
+surveyed, 1.0, without the deviation registry being consulted. `--ground-scale`, `--height-scale`,
 `--people-scale` and `--vehicle-scale` override the factors for experiments,
 and `--low-camera` / `--default-camera` choose the player camera height.
 Experiments are not shipped defaults.

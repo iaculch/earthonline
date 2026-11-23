@@ -298,6 +298,15 @@ pub struct EntryProps {
     pub lights: Vec<furniture::LampLight>,
 }
 
+/// Whether this process's city has the street survey tables compiled into
+/// this crate (`eo_data::city::Pack::StreetSurvey`: San Francisco's street
+/// trees, sign inventory, meters, racks, surveyed points, lights, overhead
+/// tables, hydrants, stops, frontages and observed blocks). Each export's
+/// `load` hands a city without it empty tables (`load_with(false)`).
+pub fn street_survey() -> bool {
+    eo_data::city::has(eo_data::city::Pack::StreetSurvey)
+}
+
 /// `SURVEYED_CELL` of street-furniture.js (the tree list's index cell).
 pub const SURVEYED_CELL_M: f64 = 32.0;
 

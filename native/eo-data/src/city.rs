@@ -90,6 +90,37 @@ impl CityId {
         (self.0 == DEFAULT).then_some(Site::SF)
     }
 
+    /// The content packs this build holds for the city ([`Pack`]): all of
+    /// them for San Francisco, none for any other city, whose loaders and
+    /// tables then come back empty, off or on their documented neutral
+    /// value. A later city gets its own list here.
+    pub fn packs(&self) -> &'static [Pack] {
+        if self.0 == DEFAULT { Pack::ALL } else { &[] }
+    }
+
+    /// Whether this build holds the content pack `p` for the city.
+    pub fn has(&self, p: Pack) -> bool {
+        self.packs().contains(&p)
+    }
+
+    /// The city's name as the interface prints it: San Francisco's, else the
+    /// id's words capitalised (`new-york`: "New York"). A later city gets its
+    /// own name here.
+    pub fn display_name(&self) -> String {
+        if self.0 == DEFAULT {
+            return "San Francisco".to_string();
+        }
+        self.0.split('-').filter(|w| !w.is_empty()).map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ")
+    }
+
+    /// Where the city's players start, where this build names the place
+    /// (`Pack::NamedPlaces`): San Francisco's spawn near Folsom and 4th,
+    /// surveyed metres (x east, z south) at 1:1. None for every other city:
+    /// its spawn is found on its own roads ([`spawn_surveyed`]).
+    pub fn pinned_spawn(&self) -> Option<[f64; 2]> {
+        self.has(Pack::NamedPlaces).then_some(SF_SPAWN_SURVEYED)
+    }
+
     /// The city's data folder, `<repo>/public/data/<id>`.
     pub fn data_dir(&self, repo_root: &Path) -> PathBuf {
         repo_root.join(self.rel_dir())
@@ -123,6 +154,168 @@ impl CityId {
         }
         Ok(id)
     }
+}
+
+/// Content this build holds for one city only: hand-authored places, survey
+/// tables compiled into a crate, look values tuned on one city's geography.
+/// Each is a gate: a city whose definition lists the pack ([`CityId::packs`])
+/// gets the content, and every other city gets none of it (an empty table, a
+/// feature off, or the neutral value the gate's site documents), never
+/// another city's. A reader with a [`crate::DataPaths`] asks its city
+/// ([`CityId::has`]); a table or a rule with none asks the process's ([`has`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Pack {
+    /// The district and era prior of the kit classifier (eo-kit
+    /// `data/district-era-prior.data.js`: assessor statistics on a grid of
+    /// plan cells). Without it: the generic classifier (`classify_v2`).
+    DistrictEraPrior,
+    /// The landmark set (eo-landmarks: the bridges, the landmark buildings,
+    /// the skyline towers, the groves, the waterfront, the piers, the
+    /// promenades, the tram tracks, the corridor palms), the building
+    /// records it claims or excludes, its bridge decks in eo-structures, its
+    /// walkable decks and its corridor traffic. Without it: an empty set.
+    Landmarks,
+    /// The hand-built (Blender) buildings: `native/assets/blender-buildings`,
+    /// their placements, the kit's exclusion list and the furnished house.
+    /// Without it: no building is hand-built; every record is a kit building.
+    HandBuiltBuildings,
+    /// Record ids the footprint merge drops by hand (`SUPERSEDED_FOOTPRINTS`).
+    RecordFixes,
+    /// The approved ground-plan and terrain-height deviations of the street
+    /// standards (1.25). Without it: the surveyed world, 1.0, unless
+    /// `--ground-scale` / `--height-scale` say otherwise.
+    GroundPlanDeviation,
+    /// The street survey tables compiled into eo-props: street trees, the
+    /// sign inventory, meters, racks, surveyed furniture points, street
+    /// lights and distribution ways, overhead wires and tracks, hydrants,
+    /// stops, lot frontages, closed ways, turn lanes and the observed block
+    /// overlays. Without it: empty tables (the placement rules still run).
+    StreetSurvey,
+    /// The placed city sounds (eo-audio `data/sf-sound-places.json`).
+    SoundPlaces,
+    /// The simulated-window oracle (eo-sim `data/sf-window-oracle.json.gz`).
+    WindowOracle,
+    /// The fast-travel viewpoints (`native/assets/landmark-viewpoints.json`).
+    Viewpoints,
+    /// Places named in code: the spawn, the bench paths and capture poses,
+    /// the dive sites, the offline audio scenes, the fishing harbour.
+    /// Without it: the spawn is found from the city's roads and the named
+    /// bench paths are skipped.
+    NamedPlaces,
+    /// The measured roof colours and ground-green table (`native/assets`).
+    RoofSurvey,
+    /// The far shore and outer terrain cooked from the DEM tiles of
+    /// `native/assets/dem-manifest.json`, and the survey set's ground detail.
+    FarShore,
+    /// Rock type chosen by latitude, longitude and shore distance.
+    Lithology,
+    /// Vegetation and building rules keyed to named areas (a park's
+    /// polygon, the far land outside the city's rings).
+    NamedAreas,
+    /// The strait: the tidal jet, the split of the sea into a bay and an
+    /// ocean at a plan x, and the strait's wind and tide tables.
+    StraitWaters,
+    /// The offshore fog bank at a fixed plan x.
+    OffshoreFogBank,
+    /// The clear-day sky and cirrus climatology (airport observations).
+    Climatology,
+}
+
+impl Pack {
+    /// Every pack.
+    pub const ALL: &'static [Pack] = &[
+        Pack::DistrictEraPrior,
+        Pack::Landmarks,
+        Pack::HandBuiltBuildings,
+        Pack::RecordFixes,
+        Pack::GroundPlanDeviation,
+        Pack::StreetSurvey,
+        Pack::SoundPlaces,
+        Pack::WindowOracle,
+        Pack::Viewpoints,
+        Pack::NamedPlaces,
+        Pack::RoofSurvey,
+        Pack::FarShore,
+        Pack::Lithology,
+        Pack::NamedAreas,
+        Pack::StraitWaters,
+        Pack::OffshoreFogBank,
+        Pack::Climatology,
+    ];
+}
+
+static PACKS: OnceLock<&'static [Pack]> = OnceLock::new();
+
+/// The content packs of this process's city, resolved once: the resolved
+/// city's ([`resolve`]), else the one `EO_CITY` names (San Francisco's need
+/// no repository). An id that does not parse has none.
+pub fn packs() -> &'static [Pack] {
+    PACKS.get_or_init(|| match CITY.get() {
+        Some(c) => c.packs(),
+        None => requested().map(|c| c.packs()).unwrap_or(&[]),
+    })
+}
+
+/// Whether this process's city has the content pack `p` ([`packs`]).
+pub fn has(p: Pack) -> bool {
+    packs().contains(&p)
+}
+
+/// The name of this process's city for a message (`EO_CITY`, else the default).
+pub fn name() -> String {
+    CITY.get().map(|c| c.to_string()).or_else(|| requested().ok().map(|c| c.to_string())).unwrap_or_else(|| std::env::var(ENV).unwrap_or_default())
+}
+
+/// The display name of this process's city ([`CityId::display_name`]), for
+/// the interface: resolved once.
+pub fn display_name() -> &'static str {
+    static NAME: OnceLock<String> = OnceLock::new();
+    NAME.get_or_init(|| CITY.get().cloned().or_else(|| requested().ok()).unwrap_or_else(CityId::sf).display_name())
+}
+
+/// Tests: pin this process's packs before anything reads them (as
+/// `groundscale::pin`), to run San Francisco's data as a city without some
+/// of its content. Panics when the process already uses another list.
+pub fn pin_packs(p: &'static [Pack]) {
+    let v = *PACKS.get_or_init(|| p);
+    assert!(v == p, "city: packs pinned to {p:?}, but this process already uses {v:?}");
+}
+
+/// San Francisco's spawn near Folsom and 4th (eo-app's bench spawn and the
+/// server's default), surveyed metres at 1:1.
+pub const SF_SPAWN_SURVEYED: [f64; 2] = [1539.0, -366.0];
+
+static SPAWN: OnceLock<[f64; 2]> = OnceLock::new();
+
+/// Where this process's city starts its players, surveyed metres at 1:1
+/// (`groundscale::plan` puts it on the drawn plan): the city's named spawn
+/// (San Francisco), else the point found on its roads when the city was
+/// loaded (`City::load`; [`spawn_on_roads`]), else, before any load, the map
+/// origin, the city's projection centre.
+pub fn spawn_surveyed() -> [f64; 2] {
+    if has(Pack::NamedPlaces) {
+        return SF_SPAWN_SURVEYED;
+    }
+    SPAWN.get().copied().unwrap_or([0.0, 0.0])
+}
+
+/// The spawn of a city that names none: the vertex of a vehicle way nearest
+/// the map origin (the first of equals, in file order), from the ways'
+/// points on a plan of scale `plan_scale`; surveyed metres. None without a way.
+pub fn spawn_on_roads<'a>(ways: impl Iterator<Item = &'a [[f64; 2]]>, plan_scale: f64) -> Option<[f64; 2]> {
+    let mut best: Option<(f64, [f64; 2])> = None;
+    for p in ways.flat_map(|w| w.iter()) {
+        let d = p[0] * p[0] + p[1] * p[1];
+        if d.is_finite() && best.is_none_or(|b| d < b.0) {
+            best = Some((d, *p));
+        }
+    }
+    best.map(|(_, p)| [p[0] / plan_scale, p[1] / plan_scale])
+}
+
+/// Install the spawn found on the city's roads (the first call wins).
+pub fn install_spawn(surveyed: [f64; 2]) {
+    let _ = SPAWN.set(surveyed);
 }
 
 /// Where a city stands for the sun, the moon and the stars, and its clock.
@@ -239,6 +432,54 @@ mod tests {
             // the text from the root is the literal the loaders and the cache keys wrote.
             assert_eq!(sf.rel_file(kind), format!("public/data/sf/{name}"));
             assert_eq!(root.join(sf.rel_file(kind)).as_os_str(), before.as_os_str(), "{kind}");
+        }
+    }
+
+    #[test]
+    fn san_francisco_has_every_pack_and_another_city_none() {
+        let sf = CityId::sf();
+        assert_eq!(sf.packs(), Pack::ALL);
+        let mut seen = std::collections::HashSet::new();
+        for p in Pack::ALL {
+            assert!(sf.has(*p), "{p:?}");
+            assert!(seen.insert(*p), "{p:?} is listed twice");
+        }
+        for other in ["sydney", "testville", "sf2", "s"] {
+            let c = CityId::parse(other).unwrap();
+            assert!(c.packs().is_empty(), "{other}");
+            for p in Pack::ALL {
+                assert!(!c.has(*p), "{other} must not inherit {p:?}");
+            }
+        }
+        // this process (EO_CITY unset, or sf) is San Francisco.
+        if requested().is_ok_and(|c| c == sf) {
+            assert_eq!(packs(), Pack::ALL);
+            assert!(has(Pack::Landmarks));
+        }
+    }
+
+    #[test]
+    fn san_francisco_keeps_its_spawn_and_another_city_starts_on_its_own_roads() {
+        assert_eq!(CityId::sf().pinned_spawn(), Some([1539.0, -366.0]));
+        assert_eq!(CityId::parse("testville").unwrap().pinned_spawn(), None);
+        if requested().is_ok_and(|c| c == CityId::sf()) {
+            assert_eq!(spawn_surveyed(), [1539.0, -366.0]);
+        }
+        // the nearest vertex to the origin, back on the surveyed plan.
+        let ways: Vec<Vec<[f64; 2]>> = vec![vec![[500.0, 500.0], [250.0, -125.0]], vec![[-1000.0, 0.0], [300.0, 0.0]]];
+        assert_eq!(spawn_on_roads(ways.iter().map(|w| w.as_slice()), 1.25), Some([200.0, -100.0]));
+        assert_eq!(spawn_on_roads(ways.iter().map(|w| w.as_slice()), 1.0), Some([250.0, -125.0]));
+        assert_eq!(spawn_on_roads(std::iter::empty(), 1.0), None);
+    }
+
+    #[test]
+    fn the_interface_names_the_city_it_runs() {
+        assert_eq!(CityId::sf().display_name(), "San Francisco");
+        assert_eq!(CityId::parse("sydney").unwrap().display_name(), "Sydney");
+        assert_eq!(CityId::parse("new-york").unwrap().display_name(), "New York");
+        assert_eq!(CityId::parse("city2").unwrap().display_name(), "City2");
+        if requested().is_ok_and(|c| c == CityId::sf()) {
+            assert_eq!(display_name(), "San Francisco");
         }
     }
 

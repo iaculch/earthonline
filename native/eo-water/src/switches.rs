@@ -81,10 +81,23 @@ pub fn from_args<I: IntoIterator<Item = S>, S: AsRef<str>>(args: I) -> u32 {
     on
 }
 
-/// The parts on for this process (its command line, read once).
+/// The parts that are the strait's (`eo_data::city::Pack::StraitWaters`,
+/// San Francisco): the exposure field (its bake has the strait's domain,
+/// wind and open-ocean side), the strait's tidal current and measured wind,
+/// the open coast's surf found by that field, the sea bed surveyed there and
+/// the bridge fender's white water. A city without the pack has them off, as
+/// with their switches: each part's earlier output stands.
+pub const STRAIT_PARTS: u32 = EXPOSURE | CURRENT | STREAK_CAPS | BAKER_SURF | BATHYMETRY | OBSTACLE_FOAM;
+
+/// The parts a city can have on: all of them with the strait's pack.
+pub fn city_parts(strait: bool) -> u32 {
+    if strait { ALL | GG3_ALL } else { (ALL | GG3_ALL) & !STRAIT_PARTS }
+}
+
+/// The parts on for this process (its command line and its city, read once).
 pub fn on() -> u32 {
     static ON: OnceLock<u32> = OnceLock::new();
-    *ON.get_or_init(|| from_args(std::env::args()))
+    *ON.get_or_init(|| from_args(std::env::args()) & city_parts(eo_data::city::has(eo_data::city::Pack::StraitWaters)))
 }
 
 pub fn is_on(bit: u32) -> bool {
@@ -94,6 +107,22 @@ pub fn is_on(bit: u32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_without_the_strait_has_its_parts_off_and_san_francisco_all_on() {
+        // San Francisco: no part masked, so `on()` is the command line's as before.
+        assert_eq!(city_parts(true), ALL | GG3_ALL);
+        assert_eq!(from_args(["eo-app"]) & city_parts(true), from_args(["eo-app"]));
+        let other = city_parts(false);
+        for bit in [EXPOSURE, CURRENT, STREAK_CAPS, BAKER_SURF, BATHYMETRY, OBSTACLE_FOAM] {
+            assert_eq!(other & bit, 0);
+        }
+        for bit in [LEAN, PPR_BLUR, BEACH_PROFILES, FAR_CALM, SURF_BREAK, SWASH_FOAM, BODY2, PPR_DASH] {
+            assert_eq!(other & bit, bit);
+        }
+        // this process is San Francisco.
+        assert_eq!(on(), from_args(std::env::args()));
+    }
 
     #[test]
     fn the_roll_up_turns_every_part_off() {

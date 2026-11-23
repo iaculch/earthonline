@@ -290,6 +290,15 @@ pub struct VegGround {
     presidio_ring: Option<Vec<[f64; 2]>>,
     baker_south_z: f64,
     serpentine: (f64, f64),
+    /// The city has the named-area rules (`eo_data::city::Pack::NamedAreas`:
+    /// the Presidio, and the far land outside the city's rings as the Marin
+    /// headlands). Without them no point is in a named area, and the land
+    /// outside the rings is not planted.
+    named_areas: bool,
+    /// The city has rock by place (`eo_data::city::Pack::Lithology`: chert
+    /// north of the strait, serpentinite on the west bluffs). Without it every
+    /// rock is the default (`Lithology::Sandstone`).
+    rock_by_place: bool,
     /// The 128 m props tiles with land on them (the ones without a street tile plant vegetation only).
     pub tiles: HashSet<(i32, i32)>,
 }
@@ -313,8 +322,10 @@ impl VegGround {
         if let Some(w) = water.clone() {
             eo_landmarks::vegetation::install_shore_distance(Box::new(move |x, z| w.field.signed_at(x, z).abs()));
         }
-        let presidio_ring = presidio_ring(paths);
-        if presidio_ring.is_none() {
+        use eo_data::city::Pack;
+        let (named_areas, rock_by_place) = (paths.city.has(Pack::NamedAreas), paths.city.has(Pack::Lithology));
+        let presidio_ring = if named_areas { presidio_ring(paths) } else { None };
+        if named_areas && presidio_ring.is_none() {
             eprintln!("vegetation: the Presidio's park polygon not found in the greens; its coastal stands follow the mapped woods only");
         }
         let g3 = eo_landmarks::vegetation::gg3();
@@ -329,7 +340,24 @@ impl VegGround {
         } else {
             None
         };
-        let g = VegGround { grid, street, land, water, switches, g3, naip, presidio: presidio(), presidio_ring, baker_south_z: game_xz(BAKER_STRIP_SOUTH_LAT, -122.48).1, serpentine: serpentine_bound(), tiles };
+        // (a city without the rules: an empty box, no strip, no bluff band.)
+        let none = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let g = VegGround {
+            grid,
+            street,
+            land,
+            water,
+            switches,
+            g3,
+            naip,
+            presidio: if named_areas { presidio() } else { none },
+            presidio_ring,
+            baker_south_z: if named_areas { game_xz(BAKER_STRIP_SOUTH_LAT, -122.48).1 } else { f64::NEG_INFINITY },
+            serpentine: if rock_by_place { serpentine_bound() } else { (f64::NEG_INFINITY, f64::NEG_INFINITY) },
+            named_areas,
+            rock_by_place,
+            tiles,
+        };
         g.probe_from_env();
         g
     }
@@ -475,7 +503,7 @@ impl VegGround {
         // the shore field: negative inland of the city's rings, positive out over the water
         // and on the far land north of the strait (ground_tone.rs `far_land`).
         let s = self.water.as_ref().map(|w| w.field.signed_at(x, z)).unwrap_or(-1e3);
-        let far = s > crate::ground_tone::FAR_LAND_SHORE_M && y > sea + crate::ground_tone::FAR_LAND_ABOVE_SEA_M;
+        let far = self.named_areas && s > crate::ground_tone::FAR_LAND_SHORE_M && y > sea + crate::ground_tone::FAR_LAND_ABOVE_SEA_M;
         if !far && s > -1.5 {
             return None; // the water, the shore line itself
         }
@@ -530,7 +558,7 @@ impl VegGround {
         let normal = [-gx / l, 1.0 / l, -gz / l];
         let r = 12.0;
         let ring: f64 = (0..8).map(|k| (k as f64 * std::f64::consts::FRAC_PI_4).sin_cos()).map(|(sn, cs)| h(cs * r, sn * r)).sum::<f64>() / 8.0;
-        let lithology = if far {
+        let lithology = if far && self.rock_by_place {
             Lithology::Chert
         } else if x < self.serpentine.0 && z < self.serpentine.1 && s.abs() < SERPENTINE_SHORE_M {
             Lithology::Serpentinite

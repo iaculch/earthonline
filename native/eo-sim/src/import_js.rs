@@ -273,7 +273,18 @@ impl Oracle {
         serde_json::from_slice(&bytes).with_context(|| format!("parsing {}", path.display()))
     }
 
+    /// The oracle shipped in the crate. It is a window of San Francisco
+    /// (`eo_data::city::Pack::WindowOracle`): a process running another city
+    /// has none, and this is an error rather than San Francisco's window.
     pub fn load_default() -> Result<Self> {
+        Self::load_default_for(eo_data::city::has(eo_data::city::Pack::WindowOracle))
+    }
+
+    /// `load_default` for a city with (`has_pack`) or without the oracle.
+    pub fn load_default_for(has_pack: bool) -> Result<Self> {
+        if !has_pack {
+            anyhow::bail!("this city has no simulated-window oracle ({} is San Francisco's)", Self::default_path().display());
+        }
         Self::load(&Self::default_path())
     }
 
@@ -395,5 +406,19 @@ pub fn junction_input(j: &OJunction) -> JunctionInput {
             .collect(),
         crossing_m: j.axes.iter().map(|a| a.pedestrian.as_ref().map_or(0.0, |p| p.crossing_m)).collect(),
         tile: None,
+    }
+}
+
+#[cfg(test)]
+mod city_gate_tests {
+    use super::*;
+
+    /// The window is San Francisco's: a city without the pack gets an error
+    /// that says so, never the window; San Francisco reads it as before.
+    #[test]
+    fn a_city_without_the_window_oracle_gets_an_error_and_not_san_franciscos() {
+        let e = format!("{:#}", Oracle::load_default_for(false).err().expect("no oracle"));
+        assert!(e.contains("no simulated-window oracle"), "{e}");
+        assert!(eo_data::city::has(eo_data::city::Pack::WindowOracle), "this process is San Francisco");
     }
 }

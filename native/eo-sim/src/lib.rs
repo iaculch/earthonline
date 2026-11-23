@@ -51,7 +51,7 @@ pub fn window_network(paths: &eo_data::DataPaths) -> anyhow::Result<(Network, im
     let standards = Standards::load(paths)?;
     let timing = SignalTiming::from_standards(&standards)?;
     let dims = StreetDims::from_standards(&standards)?;
-    let oracle = import_js::Oracle::load_default()?;
+    let oracle = import_js::Oracle::load_default_for(paths.city.has(eo_data::city::Pack::WindowOracle))?;
     let mut net = Network::new(timing);
     net.add(oracle.network_build(dims.city_lane_m));
     Ok((net, oracle))

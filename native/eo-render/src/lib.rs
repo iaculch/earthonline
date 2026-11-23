@@ -28,6 +28,7 @@ pub mod clouds; // the cloud noise, blue noise and cloud-shadow map
 pub mod counted; // the count-driven draws where MULTI_DRAW_INDIRECT_COUNT is missing (Metal)
 pub mod cc0; // the CC0 scanned sets
 pub mod cc0_decals; // street wear decals
+pub mod city_wgsl; // shader sources that hold one city's places, for this process's city
 pub mod facade; // facade
 pub mod far_box; // the far box's facade
 pub mod far_shadow; // the far sun shadow hook (lighting)

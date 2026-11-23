@@ -152,7 +152,13 @@ impl AccessSet {
     /// Every deck on the ground `height_at` (the drawn terrain's sampler, as
     /// `LandmarkSet::build` takes it). Deterministic: the same ground gives
     /// the same decks bit for bit (a server and its clients build it apart).
+    ///
+    /// The decks are the landmark set's (`features::landmarks_pack`): a city
+    /// without it has none, on the server and on every client alike.
     pub fn build(height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Self {
+        if !crate::features::landmarks_pack() {
+            return Self::default();
+        }
         let js = LandmarksJs::get();
         let decks = vec![coit(js, height_at), salesforce(js, height_at), transamerica(js, height_at), golden_gate_sidewalk(js, height_at), golden_gate_tower(js, height_at), bay_bridge_tower(js, height_at), sutro(js, height_at), city_hall(js, height_at)];
         Self { decks }

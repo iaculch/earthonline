@@ -162,6 +162,9 @@ pub struct PlazaReport {
 /// The Ferry Building's record (ferry_building.rs) is claimed while that
 /// feature is on (`--no-ferry-building` keeps its box).
 pub fn claimed_records() -> std::collections::HashSet<String> {
+    if !crate::features::landmarks_pack() {
+        return Default::default(); // a city without the landmark set claims no record
+    }
     let js = LandmarksJs::get();
     let mut out: std::collections::HashSet<String> = crate::towers::BUILDING_IDS
         .iter()
@@ -179,7 +182,7 @@ pub fn claimed_records() -> std::collections::HashSet<String> {
 /// (skyline.rs draws them; the kit and the far boxes do not).
 pub fn claimed_records_with(opts: Options) -> std::collections::HashSet<String> {
     let mut c = if opts.buildings { claimed_records() } else { Default::default() };
-    if opts.skyline {
+    if opts.skyline && crate::features::landmarks_pack() {
         c.extend(crate::skyline::claims());
     }
     c
@@ -636,7 +639,14 @@ impl LandmarkSet {
     }
 
     /// `build` with the landmarks2 parts chosen by `opts`.
+    ///
+    /// The set is San Francisco's (`eo_data::city::Pack::Landmarks`): for a
+    /// city without the pack it is empty (no landmark, light, wall, pier,
+    /// dock or press) and none of the city's files is read.
     pub fn build_with(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards, opts: Options) -> Result<Self> {
+        if !paths.city.has(eo_data::city::Pack::Landmarks) {
+            return Ok(Self::default());
+        }
         let t0 = Instant::now();
         crate::rocks::scan::start(); // the scanned rock library loads beside the build (rocks/scan.rs)
         let js = LandmarksJs::get();
@@ -940,6 +950,10 @@ impl LandmarkSet {
         band_m: f64,
         bay_tones: bool,
     ) -> Result<PlazaReport> {
+        // the plaza plan and its style are the landmark set's: none without it.
+        if !paths.city.has(eo_data::city::Pack::Landmarks) {
+            return Ok(PlazaReport::default());
+        }
         let t0 = Instant::now();
         let js = LandmarksJs::get();
         let os = &js.open_space;
@@ -1056,6 +1070,9 @@ impl LandmarkSet {
     /// The Ocean Beach and Sunset Dunes seawalls (promenade.rs) on the drawn
     /// land (`land_at`) and the drawn beach (`sand_at`). Returns (stations, stairs) of each.
     pub fn add_promenades(&mut self, land_at: &dyn Fn(f64, f64) -> f64, sand_at: &dyn Fn(f64, f64) -> f64) -> [(usize, usize); 2] {
+        if !crate::features::landmarks_pack() {
+            return [(0, 0); 2]; // the two seawalls are San Francisco's
+        }
         let js = LandmarksJs::get();
         let p = &js.promenades;
         let albedo = &p["structureAlbedo"];

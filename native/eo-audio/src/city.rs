@@ -238,7 +238,26 @@ pub struct Places {
 }
 
 impl Places {
+    /// The places of this process's city: San Francisco's, compiled in,
+    /// where the city has them (`eo_data::city::Pack::SoundPlaces`), else
+    /// none (`Places::none`).
     pub fn embedded() -> Places {
+        if !eo_data::city::has(eo_data::city::Pack::SoundPlaces) {
+            return Places::none();
+        }
+        Places::san_francisco()
+    }
+
+    /// A city with no placed sounds: no cable, no streetcar track, no
+    /// foghorn, no ship's horn on a bay, no subway under a street (its line
+    /// is NaN, so the listener is never near it). The beds, the traffic, the
+    /// weather and the footsteps do not depend on a place and play as ever.
+    pub fn none() -> Places {
+        Places { cable: Lines::new(vec![], vec![]), streetcar: Lines::new(vec![], vec![]), foghorns: vec![], bay_points: vec![], market_subway: [f32::NAN; 4] }
+    }
+
+    /// San Francisco's places (`data/sf-sound-places.json`).
+    pub fn san_francisco() -> Places {
         let mut j: PlacesJson = serde_json::from_str(PLACES_JSON).expect("sf-sound-places.json");
         // the surveyed places (tracks, the subway, the foghorns, the bay) on the scaled ground plan.
         let gs = eo_data::groundscale::scale() as f32;
@@ -1075,6 +1094,25 @@ impl Director {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_city_without_sound_places_has_none_and_san_francisco_keeps_its_own() {
+        // this process is San Francisco: `embedded` is its file, as before.
+        let (a, b) = (Places::embedded(), Places::san_francisco());
+        assert_eq!((a.cable.lines.len(), a.streetcar.lines.len(), a.foghorns.len(), a.bay_points.len()), (b.cable.lines.len(), b.streetcar.lines.len(), b.foghorns.len(), b.bay_points.len()));
+        assert_eq!(a.market_subway, b.market_subway);
+        // another city: nothing placed, and nothing is ever near.
+        let n = Places::none();
+        assert!(n.cable.lines.is_empty() && n.streetcar.lines.is_empty() && n.foghorns.is_empty() && n.bay_points.is_empty());
+        for (x, z) in [(0.0, 0.0), (1900.0, -1500.0), (-6000.0, -5000.0)] {
+            assert!(n.cable.nearest(x, z, 45.0).is_none() && n.streetcar.nearest(x, z, 260.0).is_none());
+            // the director's subway test (the listener within 40 m of the line) is false.
+            let [ax, az, bx, bz] = n.market_subway;
+            let (dx, dz) = (bx - ax, bz - az);
+            let t = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0);
+            assert!(!((x - (ax + dx * t)).hypot(z - (az + dz * t)) < 40.0));
+        }
+    }
 
     #[test]
     fn places_load_and_the_nearest_point_is_on_a_track() {

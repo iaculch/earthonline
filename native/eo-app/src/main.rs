@@ -1343,7 +1343,8 @@ pub fn load_world(args: &Args) -> Result<World> {
     let house_vertex_base = scene.vertices.len();
     if let Some(house) = &house { house.append(&mut scene, &authored.materials, args.house_photo_lod); }
     let mut dive_sites = vec![];
-    if args.look.water && (args.underwater_habitats || args.cove_detail || args.dive_site.is_some() || args.capture || args.bench)
+    // (the sites are San Francisco's named places: the cove, Black Point, the beach's transect; none elsewhere.)
+    if paths.city.has(eo_data::city::Pack::NamedPlaces) && args.look.water && (args.underwater_habitats || args.cove_detail || args.dive_site.is_some() || args.capture || args.bench)
         && let (Some(data), Some(height)) = (&water, &carpet_fn)
     {
         let rocky_site = (args.black_point_intertidal || args.dive_site == Some(eo_render::seabed::Habitat::Rocky)
@@ -1508,8 +1509,15 @@ fn city_flag(a: &[String]) -> Result<()> {
     if !eo_look::sun::set_site(eo_look::sun::Site { latitude_deg: site.latitude_deg, longitude_deg: site.longitude_deg, utc_offset_hours: site.utc_offset_hours }) {
         anyhow::bail!("city {city}: {site:?} is not a site for the sun");
     }
+    // The clear-day sky's climatology is an airport's record (eo-sky reads no city itself).
+    eo_sky::clouds::set_climatology(city.has(eo_data::city::Pack::Climatology));
     if city.as_str() != eo_data::city::DEFAULT {
         eprintln!("city: {city} (EO_CITY / --city): {} N {} E, clock UTC{:+}", site.latitude_deg, site.longitude_deg, site.utc_offset_hours);
+        // what this build holds for the city: content it lacks is absent, never San Francisco's.
+        let missing: Vec<String> = eo_data::city::Pack::ALL.iter().filter(|p| !city.has(**p)).map(|p| format!("{p:?}")).collect();
+        if !missing.is_empty() {
+            eprintln!("city: {city} has no content pack for: {} (each is empty, off or on its neutral value)", missing.join(", "));
+        }
     }
     Ok(())
 }

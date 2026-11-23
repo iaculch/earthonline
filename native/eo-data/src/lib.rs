@@ -577,13 +577,17 @@ impl City {
             .map(|b| (b, BuildingSource::Extract))
             .chain(supplement.into_iter().map(|b| (b, BuildingSource::Supplement)))
             .chain(pack_kept.into_iter().map(|b| (b, BuildingSource::Pack)));
+        // the records dropped by hand are San Francisco's (`city::Pack`): another
+        // city's pack may reuse an id, and drops none of its own by these lists.
+        let superseded_by_hand: &[&str] = if paths.city.has(city::Pack::RecordFixes) { SUPERSEDED_FOOTPRINTS } else { &[] };
+        let landmark_excluded: &[&str] = if paths.city.has(city::Pack::Landmarks) { LANDMARK_EXCLUDED_RECORDS } else { &[] };
         for (b, source) in tagged {
             let key = b.id.key();
-            if b.location.as_deref() == Some("underground") || SUPERSEDED_FOOTPRINTS.contains(&key.as_str()) {
+            if b.location.as_deref() == Some("underground") || superseded_by_hand.contains(&key.as_str()) {
                 merge.dropped_not_at_grade += 1;
                 continue;
             }
-            if LANDMARK_EXCLUDED_RECORDS.contains(&key.as_str()) {
+            if landmark_excluded.contains(&key.as_str()) {
                 merge.dropped_landmark_excluded += 1;
                 continue;
             }
@@ -610,7 +614,7 @@ impl City {
         // the hand-built ones moved whole, real size; every other one scaled, its
         // vertices beside a hand-built one pulled to that one's real-size walls.
         let plan_report_of = if s != 1.0 {
-            let moved = groundscale::hand_built_records(&paths.repo_root)?;
+            let moved = groundscale::hand_built_records_of(paths)?;
             let ways: Vec<Vec<[f64; 2]>> = raw.roads.iter().filter(|r| standards::is_vehicle_way(&r.highway)).map(|r| r.points.chunks_exact(2).map(|c| [c[0], c[1]]).collect()).collect();
             let records: Vec<(&str, &[f64])> = buildings.iter().map(|b| (b.id.as_str(), b.points.as_slice())).collect();
             let mut plan = groundscale::GroundPlan::build(s, &moved, &records, &ways);
@@ -657,7 +661,15 @@ impl City {
                 points: r.points.chunks_exact(2).map(|c| [(c[0] * gs) as f32, (c[1] * gs) as f32]).collect(), // * gs
                 points64: r.points.chunks_exact(2).map(|c| [c[0] * gs, c[1] * gs]).collect(),                 // * gs
             })
-            .collect();
+            .collect::<Vec<Road>>();
+
+        // a city with no named spawn starts on its own streets (`city::spawn_surveyed`):
+        // found once, from the first load of the process's own city. San Francisco's is pinned.
+        if paths.city.pinned_spawn().is_none() && city::requested().is_ok_and(|c| c == paths.city) {
+            if let Some(p) = city::spawn_on_roads(roads.iter().filter(|r| standards::is_vehicle_way(&r.highway)).map(|r| r.points64.as_slice()), gs) {
+                city::install_spawn(p);
+            }
+        }
 
         Ok(City { signals: raw.signals.len(), meta: raw.meta, buildings, roads, merge, ground_plan: plan_report_of })
     }

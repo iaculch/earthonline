@@ -89,8 +89,19 @@ fn module_json(text: &str) -> Result<&str> {
     Ok(&text[start..end])
 }
 
-/// Every Blender building the generated index lists, in its order.
+/// Every Blender building the generated index lists, in its order, for this
+/// process's city: the list is San Francisco's
+/// (`eo_data::city::Pack::HandBuiltBuildings`), where it must not be empty;
+/// a city without the pack has no hand-built building, an empty list.
 pub fn load_blender_buildings(repo_root: &Path) -> Result<Vec<BlenderBuilding>> {
+    load_blender_buildings_for(repo_root, eo_data::city::has(eo_data::city::Pack::HandBuiltBuildings))
+}
+
+/// `load_blender_buildings` for a city with (`has_pack`) or without the list.
+pub fn load_blender_buildings_for(repo_root: &Path, has_pack: bool) -> Result<Vec<BlenderBuilding>> {
+    if !has_pack {
+        return Ok(Vec::new());
+    }
     let dir = repo_root.join(GENERATED_DIR);
     let index = std::fs::read_to_string(dir.join("index.js")).with_context(|| format!("reading {}", dir.join("index.js").display()))?;
     let mut out = Vec::new();
