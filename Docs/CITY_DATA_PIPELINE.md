@@ -226,7 +226,8 @@ kind of NOTICE.
 
 ### Sydney: files built in this repository
 
-`public/data/sydney/` is built by `scripts/world-data/build-city.py` from
+`public/data/sydney/` is built by `scripts/world-data/build-city.py` and
+`scripts/world-data/build-terrain.py` from
 raw inputs pinned in `scripts/world-data/cities/sydney.sources.lock.json`
 (URL, size, SHA-256 and retrieval date of each; a builder refuses any other
 file). The city's extent and projection centre are one tracked config,
@@ -240,6 +241,8 @@ move to a newer extract are in
 | `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn | ODbL 1.0 (OSM) |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (OSM) |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the `piers` and `pierLines` layers of the citywide map, and no other layer of it | ODbL 1.0 (OSM) |
+| `sydney-elevation.bin.gz` | 8 m grid of the extent plus 1,500 m, AHD: a seabed from the Sydney Harbour 10 m bathymetry compilation in every water cell, and in every land cell a ground that is **estimated** from a 30 m surface model with buildings and trees in it, not surveyed | Copernicus DEM licence (GLO-30), CC BY 3.0 (bathymetry), ODbL 1.0 (land and water split, building outlines) |
+| `sydney-land-cover.bin.gz` | ESA WorldCover classes for unmapped ground, cut to the elevation grid | CC BY 4.0 |
 
 One tracked input is made by hand, not built:
 
@@ -252,6 +255,18 @@ tag, then the height tag of a `building:part` within the outline; where
 none states one the record has no height and the loader applies its own
 fallback, so no storey height is in the builder or the file. The counts by
 rule and the table's SHA-256 are in `sydney-city.NOTICE.txt`.
+
+Sydney's ground has no cleared survey behind it yet. The grid's land
+heights are an estimate from Copernicus GLO-30, a radar surface model:
+roofs and tree canopy are taken off by rule, and under the towers of the
+centre the ground is carried in from the open land around them.
+`sydney-elevation.NOTICE.txt` states the method, every assumed number and
+the named spot heights the built grid was held against, hits and misses
+alike. A cell is land or water by the engine's own shoreline rule on the
+city file's rings, so the grid and the rings agree in every cell
+(`native/eo-water/tests/sydney_terrain.rs`). No NSW Spatial Services
+elevation data is in any tracked file: whether a heightmap derived from it
+may be published is not settled.
 
 The OpenStreetMap input is a dated regional extract, not the Overpass API.
 The land boundary is derived from OpenStreetMap water polygons, because

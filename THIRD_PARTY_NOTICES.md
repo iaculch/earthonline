@@ -97,7 +97,10 @@ sources under `meta.sources`.
   `sydney/sydney-map-citywide.json.gz`. These are Derivative Databases of
   OpenStreetMap and are offered under the ODbL; publishing a modified
   version of them obliges you to publish it under the ODbL too. The ODbL
-  does not apply to the code.
+  does not apply to the code. `sydney/sydney-elevation.bin.gz` takes its
+  split into land and water cells, and the building outlines its ground
+  estimate allows for, from the same OpenStreetMap extract; to that extent
+  it too contains information from OpenStreetMap under the ODbL.
 - **Sydney tall-building heights**
   (`scripts/world-data/cities/sydney.tall-buildings.json`, read into
   `sydney/sydney-city.json.gz`): a hand-made table of the heights of the
@@ -130,11 +133,34 @@ sources under `meta.sources`.
   in Environmental Sciences (CIRES) at the University of Colorado, Boulder,
   2014, https://doi.org/10.25921/ds9v-ky35. Not for navigation; NOAA and
   NCEI give no warranty and do not endorse this product.
-- **ESA WorldCover 10 m 2021 v200** (`sf-land-cover.bin.gz`): © ESA
+- **ESA WorldCover 10 m 2021 v200** (`sf-land-cover.bin.gz`,
+  `sydney/sydney-land-cover.bin.gz`; tree cover read for the ground
+  estimate of `sydney/sydney-elevation.bin.gz`): © ESA
   WorldCover project 2021 / Contains modified Copernicus Sentinel data
   (2021) processed by ESA WorldCover consortium. Zanaga, D. et al., 2022,
   https://doi.org/10.5281/zenodo.7254221. Creative Commons Attribution 4.0
   International (CC BY 4.0); attribution is required.
+- **Copernicus DEM GLO-30** (the ground of
+  `sydney/sydney-elevation.bin.gz`, estimated from it): produced using
+  Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and
+  Space GmbH 2014-2018 provided under COPERNICUS by the European Union and
+  ESA; all rights reserved. The organisations in charge of the Copernicus
+  programme by law or by delegation do not incur any liability for any use
+  of the Copernicus WorldDEM-30. Licence for Copernicus DEM instance
+  COP-DEM-GLO-30-F Global 30m Full, Free & Open,
+  https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM.
+  Whoever passes the file on must keep both notices and pass on the same
+  duty.
+- **Sydney Harbour bathymetry** (the seabed of
+  `sydney/sydney-elevation.bin.gz`): Wilson, K. M. and Power, H. E., 2018,
+  Seamless bathymetry and topography dataset for Sydney Harbour (Port
+  Jackson) at 10 m gridsize, PANGAEA,
+  https://doi.org/10.1594/PANGAEA.885014, described in Scientific Data 5,
+  180115, https://doi.org/10.1038/sdata.2018.115. Creative Commons
+  Attribution 3.0 Unported (CC BY 3.0),
+  https://creativecommons.org/licenses/by/3.0/. Changed here: resampled to
+  an 8 m grid and cut to the city; only its cells below the water are
+  read, none of its land heights. Not for navigation.
 - **USDA NAIP orthoimagery**, through the USGS National Map image service:
   public domain. `native/assets/roof-colours-v1.bin.gz` and
   `native/assets/ground-green-v1.bin.gz` are measurements derived from it
