@@ -360,7 +360,7 @@ switch it does not take.
 | Switch | What |
 | --- | --- |
 | `--frames N`, `--warmup N` | Measured and warm-up frames per path (720 and 60) |
-| `--segments a,b,...` | Which camera paths to run, for example `street_walk`, `elevated_sweep`, `city_overview`, `authored_street`, `kit_street`, `drive`, `turn_around`, `waterfront`, `bay`, `bay_dive`; with `--structures` and built decks also `freeway_drive` (1.5 m over a built Route 80 deck near the I-80 approach, 150 m) and `under_viaduct` (1.7 m on 5th Street under the I-80 approach, sweeping across the deck) |
+| `--segments a,b,...` | Which camera paths to run, for example `street_walk`, `elevated_sweep`, `city_overview`, `authored_street`, `kit_street`, `drive`, `turn_around`, `waterfront`, `bay`, `bay_dive`; with `--structures` and built decks also `freeway_drive` (1.5 m over a built Route 80 deck near the I-80 approach, 150 m) and `under_viaduct` (1.7 m on 5th Street under the I-80 approach, sweeping across the deck). A list that names no path the city has is an error that names the city's paths |
 | `--capture` | Also write PNGs of each path to `bench-out/` |
 | `--structures-shots` | Instead of the timing, the grade-separated roads' capture card (`capture-structures-<label>-<name>.png` and a JSON list): the I-80 approach, the Central Freeway, Selby Street under I-280 and the Presidio Parkway, each from the street and from above, at 15:00 under the clear preset (weather seed 7); the poses are placed on the structures (built for the poses alone without `--structures`), so runs with and without them match; `EO_STRUCTURES_SHOTS=a,b` keeps some, `EO_STRUCTURES_SHOTS_HOUR=H` takes them at another hour, `EO_STRUCTURES_SHOTS_HDR=1` also writes each card's scene luminance (`.lum`: `EOLM`, width, height, f32 a pixel); `EO_STRUCTURES_SHOTS` naming them adds stage A8's cards: `join-leg-214`, `join-leg-215`, `join-leg-service` (a junction where a structure end is a leg, from the street and from above), `join-raised-306`, `join-raised-132`, `join-raised-203` (a raised stub's approach), `thirteenth` (the Central Freeway over 13th Street), `tunnel-macarthur-south`, `tunnel-macarthur-north`, `tunnel-broadway-west`, `tunnel-broadway-east` (`-out` 45 m out on the approach looking at the portal, `-in` 40 % into the bore looking back at it), placed on the street datum and on a tunnel world built for the poses, so runs with and without `--structures` / `--tunnels` match |
 | `--light-shots` | Instead of the timing, the lighting reference cards (`capture-light-<label>-<name>.png` and a JSON list): an alley and a plaza at noon and at golden hour, the skyline and a hill's shadow at low sun, a parked row and a junction at night, under the I-80 viaduct at noon and at golden hour, a dusk strip of the kit street, and (`far-*`) the `city_overview` path's first frame and the `elevated_sweep` path's first and quarter frames at golden hour; `EO_LIGHT_SHOTS=a,b` keeps some, `EO_LIGHT_SHOTS_HOUR=H` draws every card at hour H; `EO_PROBE_STRIP=path[,frames[,m a frame[,turn]]]` instead walks a street (default `kit_street`, 120 frames of 0.5 m, looking 45 degrees across) one frame a step, reads every frame back and writes a CSV of the probes' finished captures and the largest change of a screen cell a frame, with the frames round each capture. Every capture card (`--capture`, the cards here) first waits for `--probe-grid`'s set to be captured; `EO_CAPTURE_SETTLE_PROBE=1` waits for the single probe's capture too (matched pairs). `EO_LIGHT_SHOTS_WEATHER=fog` (any `--weather` preset) draws every card under that weather instead of clear; `EO_LIGHT_SHOTS` naming `night-kit` adds `night-kit-street-0`, `-mid` and `-260` (the night_kit_street path's frames at night); `EO_LIGHT_SHOTS` naming `shops` adds `shops-castro-18th` (Castro Street from the south-east corner of 18th, looking up the block), `shops-castro-walk` (12 m up it on the east walk) and `shops-mission-24th` (Mission Street 12 m north of 24th on the east walk), at night; with `--shop-light` each card's JSON carries the frame's lights by kind and the clusters' fill (`shop_lights`); `EO_HEADLIGHT_STRIP=frames` (default 60) instead waits at the props card `junction`'s street for a car passing at over 5 m/s, stands 11 m beside its path and writes every frame of it crossing the view (`capture-light-<label>-headlights-fNN.png`, at night, fog unless `EO_LIGHT_SHOTS_WEATHER` says otherwise) with a JSON (`--lit-fog`'s cards; `EO_HEADLIGHT_STRIP_VIEW=behind` stands 9 m behind the car looking along its heading instead). With `--light-shadows` or `--headlight-shadows` each card's JSON carries the selection (`light_shadows`); `EO_LIGHT_SHADOW_ATLAS=1` writes the atlas as a grey PNG beside each card and `EO_LIGHT_SHADOW_MAPS_OFF=1` draws the maps but lets no light read them (a pair that shows the shadows alone). `EO_LIGHT_SHOTS=hero` draws the six key views of the cinematic look plan (`hero-castro-night`, `hero-mission-wet`, `hero-downtown-golden`, `hero-viaduct-golden`, `hero-embarcadero-blue`, `hero-aerial-golden`; bench `hero_views.rs`), each at its own hour, weather and sky seed with the sky's clock held at `--world-time` and the water's fixed while it settles, so two runs give the same frame; the viaduct card needs `--structures`; `EO_HERO_TUNE` tries other cameras |
@@ -974,7 +974,7 @@ city prints the packs it lacks on one line at start.
 | --- | --- |
 | `DistrictEraPrior` | No district and era prior: the kit classifies each footprint from its own record |
 | `Landmarks` | An empty landmark set (no bridge, landmark building, skyline tower, grove, waterfront, pier, promenade, tram track, corridor palm or plaza), no claimed or excluded building record, no landmark deck in the grade-separated roads, no walkable deck, no corridor traffic |
-| `HandBuiltBuildings` | No hand-built (Blender) building, an empty kit exclusion list; the ground plan moves no record whole |
+| `HandBuiltBuildings` | No hand-built (Blender) building, an empty kit exclusion list; the ground plan moves no record whole. `--beaver-house` and the `--house-*` switches stop at start with an error naming the city and the pack |
 | `RecordFixes` | No footprint record is dropped by a hand list |
 | `GroundPlanDeviation` | The ground plan and the heights are the surveyed ones (1.0); `--ground-scale` and `--height-scale` still apply |
 | `StreetSurvey` | The street survey tables compiled into eo-props are empty: trees, signs, meters, racks, surveyed points, light and distribution ways, wires, tracks, hydrants, stops, frontages, closed ways, turn lanes, observed blocks. The placement rules still run |
@@ -982,7 +982,7 @@ city prints the packs it lacks on one line at start.
 | `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn); beds, traffic, weather and footsteps play |
 | `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window |
 | `Viewpoints` | No fast-travel viewpoint |
-| `NamedPlaces` | The spawn is the vehicle-way vertex nearest the map origin; the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site |
+| `NamedPlaces` | The spawn is the vehicle-way vertex nearest the map origin; the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site; no card set, fixed capture view or offline audio scene (see "Modes on a city without a pack") |
 | `RoofSurvey` | No measured roof colour and no ground-green table (`EO_ROOF_COLOURS=<path>` still names one) |
 | `FarShore` | No far terrain and no outer ring (as `--no-farshore`); no survey relief patch |
 | `Lithology` | Every rock is the default type (sandstone) |
@@ -993,6 +993,23 @@ city prints the packs it lacks on one line at start.
 
 The title, the Start tile, the HUD objective and the pause map's plate name
 the city (`eo_data::city::display_name`).
+
+**Modes on a city without a pack.** A mode whose content is San
+Francisco's does not run on another city with San Francisco's poses or
+names. It says one line and ends, or stops with an error that names the city
+and the pack. San Francisco has every pack: none of this changes what it
+runs, writes or prints.
+
+| Asked for | On a city without the pack |
+| --- | --- |
+| `--cc0-shots`, `--clutter-shots`, `--sky-shots`, `--structures-shots`, `--light-shots`, `--dusk-strip`, `--so-shots`, `--gs-shots`, `--far-shots`, `--hlod-shots`, `--scene-cards`, `--capture-props2` (`NamedPlaces`) | One line, `<switch>: city <id> has none of these cards (their poses are San Francisco's named places); none written`, before the world is loaded; exit 0; no file. `--shots FILE.json`, `--clip` and `EO_CAPTURE_POSES` carry their own poses and run |
+| `--capture` (`NamedPlaces`) | The frames of the city's own bench paths are written. The fixed landmark, water, kit-street, facade, street, prop and finish views are not, with the same one line |
+| `--segments` naming only paths the city does not have | An error naming the city, the names asked for and the names it has (exit 1). San Francisco gets the same error for a name it does not have |
+| `--audio-render` (`NamedPlaces`) | One line, no scene rendered, exit 0. The gate is the pack, not a street's name: Sydney has a Market Street of its own |
+| `--dive-site`, `--start-underwater` (`NamedPlaces`) | An error at start naming the city and the pack, in the window and in the bench |
+| `--beaver-house`, `--house-*` (`HandBuiltBuildings`) | An error at start naming the city and the pack |
+| `--structures`, `--tunnels` (`StreetContract`) | One line, `city: <id> has no street world: --structures and --tunnels are off`; the run goes on without them, and a server and its clients agree on none in the handshake |
+| `--ui`, `--capture-ui`, `--ui-bench` (`NamedPlaces`) | The street behind the interface is seen along the road nearest the city's own spawn |
 
 **A city's files.** A city needs two files in `public/data/<id>/`: its
 extract `<id>-city.json.gz` (San Francisco's schema: `meta` with the
