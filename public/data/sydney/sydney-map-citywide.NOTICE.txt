@@ -1,0 +1,30 @@
+sydney-map-citywide.json.gz - Sydney piers and wharves (the pier layers of the citywide map)
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   scripts/world-data/build-city.py (map-citywide-piers-v1), from the lock scripts/world-data/cities/sydney.sources.lock.json
+Output sha256: 4958d00ea9171fb7a9cb510534e5c6dc9fc01352fadad655d775fe4d0d801644 (sydney-map-citywide.json.gz, 13237 bytes)
+JSON sha256:   7c6e50a33a1b77cf868972e261c728307115d294c6d62c2dc4787b82345897e0 (the JSON inside, 37447 bytes)
+
+This file is a Derivative Database of OpenStreetMap: man_made=pier and man_made=breakwater outlines and pier lines, re-projected to local
+metres (x east, z south, sydney-frame-south-v1) for the extent lat -33.89..-33.842,
+lon 151.185..151.232. The derived database is offered under the ODbL 1.0. Any public use
+must keep the attribution above and share derivative databases under the ODbL.
+No contributor name, user id or changeset of the extract is read or kept.
+
+Kept: 370 pier and breakwater outlines (74064 m2; 348 with their middle over the water of
+sydney-city.json.gz's boundary rings) and 21 piers mapped as lines (4.69 km), at 0.5 m. A feature is
+whole where one of its vertices is inside the extent. No names are carried.
+
+Only the `piers` and `pierLines` layers of San Francisco's citywide map are built; the 2D map's
+other layers are not in this file.
+
+The pinned extract is one dated file of a URL whose content its publisher replaces. To rebuild
+byte for byte you need that file (see public/data/sydney/README.md, 'Re-pinning').

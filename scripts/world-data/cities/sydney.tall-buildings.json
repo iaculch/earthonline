@@ -1,0 +1,333 @@
+{
+  "city": "sydney",
+  "status": "NEEDS OWNER REVIEW",
+  "note": "Heights of the tallest buildings of the extent, by OpenStreetMap id, read before the OpenStreetMap height tags (scripts/world-data/eo_citydata/buildings.py). Hand-made: each row was matched on 2026-11-24 to the outline that holds the list's coordinate in the pinned extract. `publishedHeightM` is the source's figure; where a row has `roofHeightM` the building is drawn to the roof and the published figure is kept as its architectural height. A row with no `osm` is listed for the record and changes nothing. Heights are facts; no text of a source is copied. The builder refuses a row whose id is not a building of the extent.",
+  "scope": "Every completed building of 150 m and over that the list places inside the extent (39 rows), and Sydney Tower. Entries the list dates 2026 or 2027 (55 Pitt Street, One Circular Quay, Atlassian Central, Chifley South, Harbourside Residences) are left out.",
+  "sources": {
+    "wikipedia-list": {
+      "name": "Wikipedia, 'List of tallest buildings in Sydney'",
+      "url": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Sydney",
+      "retrieved": "2026-11-23",
+      "licence": "The article's text is CC BY-SA 4.0; only heights (facts) were read from it",
+      "note": "The list says it measures to the highest architectural detail, including spires, and cites The Skyscraper Center. A few of its notes give a separate roof figure."
+    },
+    "osm-height-tag": {
+      "name": "OpenStreetMap height tag, as the pinned extract carries it",
+      "url": "https://www.openstreetmap.org/copyright",
+      "retrieved": "2026-11-23",
+      "licence": "ODbL 1.0, (c) OpenStreetMap contributors",
+      "note": "Used only for the roof of two towers whose published figure includes a spire."
+    }
+  },
+  "buildings": [
+    {
+      "name": "Crown Sydney",
+      "osm": "way/581013658",
+      "publishedHeightM": 271,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Salesforce Tower",
+      "osm": "way/1116329930",
+      "publishedHeightM": 263,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "One Sydney Harbour (Tower 1)",
+      "osm": "way/1068760240",
+      "publishedHeightM": 247,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Chifley Tower",
+      "osm": "way/544269333",
+      "publishedHeightM": 244,
+      "roofHeightM": 217,
+      "roofSource": "osm-height-tag",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list measures to the spire. 217 m is the height tag of the building:part way 544269337 of this outline (its other parts carry 183, 195 and 210 m); taken as the roof, not checked against a second source. The outline is the tower with its plaza buildings."
+    },
+    {
+      "name": "Citigroup Centre",
+      "osm": "way/270316691",
+      "publishedHeightM": 243,
+      "roofHeightM": 206,
+      "roofSource": "osm-height-tag",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list measures to the spire. 206 m is the height tag of the building:part 'Citigroup Centre' (way 232514403); taken as the roof, not checked against a second source. The outline is the podium the tower stands on (The Galeries)."
+    },
+    {
+      "name": "Deutsche Bank Place",
+      "osm": "way/232513268",
+      "publishedHeightM": 240,
+      "roofHeightM": 160,
+      "roofSource": "wikipedia-list",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list's note gives 160 m to the roof; the rest is the spire."
+    },
+    {
+      "name": "Greenland Centre",
+      "osm": "way/387741744",
+      "publishedHeightM": 237,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "One Sydney Harbour (Tower 2)",
+      "osm": "way/1068760241",
+      "publishedHeightM": 230,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Meriton World Tower",
+      "osm": "way/581495851",
+      "publishedHeightM": 230,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "25 Martin Place",
+      "osm": "way/548822770",
+      "publishedHeightM": 228,
+      "roofHeightM": 227,
+      "roofSource": "wikipedia-list",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list's note gives 227 m to the roof and 244 m to the antenna. The outline is the whole podium block."
+    },
+    {
+      "name": "Governor Phillip Tower",
+      "osm": "way/232511784",
+      "publishedHeightM": 227,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list's note gives 227 m to the roof and 254 m to the antenna."
+    },
+    {
+      "name": "Latitude",
+      "osm": "way/547012466",
+      "publishedHeightM": 222,
+      "roofHeightM": 190,
+      "roofSource": "wikipedia-list",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list's note gives 190 m to the roof. The outline also holds the neighbouring World Square tower."
+    },
+    {
+      "name": "Aurora Place",
+      "osm": "way/232505741",
+      "publishedHeightM": 219,
+      "roofHeightM": 188,
+      "roofSource": "wikipedia-list",
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list's note gives 188 m to the roof."
+    },
+    {
+      "name": "International Tower 1",
+      "osm": "way/468557019",
+      "publishedHeightM": 217,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Quay Quarter Tower",
+      "osm": "way/312373859",
+      "publishedHeightM": 216,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The extract's parts still carry the heights of the tower before its rebuild (151 m at most)."
+    },
+    {
+      "name": "ANZ Tower",
+      "osm": "way/387742502",
+      "publishedHeightM": 195,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "259 George Street",
+      "osm": "way/620786342",
+      "publishedHeightM": 193,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Century Tower",
+      "osm": "way/232507341",
+      "publishedHeightM": 183,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Grosvenor Place",
+      "osm": "way/26303621",
+      "publishedHeightM": 180,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "International Tower 2",
+      "osm": "way/423824985",
+      "publishedHeightM": 178,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "1 Elizabeth",
+      "osm": "way/1241501338",
+      "publishedHeightM": 174,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Capita Centre",
+      "osm": "way/232507334",
+      "publishedHeightM": 173,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The extract's height tag is 158 m; the list may measure to the mast. Not resolved."
+    },
+    {
+      "name": "Australia Square Tower",
+      "osm": "way/685763567",
+      "publishedHeightM": 170,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Meriton Tower",
+      "osm": "way/553728586",
+      "publishedHeightM": 170,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The outline is the podium the tower stands on (Skyview Shopping Plaza)."
+    },
+    {
+      "name": "The Peak",
+      "osm": "way/173170862",
+      "publishedHeightM": 168,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The outline is the market hall the tower stands on (Paddy's Markets, about 13,600 m2), ten times the tower's own plan."
+    },
+    {
+      "name": "International Tower 3",
+      "osm": "way/423824984",
+      "publishedHeightM": 168,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "1 O'Connell Street",
+      "osm": "way/453932579",
+      "publishedHeightM": 166,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Westpac Place",
+      "osm": "way/120926554",
+      "publishedHeightM": 166,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "Mapped only as building:part ways with no building outline; the largest part is taken as the outline."
+    },
+    {
+      "name": "201 Elizabeth Street",
+      "osm": "way/548828451",
+      "publishedHeightM": 165,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Gateway Plaza",
+      "osm": "way/335687879",
+      "publishedHeightM": 164,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "HSBC Centre",
+      "osm": "way/569944414",
+      "publishedHeightM": 162,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The outline is the podium the tower stands on (Pavilion on George)."
+    },
+    {
+      "name": "The Cove",
+      "osm": "way/1113318542",
+      "publishedHeightM": 158,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Hordern Towers",
+      "osm": "way/547012470",
+      "publishedHeightM": 156,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The outline is the World Square podium the tower stands on."
+    },
+    {
+      "name": "Parkline Place",
+      "osm": "way/530462789",
+      "publishedHeightM": 155,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The list gives 2024 as its year; the extract still tags the outline building=construction."
+    },
+    {
+      "name": "EY Centre",
+      "osm": "way/537523565",
+      "publishedHeightM": 155,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Angel Place",
+      "osm": "way/409035198",
+      "publishedHeightM": 152,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Sydney Central",
+      "osm": "way/485291596",
+      "publishedHeightM": 152,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "85 Castlereagh Street",
+      "osm": "way/214485654",
+      "publishedHeightM": 151,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "The outline is the whole Westfield Sydney block (about 11,700 m2), which also carries Sydney Tower."
+    },
+    {
+      "name": "Lumière Residences",
+      "osm": "way/538108143",
+      "publishedHeightM": 151,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24"
+    },
+    {
+      "name": "Sydney Tower",
+      "osm": null,
+      "publishedHeightM": 309,
+      "source": "wikipedia-list",
+      "checked": "2026-11-24",
+      "note": "An observation tower, which the list calls a structure and not a building. It stands on the Westfield Sydney outline (way 214485654, the 85 Castlereagh Street row) and is mapped as building:part ways 197801072 (270 m), 197801074 (290 m) and 273960049 (309 m), which are kept in buildingParts. No record is drawn for it until a loader draws parts."
+    }
+  ]
+}

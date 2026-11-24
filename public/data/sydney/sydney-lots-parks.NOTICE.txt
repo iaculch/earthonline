@@ -1,0 +1,34 @@
+sydney-lots-parks.json.gz - Sydney green areas, car parks and inland water
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   scripts/world-data/build-city.py (lots-parks-v1), from the lock scripts/world-data/cities/sydney.sources.lock.json
+Output sha256: 0a7ef2c3c1078f16293e16610f7ea8e34f522a97a65dd942730693c47f50a9d5 (sydney-lots-parks.json.gz, 224943 bytes)
+JSON sha256:   465edcc3d4b05c8e89be579dbe2eb7a377e3d389889d1723ec4887e0422000df (the JSON inside, 819454 bytes)
+
+This file is a Derivative Database of OpenStreetMap: leisure, landuse and natural green areas, amenity=parking areas and inland standing water, re-projected to local
+metres (x east, z south, sydney-frame-south-v1) for the extent lat -33.89..-33.842,
+lon 151.185..151.232. The derived database is offered under the ODbL 1.0. Any public use
+must keep the attribution above and share derivative databases under the ODbL.
+No contributor name, user id or changeset of the extract is read or kept.
+
+Kept: 2316 green areas (garden 654, grass 421, scrub 353, park 293, pitch 171, wood 142, bare_rock 126, playground 52, construction 43, beach 18, recreation_ground 12, sand 10, brownfield 7, grassland 6, common 2, forest 2, wetland 2, allotments 1, dog_park 1),
+351 car parks and 69 inland water bodies (21207 m2). No names are carried. Every area is cut at the extent.
+
+Inland water is natural=water that the city file's shoreline rule does not count as open water,
+kept where a point inside stands on the land of sydney-city.json.gz's boundary rings (built in the same
+run from the same extract): 3 open-water areas, 0 areas off the land and 18 of other kinds
+(fountains, pools, streams, drains) are left out.
+
+The `ground` of a green and the kinds kept are this builder's own tag rules (meta.rules). Car-park
+driveway mouths and frontages, which San Francisco's file carries, are not derived.
+
+The pinned extract is one dated file of a URL whose content its publisher replaces. To rebuild
+byte for byte you need that file (see public/data/sydney/README.md, 'Re-pinning').
