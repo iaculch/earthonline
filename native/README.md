@@ -1103,15 +1103,20 @@ runs, writes or prints.
 
 **First boot.** Every mode of `eo-app` and `eo-server` that ends by itself
 starts, runs and ends on Sydney and on the fixture city with the exit code
-below, prints no panic, and says each thing the city leaves out once. Two
-test files hold it by running the built binaries, each city in a temporary
+below, prints no panic, and says each thing the city leaves out once, at
+the lengths and sizes the tests and the hand matrix ran. One mode does not
+at its defaults: `--connect local --net-bench` loses the GPU device at
+1920 x 1080 and 300 frames on this machine, on either city ("The local
+client bench at its default length" below). Two
+test files hold the rest by running the built binaries, each city in a temporary
 root that holds that city's data alone:
 `cargo test --release -p eo-app --test sydney_boot` (the bench, a San
 Francisco path name, the play bench, the interface captures and bench, the
 shot lists, the card sets, the offline audio scenes, the local client
 bench; the drawing ones need a GPU) and
 `cargo test --release -p eo-server --test city_boot` (the server with bots
-of its own city and of another, `bench`, `bandwidth`, `predict`). They
+of its own city and of another, the server and its bots with
+`--structures --tunnels`, `bench`, `bandwidth`, `predict`). They
 assert exit codes, files and lines, not what a frame costs or how it looks.
 
 | Mode | Sydney | Fixture | Says |
@@ -1127,10 +1132,12 @@ assert exit codes, files and lines, not what a frame costs or how it looks.
 | `--bench --play` (with or without `--no-render`) | 0 | 1 | The fixture has no walk route: one error |
 | `--capture-ui all`, `--ui-bench` | 0 | 0 | The world's lines, once each |
 | `--shots FILE.json` | 0 | 0 | As the bench, without the path line |
-| `--connect local --net-bench` | 0 | 1 | The fixture has no walk route: one error, no server started |
+| `--connect local --net-bench`, short or small (`--frames 120`; 640 x 360 with `--frames 60` in the test and `--frames 300` by hand) | 0 | 1 | The fixture has no walk route: one error, no server started |
+| `--connect local --net-bench` at its defaults (1920 x 1080, 300 frames) | 1 or 101 | 1 | Sydney, on this machine: `gpu: device lost`, then one error (1) or a wgpu panic (101); San Francisco the same. See below. The fixture ends on its missing walk route before a frame |
 | `--connect local --net-capture` | 0 | 0 | The world's lines and the structure ways' line, once each |
 | `eo-server` with `eo-server bots` of the same city | bots 0 | bots 0 | Every bot admitted, snapshots arrive; the server runs until stopped |
 | `eo-server` with `eo-server bots` of another city | bots 1 | bots 1 | The bots say the refusal once and end; the server logs it once and stays up |
+| `eo-server --structures --tunnels` with `eo-server bots`, with the same switches or without | bots 0 | bots 0 | The server, and each bot process given the switches, says once that there is no street world and both are off; every bot admitted |
 | `eo-server bench`, `eo-server bandwidth` | 0 | 0 | The structure ways' line, once (each bot process prints its own start lines) |
 | `eo-server predict` | 0 | 1 | The fixture has no walk route: one error |
 
@@ -1148,6 +1155,23 @@ a car and driving should work on the plain ground, `--connect
 127.0.0.1:47800` should join an `eo-server --city sydney` and be refused by
 an `eo-server` of San Francisco (`Refused` in the objective chip), and
 closing the window should end the process with exit code 0.
+
+**The local client bench at its default length.** `eo-app --city sydney
+--connect local --net-bench` with no size or length (1920 x 1080, 300
+frames) did not end cleanly in any run on this machine: the log says
+`gpu: device lost (Unknown): Unexpected error variant (driver
+implementation is at fault)` and the run ends with one error line, exit 1,
+or with a wgpu validation panic, exit 101. Counted runs on Sydney: 8 of 8
+of this stage's build (3 panics) and 6 of 6 of the build before the stage
+(2 panics). San Francisco at the same defaults lost the device too in the
+one run made of it (a panic), and in 3 of 4 further San Francisco runs of
+the local client bench on the two builds, whose lengths were not written
+down. The same command exits 0 with `--frames 120`
+at full size (2 runs) and with `--width 640 --height 360 --frames 300`
+(2 runs), which is what the table's first row and the test show. The cause
+is not found; no eo-render source changed in this stage, and the test and
+its length are as they were. Until it is found, the stage's "ends cleanly
+in every mode" holds for this mode only at the short length or small size.
 
 **First start from an empty cache.** With `--cache` on a new folder,
 `eo-app --city sydney --shots shots/sydney.json` starts, cooks what it
@@ -1234,7 +1258,13 @@ first boot; each item names what it waits for.
   A cold cache grows with the extent.
 - **Owner decisions still open.** Which stale cache folders may be deleted
   (nothing was). Whether a city too small for the 2 km walk route should get
-  a shorter route instead of an error.
+  a shorter route instead of an error. Whether to look for the cause of the
+  GPU device loss in `--connect local --net-bench` at its default length
+  and to end that path with an error instead of a wgpu panic (eo-render and
+  the client bench; either city). Whether the simulation's leaving out of
+  Sydney's 370 unbuilt bridge and tunnel ways needs a switch that puts the
+  traffic back: it has none, because the ways are neither drawn nor levelled
+  and a server and its clients must run the same lanes.
 
 **A city's files.** A city needs two files in `public/data/<id>/`: its
 extract `<id>-city.json.gz` (San Francisco's schema: `meta` with the
