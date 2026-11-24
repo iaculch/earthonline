@@ -1039,7 +1039,8 @@ tests that hold this are
 `cargo test --release -p eo-data --test sydney_real_data` (the files
 through the loaders, with no San Francisco file in reach) and
 `cargo test --release -p eo-app --test sydney_city` (the simulation
-network, the kit, the water and the binary on Sydney).
+network, the kit, the water and the binary on Sydney), and the two boot
+tests under "First boot" below.
 `python3 -I scripts/verify/verify-city-data.py --city sydney` checks every
 data file against the digest in its NOTICE and the raw inputs present
 against the sources lock.
@@ -1098,6 +1099,142 @@ runs, writes or prints.
 | `--beaver-house`, `--house-*` (`HandBuiltBuildings`) | An error at start naming the city and the pack |
 | `--structures`, `--tunnels` (`StreetContract`) | One line, `city: <id> has no street world: --structures and --tunnels are off`; the run goes on without them, and a server and its clients agree on none in the handshake |
 | `--ui`, `--capture-ui`, `--ui-bench` (`NamedPlaces`) | The street behind the interface is seen along the road nearest the city's own spawn |
+| `--bench --play`, `--connect ... --net-bench`, `eo-server predict` (no pack: the city's size) | These walk and drive the city's walk route, the steepest named street chained to 2 km through 21 intersections (`eo_player::routes::find_walk_route`). Sydney has one. A city of a few blocks, as the fixture, has none: one error names the city and says so, exit 1, before a server is started or a frame drawn |
+
+**First boot.** Every mode of `eo-app` and `eo-server` that ends by itself
+starts, runs and ends on Sydney and on the fixture city with the exit code
+below, prints no panic, and says each thing the city leaves out once. Two
+test files hold it by running the built binaries, each city in a temporary
+root that holds that city's data alone:
+`cargo test --release -p eo-app --test sydney_boot` (the bench, a San
+Francisco path name, the play bench, the interface captures and bench, the
+shot lists, the card sets, the offline audio scenes, the local client
+bench; the drawing ones need a GPU) and
+`cargo test --release -p eo-server --test city_boot` (the server with bots
+of its own city and of another, `bench`, `bandwidth`, `predict`). They
+assert exit codes, files and lines, not what a frame costs or how it looks.
+
+| Mode | Sydney | Fixture | Says |
+| --- | --- | --- | --- |
+| `--bench` (also `--quality low` and `hyper`, night rain, `--photo-bench`, `--capture`, `--no-external --no-cache`) | 0 | 0 | At start, once each: the packs the city lacks, streets off, where the street standards are read. With the world, once each: no far terrain, no beach slope, no ground-green table (the fixture: no lots-and-parks file, no ground cover). Once: the named paths are skipped and the city's own run. Once: the unbuilt bridge and tunnel ways carry no traffic |
+| `--bench --structures --tunnels` | 0 | 0 | Also, once: no street world, so both are off |
+| `--bench --segments` with San Francisco's names, or a name no city has | 1 | 1 | One error naming the city and its own paths |
+| `--bench --occlusion-check` | 1 | 1 | The check's own verdict, not a start failure: no visible object is left undrawn, and it fails on pixels that are not bit-equal with occlusion on and off. San Francisco's check fails on this machine too (the recorded baseline) |
+| `--scene-cards` and the eleven card sets of `--bench` | 0 | 0 | One line, no file |
+| `--audio-render all` | 0 | 0 | One line, no file |
+| `--dive-site`, `--start-underwater`, `--beaver-house`, `--house-*` (bench or window) | 1 | 1 | One error at start naming the city and the pack; no window opens |
+| `--agents-bench`, `--agents-capture`, `--people-capture`, `--people-capture --people-lineup` | 0 | 0 | The world's lines and the structure ways' line, once each |
+| `--bench --play` (with or without `--no-render`) | 0 | 1 | The fixture has no walk route: one error |
+| `--capture-ui all`, `--ui-bench` | 0 | 0 | The world's lines, once each |
+| `--shots FILE.json` | 0 | 0 | As the bench, without the path line |
+| `--connect local --net-bench` | 0 | 1 | The fixture has no walk route: one error, no server started |
+| `--connect local --net-capture` | 0 | 0 | The world's lines and the structure ways' line, once each |
+| `eo-server` with `eo-server bots` of the same city | bots 0 | bots 0 | Every bot admitted, snapshots arrive; the server runs until stopped |
+| `eo-server` with `eo-server bots` of another city | bots 1 | bots 1 | The bots say the refusal once and end; the server logs it once and stays up |
+| `eo-server bench`, `eo-server bandwidth` | 0 | 0 | The structure ways' line, once (each bot process prints its own start lines) |
+| `eo-server predict` | 0 | 1 | The fixture has no walk route: one error |
+
+`eo-server bots` stops when its input closes (its parent stops it that
+way), so from a script give it an input that stays open
+(`sleep 10 | eo-server bots ... --seconds 6`); with its input closed it
+ends after a fraction of a second with a handful of snapshots.
+
+The windows are not run by any test: `eo-app --city sydney` (the
+fly-through), `--play`, `--ui` and `--connect` without a bench switch have
+no frame limit and no scripted exit. Check them by hand: each should open
+at the spawn on Pitt Street with the lines above printed once, the title
+and the pause map should name Sydney and show its credit, walking, entering
+a car and driving should work on the plain ground, `--connect
+127.0.0.1:47800` should join an `eo-server --city sydney` and be refused by
+an `eo-server` of San Francisco (`Refused` in the objective chip), and
+closing the window should end the process with exit code 0.
+
+**First start from an empty cache.** With `--cache` on a new folder,
+`eo-app --city sydney --shots shots/sydney.json` starts, cooks what it
+needs and ends with exit code 0.
+One run on a machine that was doing other things (so a measurement, not a
+budget result): the first frame after 1.1 s, the thirteen shots after 110 s
+in all, 85 s of that the settle while the optional CC0 texture sets were
+compressed. The folder then held 2,844,414,693 bytes in 1,464 files: kit
+tiles 1,435 MB, the CC0 sets 629 MB and the people 358 MB (both the same
+for any city), the far building layer 251 MB, kit maps 169 MB, the water
+field 2 MB. The same command again took 24 s and wrote nothing. Sydney's
+kit tiles, far layer and water field are under keys of their own; no San
+Francisco cache entry is read or written.
+
+**What a player still sees wrong on Sydney.** None of this is hidden by the
+first boot; each item names what it waits for.
+
+- **No bridge, tunnel or elevated road.** The 370 bridge and tunnel ways a
+  vehicle drives (the Bradfield Highway over the Harbour Bridge, the Cahill
+  Expressway, the Harbour Tunnel, the Eastern and Western Distributors and
+  their ramps) are not drawn and carry no traffic. The harbour between
+  Dawes Point and Milsons Point is open water, and the pylon sites are bare
+  ground. Streets that met those ways end there.
+- **No streets.** The ground is one plain surface with flat grey road
+  ribbons: no kerb, sidewalk, marking, crossing, signal, sign, street tree
+  or furniture. Cars stand on the ribbon, there is no sidewalk for a walker
+  to keep to, and the player stands on the terrain under the ribbon.
+- **Traffic keeps to the right**, by California's rules, under the blanket
+  standards record.
+- **Buildings are the generic kit on extruded outlines.** The facades are
+  San Francisco's vocabulary. The Opera House is a block of its outline. A
+  tower on a podium is drawn over the whole podium. Building parts,
+  canopies and the museum ships are in the data and not drawn.
+- **No quay wall or pier deck.** The ground slopes into the harbour as a
+  sandy apron and wharf buildings stand in the water.
+- **Parks are flat green** with no tree.
+- **The world ends on a straight line** on all four sides. Beyond the
+  extent the land is bare ground with no building, and there is no far
+  shore or open sea.
+- **A regular field of white dots lies on the water** in views from above
+  (the Dawes Point shot of the tracked list shows it). Its cause is not
+  found.
+- **The ground is an estimate**, not a survey, and tower heights are
+  OpenStreetMap figures only.
+- **The clock is an hour ahead of Sydney's civil time** on the start date,
+  and the light is a table solved for San Francisco.
+- **No placed sound** and no siren.
+
+**What the later stages need.** Recorded here so nothing is rediscovered.
+
+- **Drawn streets.** A drawn-street contract for Sydney (the
+  `StreetContract` pack), built from the city file's roads, its separately
+  mapped sidewalks and crossings and its signal nodes, sized from the
+  standards table. Today the contract is one file beside eo-street and
+  `StreetCity::load` is an error for another city. A change to eo-street or
+  eo-kit source changes San Francisco's cache keys and recooks its cache:
+  ask the owner first. With a street world, `--structures` and `--tunnels`
+  stop being switched off, props have something to stand on, walkers leave
+  the carriageway, and `--no-agent-ribbon` has nothing left to do. The
+  street survey tables (`StreetSurvey`: trees, signs, meters) have no
+  Sydney source yet.
+- **Structures and landmarks.** A level table for Sydney's bridge and
+  tunnel ways, so `NativeSource::without_unbuilt_structures` stops dropping
+  them and the renderer stops skipping them. A Harbour Bridge generator:
+  the two pylon outlines are in `nonBuildingOutlines` of the city file
+  (OpenStreetMap ways 382401361 and 156584774). An Opera House generator:
+  its record must then leave the kit. Pier decks and quay walls from
+  `sydney-map-citywide.json.gz`, which the landmark set (San Francisco's
+  pack) would otherwise build. Viewpoints for fast travel. The 292 canopy
+  and 4 ship outlines.
+- **Rules, standards and look.** Left-hand traffic and a roundabout rule in
+  the simulation. A New South Wales standards table, which retires the
+  blanket record. A loader for `buildingParts` and a Sydney facade
+  vocabulary with a district and era prior. A light table for Sydney's own
+  clock, which retires the UTC+11 pin, and a climatology. Sound places and
+  a siren recording. Roof colours and a ground-green table. A
+  simulated-window oracle if `sim_bench` is to compare a window. Named
+  places: bench paths with budgets, card sets, dive sites and audio scenes
+  of Sydney's own, and then a recorded frame-time baseline.
+- **A wider extent.** Far terrain and an outer ring (`FarShore`) and a sea
+  reach for the Heads, so the world does not end on a line. The tracked
+  shot list keeps its place (its poses are geographic). The elevation grid,
+  the land rings and the OpenStreetMap pin are rebuilt by their builders.
+  A cold cache grows with the extent.
+- **Owner decisions still open.** Which stale cache folders may be deleted
+  (nothing was). Whether a city too small for the 2 km walk route should get
+  a shorter route instead of an error.
 
 **A city's files.** A city needs two files in `public/data/<id>/`: its
 extract `<id>-city.json.gz` (San Francisco's schema: `meta` with the
@@ -1117,7 +1254,9 @@ of it is tracked. `eo-app/tests/fixture_city.rs` points a test process at a
 temporary root that holds only that city (no `public/data/sf`) and loads it
 through eo-data, eo-sim, eo-kit, eo-landmarks, eo-props, eo-water, eo-net
 and eo-server, then runs `eo-app --bench` on it offscreen. To drive the
-binary on it by hand, see the head of that file (`EO_FIXTURE_KEEP`).
+binary on it by hand, see the head of that file (`EO_FIXTURE_KEEP`). Its
+few blocks carry no walk route, so the modes that walk one end with an
+error on it ("First boot" above).
 
 ### Scale of the ground plan
 
