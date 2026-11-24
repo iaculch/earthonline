@@ -409,9 +409,10 @@ pub fn spawn_surveyed() -> [f64; 2] {
     SPAWN.get().copied().unwrap_or([0.0, 0.0])
 }
 
-/// The spawn of a city that names none: the vertex of a vehicle way nearest
-/// the map origin (the first of equals, in file order), from the ways'
-/// points on a plan of scale `plan_scale`; surveyed metres. None without a way.
+/// The spawn of a city that names none: the vertex of a way nearest the map
+/// origin (the first of equals, in file order), from the ways' points on a
+/// plan of scale `plan_scale`; surveyed metres. None without a way. The
+/// loader gives it the vehicle ways at grade (`crate::spawn_at_grade`).
 pub fn spawn_on_roads<'a>(ways: impl Iterator<Item = &'a [[f64; 2]]>, plan_scale: f64) -> Option<[f64; 2]> {
     let mut best: Option<(f64, [f64; 2])> = None;
     for p in ways.flat_map(|w| w.iter()) {

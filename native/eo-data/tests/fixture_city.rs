@@ -37,6 +37,30 @@ fn the_fixture_city_loads_from_its_two_files_alone() {
     assert!(sim.roads.iter().all(|r| r.layer == 0 && !r.bridge && !r.tunnel));
     assert_eq!(sim.signals.len(), s.signals);
 
+    // its start: a vertex of a vehicle way at grade, the nearest to the map origin.
+    let spawn = eo_data::spawn_at_grade(&city.roads, 1.0).expect("the fixture has streets");
+    assert!(city.roads.iter().any(|r| r.is_spawn_way() && r.points64.contains(&spawn)), "{spawn:?}");
+    // a deck or a tunnel through the origin is not a place to start, nor is a footpath.
+    let mut with_deck = city.roads.clone();
+    for (highway, bridge, tunnel) in [("motorway", true, false), ("primary", false, true), ("footway", false, false)] {
+        let mut r = with_deck[0].clone();
+        (r.highway, r.bridge, r.tunnel) = (highway.into(), bridge, tunnel);
+        r.points64 = vec![[-1.0, 0.0], [0.0, 0.0], [1.0, 0.0]];
+        assert!(!r.is_spawn_way(), "{highway}");
+        with_deck.push(r);
+    }
+    assert_eq!(eo_data::spawn_at_grade(&with_deck, 1.0), Some(spawn));
+    if spawn != [0.0, 0.0] {
+        let mut r = with_deck[0].clone();
+        (r.highway, r.bridge, r.tunnel) = ("residential".into(), false, false);
+        r.points64 = vec![[0.0, 0.0], [5.0, 0.0]];
+        with_deck.push(r);
+        assert_eq!(eo_data::spawn_at_grade(&with_deck, 1.0), Some([0.0, 0.0]), "an at-grade street through the origin is");
+    }
+    // only bridges and tunnels: no start is found (the map origin stands).
+    let none: Vec<eo_data::Road> = city.roads.iter().cloned().map(|mut r| { r.bridge = true; r }).collect();
+    assert_eq!(eo_data::spawn_at_grade(&none, 1.0), None);
+
     // its own projection, in the southern hemisphere, and a site east of Greenwich.
     let f = Frame::load(&p).unwrap();
     assert_eq!(f, Frame::from_meta(&city.meta));

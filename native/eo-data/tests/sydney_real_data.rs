@@ -172,6 +172,15 @@ fn the_city_file_loads_with_the_builders_counts() {
     assert!(paths().city.pinned_spawn().is_none());
     let spawn = eo_data::city::spawn_surveyed();
     assert!(spawn != [0.0, 0.0] && spawn[0].hypot(spawn[1]) < 60.0, "spawn {spawn:?}");
+    // it is the vertex the loader's own rule gives, on a vehicle way at grade: no bridge or tunnel
+    // way holds it (the Sydney extract has 370 vehicle ways on a bridge or in a tunnel).
+    assert_eq!(Some(spawn), eo_data::spawn_at_grade(&c.roads, 1.0));
+    assert_eq!([(spawn[0] * 10.0).round() / 10.0, (spawn[1] * 10.0).round() / 10.0], [15.0, -2.9], "the start moved: {spawn:?}");
+    let holders: Vec<&eo_data::Road> = c.roads.iter().filter(|r| standards::is_vehicle_way(&r.highway) && r.points64.contains(&spawn)).collect();
+    assert!(!holders.is_empty(), "no vehicle way holds {spawn:?}");
+    assert!(holders.iter().any(|r| r.is_spawn_way()), "{spawn:?} is only on bridge or tunnel ways");
+    let off_grade = c.roads.iter().filter(|r| standards::is_vehicle_way(&r.highway) && !r.is_spawn_way()).count();
+    assert_eq!(off_grade, 370, "vehicle ways on a bridge or in a tunnel");
     eprintln!("sydney: {} roads ({} vehicle ways), {} signals, {} buildings loaded of {} records, spawn {spawn:?}", c.roads.len(), 5_937, c.signals, c.buildings.len(), m.extract_records);
 }
 

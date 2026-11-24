@@ -382,6 +382,23 @@ pub struct Road {
     pub points64: Vec<[f64; 2]>,
 }
 
+impl Road {
+    /// A way a player can be started on: a vehicle way at grade. A bridge or
+    /// tunnel way is not drawn at the ground and the simulation builds no
+    /// lane on it, so a spawn on one would be under a deck or over a tunnel.
+    pub fn is_spawn_way(&self) -> bool {
+        standards::is_vehicle_way(&self.highway) && !self.bridge && !self.tunnel
+    }
+}
+
+/// The spawn of a city that names none (`city::spawn_on_roads`), from the
+/// loaded roads on a plan of scale `plan_scale`: the vertex nearest the map
+/// origin among the vehicle ways at grade (`Road::is_spawn_way`); surveyed
+/// metres. None when the city has no such way.
+pub fn spawn_at_grade(roads: &[Road], plan_scale: f64) -> Option<[f64; 2]> {
+    city::spawn_on_roads(roads.iter().filter(|r| r.is_spawn_way()).map(|r| r.points64.as_slice()), plan_scale)
+}
+
 /// A way's OSM `layer` tag as the city file writes it: a number, a numeric
 /// string (`"-1"`), or absent. Absent, empty or not a whole number is 0
 /// (at grade).
@@ -669,9 +686,10 @@ impl City {
             .collect::<Vec<Road>>();
 
         // a city with no named spawn starts on its own streets (`city::spawn_surveyed`):
-        // found once, from the first load of the process's own city. San Francisco's is pinned.
+        // found once, from the first load of the process's own city, on a vehicle way at grade
+        // (a bridge or tunnel way is neither drawn nor driven at the ground). San Francisco's is pinned.
         if paths.city.pinned_spawn().is_none() && city::requested().is_ok_and(|c| c == paths.city) {
-            if let Some(p) = city::spawn_on_roads(roads.iter().filter(|r| standards::is_vehicle_way(&r.highway)).map(|r| r.points64.as_slice()), gs) {
+            if let Some(p) = spawn_at_grade(&roads, gs) {
                 city::install_spawn(p);
             }
         }
