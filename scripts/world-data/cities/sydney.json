@@ -1,0 +1,58 @@
+{
+  "id": "sydney",
+  "name": "Sydney",
+  "note": "First extent of Sydney, Australia (owner decision 2026-11-23): a CBD window from Central station north to Milsons Point, so both ends of the Harbour Bridge are inside. A larger extent is a change to `extent` (and, if the centre moves, a new frame for every file built from it).",
+  "extent": {
+    "name": "cbd-central-to-milsons-point",
+    "minLat": -33.890,
+    "maxLat": -33.842,
+    "minLon": 151.185,
+    "maxLon": 151.232
+  },
+  "centre": { "lat": -33.866, "lon": 151.2085 },
+  "projection": {
+    "kind": "equirectangular",
+    "metersPerDegreeLat": 110574,
+    "metersPerDegreeLonAtEquator": 111320,
+    "axes": "x east, z south, metres"
+  },
+  "groundScale": 1.0,
+  "landApronM": 1500,
+  "landApronNote": "How far past the extent the land rings are built: the engine's WATER_APRON_M (native/eo-water/src/shoreline.rs), so the straight edges where land is cut off lie outside the extent. native/eo-water/tests/sydney_shoreline.rs checks the two agree.",
+  "osmSource": "osm-extract",
+  "roadSurfaceLift": {
+    "file": "native/eo-street/data/street-options.json",
+    "pointer": ["options", "roadLift"],
+    "note": "meta.streetDesign.roadSurfaceLift is read from the game's own street options, never typed here."
+  },
+  "shorelineProbes": {
+    "note": "Named points fixed on 2026-11-24 before any land ring was built, from general knowledge of the harbour. `land` is what the place is. The builder reports each against the built rings and native/eo-water/tests/sydney_shoreline.rs checks them through the engine's own oracle. A probe that fails stays in this list with a `miss` that says what was found; a probe with `addedAfter` was typed after results were seen and is counted apart.",
+    "points": [
+      { "name": "Circular Quay ferry basin", "lat": -33.8590, "lon": 151.2112, "land": false },
+      { "name": "Mid Sydney Cove", "lat": -33.8575, "lon": 151.2115, "land": false },
+      { "name": "Bennelong Point forecourt", "lat": -33.8578, "lon": 151.2148, "land": true },
+      { "name": "Cockle Bay (Darling Harbour)", "lat": -33.8712, "lon": 151.2012, "land": false },
+      { "name": "Hyde Park", "lat": -33.8731, "lon": 151.2113, "land": true },
+      { "name": "Mid-harbour under the bridge", "lat": -33.8523, "lon": 151.2108, "land": false },
+      { "name": "Milsons Point station", "lat": -33.8459, "lon": 151.2118, "land": true },
+      { "name": "Goat Island", "lat": -33.8522, "lon": 151.1967, "land": true },
+      { "name": "Fort Denison", "lat": -33.8547, "lon": 151.2256, "land": true,
+        "miss": "The rings say water. The island is in the rings as its own ring (3,028 m2, OpenStreetMap outline lat -33.85524..-33.85462, lon 151.22506..151.22599); the typed point is about 9 m north of its north edge. A mistyped probe, kept as typed." },
+      { "name": "Barangaroo Reserve headland", "lat": -33.8570, "lon": 151.2015, "land": true },
+      { "name": "Farm Cove", "lat": -33.8605, "lon": 151.2195, "land": false },
+      { "name": "Royal Botanic Garden lawn", "lat": -33.8642, "lon": 151.2166, "land": true },
+      { "name": "Lavender Bay", "lat": -33.8455, "lon": 151.2075, "land": false },
+      { "name": "Blackwattle Bay", "lat": -33.8720, "lon": 151.1888, "land": false },
+      { "name": "Observatory Hill", "lat": -33.8597, "lon": 151.2047, "land": true },
+      { "name": "Kirribilli", "lat": -33.8490, "lon": 151.2170, "land": true },
+      { "name": "Woolloomooloo Bay", "lat": -33.8640, "lon": 151.2235, "land": false },
+      { "name": "Pyrmont", "lat": -33.8690, "lon": 151.1950, "land": true },
+      { "name": "Balmain East", "lat": -33.8570, "lon": 151.1920, "land": true },
+      { "name": "Harbour channel north-east of Fort Denison", "lat": -33.8520, "lon": 151.2280, "land": false },
+      { "name": "Archibald Fountain, Hyde Park (inland water stays land)", "lat": -33.8708, "lon": 151.2118, "land": true },
+      { "name": "Chinese Garden of Friendship lake (inland water stays land)", "lat": -33.8765, "lon": 151.2028, "land": true },
+      { "name": "Fort Denison, middle of the mapped island", "lat": -33.8549, "lon": 151.2255, "land": true,
+        "addedAfter": "Typed after the first Fort Denison probe missed, from the island outline's own bounds." }
+    ]
+  }
+}

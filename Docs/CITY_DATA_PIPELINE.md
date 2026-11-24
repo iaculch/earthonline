@@ -224,6 +224,26 @@ the NOTICE records (sources, digests, method) remain the provenance. A
 rebuild of any file needs a new, reproducible builder that writes the same
 kind of NOTICE.
 
+### Sydney: files built in this repository
+
+`public/data/sydney/` is built by `scripts/world-data/build-city.py` from
+raw inputs pinned in `scripts/world-data/cities/sydney.sources.lock.json`
+(URL, size, SHA-256 and retrieval date of each; a builder refuses any other
+file). The city's extent and projection centre are one tracked config,
+`scripts/world-data/cities/sydney.json`. Raw inputs stay under the
+git-ignored `external/world-data/sydney/raw/`. How to rebuild and how to
+move to a newer extract are in
+[public/data/sydney/README.md](../public/data/sydney/README.md).
+
+| File | Contents | Licence |
+| --- | --- | --- |
+| `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); no buildings yet | ODbL 1.0 (OSM) |
+
+The OpenStreetMap input is a dated regional extract, not the Overpass API.
+The land boundary is derived from OpenStreetMap water polygons, because
+there is no coastline inside the harbour; the rule is in the README above
+and in `scripts/world-data/eo_citydata/shoreline.py`.
+
 ## Streaming in the native build
 
 The native build tiles the city at load time rather than from a published

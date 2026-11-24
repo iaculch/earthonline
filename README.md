@@ -87,6 +87,7 @@ See [Docs/ASSET-STORE.md](Docs/ASSET-STORE.md).
 | --- | --- |
 | `native/` | The Cargo workspace: the game, its crates and tests ([native/README.md](native/README.md)) |
 | `public/data/sf/` | The San Francisco data the game loads, each file with a `NOTICE` |
+| `public/data/sydney/` | Sydney's data pack, rebuilt by `scripts/world-data/build-city.py`, each file with a `NOTICE` |
 | `public/assets/` | Shipped models and textures, each with a provenance file |
 | `external/` | The optional open assets, downloaded by `scripts/setup-assets.py`; git-ignored, never committed |
 | `artifacts/` | Provenance and the lock file of the off-repository asset store |

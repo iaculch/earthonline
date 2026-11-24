@@ -1,0 +1,38 @@
+sydney-city.json.gz - Sydney roads, rail ways, signals, sidewalks, crossings, street points and the land boundary (no buildings yet)
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   scripts/world-data/build-city.py (city-file-v1), from the lock scripts/world-data/cities/sydney.sources.lock.json
+Output sha256: 841ea1e009f5823855c05089398eaf991739eee8c37374407ea2b94606683318 (sydney-city.json.gz, 1798830 bytes)
+JSON sha256:   503514153256196f5c02a48a8a7bfa70d81203afcc6dce2ca836b3e2bfed773a (the JSON inside, 11022348 bytes)
+
+This file is a Derivative Database of OpenStreetMap, re-projected to local metres
+(x east, z south, sydney-frame-south-v1) and cut to the extent lat -33.89..-33.842,
+lon 151.185..151.232. The derived database is offered under the ODbL 1.0. Any public use
+must keep the attribution above and share derivative databases under the ODbL.
+
+Kept: 19796 road records (386 ways cut at the extent), 2522 sidewalk ways,
+1848 crossing ways, 658 rail ways, 1016 traffic-signal nodes, 21111 street points,
+14 land rings (5900 vertices). No building is in this version.
+No contributor name, user id or changeset of the extract is read or kept.
+
+Land boundary: the extent grown by 1500 m, minus the union of the OpenStreetMap open-water
+polygons listed in the file's meta.shoreline.features (natural=water with water=harbour, river
+or canal, or tidal=yes; natural=bay; natural=strait). Ponds, lakes, fountains, pools and graving
+docks stay land. Straight ring edges on the grown extent's sides are cuts, not shore.
+Shoreline self-check (a mirror of the engine's 2 m row land test): 21 of 22 named probes fixed before the build agree, 1 of 1 added afterwards agree;
+12 of 20000 fixed sample points of the extent differ from the exact land definition.
+  PROBE DISAGREES: Fort Denison (-33.8547, 151.2256): expected land, rings say water.
+
+meta.streetDesign.roadSurfaceLift is the game's own value, read from native/eo-street/data/street-options.json
+(options.roadLift; sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb); it is not from OpenStreetMap.
+
+The pinned extract is one dated file of a URL whose content its publisher replaces. To rebuild
+byte for byte you need that file (see public/data/sydney/README.md, 'Re-pinning').

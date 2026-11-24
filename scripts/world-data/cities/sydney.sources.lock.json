@@ -1,0 +1,21 @@
+{
+  "city": "sydney",
+  "note": "Every raw input of the Sydney data pack. `bytes`, `sha256`, `retrieved` and `serverLastModified` are written by scripts/world-data/fetch-sources.py --pin, never by hand; a builder refuses any file that differs. Raw inputs are never committed: they live under external/world-data/sydney/raw/.",
+  "sources": {
+    "osm-extract": {
+      "attribution": "© OpenStreetMap contributors",
+      "attributionUrl": "https://www.openstreetmap.org/copyright",
+      "bytes": 126390997,
+      "file": "osm/Sydney.osm.gz",
+      "licence": "Open Database License (ODbL) 1.0",
+      "licenceUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "name": "OpenStreetMap Sydney extract (bbbike)",
+      "note": "A regional extract that its publisher replaces with a newer one about weekly, under the same URL. The lock pins one exact file; see public/data/sydney/README.md, 'Re-pinning'.",
+      "retrieved": "2026-11-23",
+      "serverLastModified": "Sun, 22 Nov 2026 04:43:05 GMT",
+      "sha256": "3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d",
+      "url": "https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz"
+    }
+  },
+  "version": 1
+}

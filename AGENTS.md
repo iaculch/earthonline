@@ -18,11 +18,13 @@ workspace in `native/`.
 | `external/` | The optional assets (people, motions, scanned surfaces, sound, sign art, far-shore terrain), one folder per set, filled by `python3 scripts/setup-assets.py` | Git-ignored; never commit or stage its contents, or a link to it |
 | `scripts/setup-assets.py` | One-command download of the optional assets into `external/`, every file checked against its manifest | Python 3 standard library only; reads the manifests, never edits them |
 | `public/data/sf/` | The city data the game loads | Each file has a `*.NOTICE.txt` |
+| `public/data/sydney/` | Sydney's data pack, built by the scripts in `scripts/world-data/` | Each file has a `*.NOTICE.txt`; rebuild with `build-city.py`, never by hand ([README](public/data/sydney/README.md)) |
 | `public/assets/` | Shipped models and textures | Each has a provenance file; hash-verified at load |
 | `artifacts/` | Provenance and `ASSETS.lock.json` of the off-repository asset store | No binaries ([Docs/ASSET-STORE.md](Docs/ASSET-STORE.md)) |
 | `scripts/assets/`, `scripts/verify/` | Asset-store and vehicle tooling, the asset-lock check | Run through `npm run` |
 | `scripts/blender-buildings/` | The hand-built building pipeline | Blender, headless |
 | `scripts/world-data/sources/` | The cited California street-standards table | [Docs/CALIFORNIA-STREET-STANDARDS.md](Docs/CALIFORNIA-STREET-STANDARDS.md) |
+| `scripts/world-data/fetch-sources.py`, `build-city.py`, `eo_citydata/`, `cities/` | The reproducible city-data builders: one config and one sources lock per city | Python 3 standard library only; raw inputs go to the git-ignored `external/world-data/<id>/raw/` |
 | `Docs/` | Data pipeline, street standards, asset store, visual gate | |
 
 ### Crates and what each owns

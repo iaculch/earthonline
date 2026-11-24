@@ -84,16 +84,18 @@ file digests and the changes made are in
 
 ## City and map data (shipped)
 
-Each data file under `public/data/sf/` has a `*.NOTICE.txt` beside it with
-its source, retrieval, SHA-256 and required attribution. `sf-city.json.gz`
-carries its sources under `meta.sources`.
+Each data file under `public/data/sf/` and `public/data/sydney/` has a
+`*.NOTICE.txt` beside it with its source, retrieval, SHA-256 and required
+attribution. `sf-city.json.gz` and `sydney-city.json.gz` also carry their
+sources under `meta.sources`.
 
 - **OpenStreetMap**: © OpenStreetMap contributors, Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. Used in
-  `sf-city.json.gz`, `sf-lots-parks.json.gz`, `sf-map-citywide.json.gz` and
-  `building-metadata/`. These are Derivative Databases of OpenStreetMap and
-  are offered under the ODbL; publishing a modified version of them obliges
-  you to publish it under the ODbL too. The ODbL does not apply to the code.
+  `sf-city.json.gz`, `sf-lots-parks.json.gz`, `sf-map-citywide.json.gz`,
+  `building-metadata/` and `sydney/sydney-city.json.gz`. These are
+  Derivative Databases of OpenStreetMap and are offered under the ODbL;
+  publishing a modified version of them obliges you to publish it under the
+  ODbL too. The ODbL does not apply to the code.
 - **DataSF**, City and County of San Francisco: Open Data Commons Public
   Domain Dedication and License (PDDL) 1.0. Building Footprints
   (`ynuv-fyni`), SF Shoreline and Islands, Stormwater inlets, drains and
