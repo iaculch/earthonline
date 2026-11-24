@@ -609,6 +609,36 @@ impl NativeSource {
         before - self.roads.len()
     }
 
+    /// Leave out the structure ways of a city that draws and builds none: a
+    /// city without the drawn-street contract (`Pack::StreetContract`) draws
+    /// its vehicle ways as plain ribbons on the terrain and skips every
+    /// bridge and tunnel way (eo-render `scene`), and this builder gives such
+    /// a way no carriageway, so a lane on one would carry cars across open
+    /// water or through a hillside on a road nobody can see. Those ways are
+    /// dropped (`without_roads`), and the streets they met end there. A way
+    /// the level table lists (`with_levels`: a structure somebody built) is
+    /// kept, so call this after `with_levels`.
+    ///
+    /// None, and nothing touched, for a city that has the contract: San
+    /// Francisco keeps its lanes on structure ways exactly as before (at
+    /// grade without `--structures`, on their decks with it). Otherwise the
+    /// number of ways dropped, said once per process on stderr.
+    ///
+    /// Every holder of a source the simulation runs on calls it (eo-app's own
+    /// simulation and its `--connect local` server, eo-server, `sim_bench`),
+    /// so a client, a server and the bench build the same network.
+    pub fn without_unbuilt_structures(&mut self, city: &eo_data::city::CityId) -> Option<usize> {
+        if city.has(eo_data::city::Pack::StreetContract) {
+            return None;
+        }
+        let levels = std::mem::take(&mut self.levels);
+        let n = self.without_roads(|r| (r.bridge || r.tunnel) && !levels.contains_key(&r.id));
+        self.levels = levels;
+        static SAID: std::sync::Once = std::sync::Once::new();
+        SAID.call_once(|| eprintln!("sim: city {city} has no built structures: {n} bridge and tunnel ways carry no traffic"));
+        Some(n)
+    }
+
     /// The directed runs of the vehicle ways named in `names`: every way split
     /// into its directions of travel (one-way tags respected), joined end to
     /// start where they share a vertex, the straightest continuation first;

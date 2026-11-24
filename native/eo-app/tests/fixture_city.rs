@@ -183,8 +183,13 @@ fn eo_data_loads_the_city_and_its_ground_and_reports_no_land_cover() {
 fn the_simulation_network_builds_from_the_fixtures_roads() {
     let p = paths();
     let s = &fx().summary;
-    let src = eo_sim::native::load(&p).expect("the simulation source");
+    let mut src = eo_sim::native::load(&p).expect("the simulation source");
     assert_eq!(src.road_count(), s.vehicle_ways, "every vehicle way, no footpath");
+    // a city without the drawn-street contract leaves out its bridge and
+    // tunnel ways; the fixture has none, so every way stays.
+    assert!(!p.city.has(Pack::StreetContract));
+    assert_eq!(src.without_unbuilt_structures(&p.city), Some(0));
+    assert_eq!(src.road_count(), s.vehicle_ways);
     let tiles = eo_sim::native::tiles_around(0.0, 0.0, 400.0);
     let build = src.build(&tiles);
     // 40 block edges, each with a lane a direction at least (one avenue is one-way).

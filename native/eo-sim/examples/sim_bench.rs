@@ -24,6 +24,13 @@
 //!            newest buffers) at 60 frames a second.
 //! Plus `window`: the JS oracle's own configuration (42 cars, the 300-walker
 //! ambient pool, no camera) on the shipped window, beside the JS ms/step.
+//!
+//! ANOTHER CITY (`EO_CITY=sydney`): the first focus is the city's spawn (San
+//! Francisco's is a named place), a city without drawn streets runs no
+//! traffic on its unbuilt bridge and tunnel ways, a city with fewer than 16
+//! junctions 900 m apart runs as many regions as it has in place of 16x, and
+//! a city without a simulated-window oracle skips `window` with one line and
+//! goes on to RESULT.
 
 use std::time::Instant;
 
@@ -68,14 +75,29 @@ fn main() -> anyhow::Result<()> {
     let paths = eo_data::DataPaths::discover()?;
 
     let t0 = Instant::now();
-    let source = native::load(&paths)?;
+    let mut source = native::load(&paths)?;
+    // a city without drawn streets runs no traffic on its unbuilt bridge and
+    // tunnel ways (as the game and the server; nothing for San Francisco).
+    source.without_unbuilt_structures(&paths.city);
     println!("native source: {} vehicle ways, loaded in {:.2} s", source.road_count(), t0.elapsed().as_secs_f64());
 
     // Foci: signalised junctions spread over the city, at least 900 m apart, deterministic.
-    let signals: Vec<[f64; 2]> = eo_data::sim_source::SimSource::load(&paths)?.signals;
+    let extract = eo_data::sim_source::SimSource::load(&paths)?;
+    // The first focus: San Francisco's is a place named here; a city without
+    // named places starts where its players do, on its vehicle ways at grade
+    // (`eo_data::spawn_at_grade`'s rule, on the extract this bench reads).
+    let first: [f64; 2] = if paths.city.has(eo_data::city::Pack::NamedPlaces) {
+        [1596.6, -318.4] // downtown SoMa, inside the JS window
+    } else {
+        let gs = eo_data::groundscale::scale();
+        let at_grade = extract.roads.iter().filter(|r| eo_data::standards::is_vehicle_way(&r.highway) && !r.bridge && !r.tunnel).map(|r| r.points.as_slice());
+        let p = eo_data::city::spawn_on_roads(at_grade, gs).ok_or_else(|| anyhow::anyhow!("city {} has no vehicle way at grade to stand the first focus on", paths.city))?;
+        eo_data::groundscale::plan(p)
+    };
+    let signals: Vec<[f64; 2]> = extract.signals;
     let mut sorted = signals.clone();
     sorted.sort_by(|a, b| (a[0] + a[1] * 0.37).total_cmp(&(b[0] + b[1] * 0.37)));
-    let mut foci: Vec<[f64; 2]> = vec![[1596.6, -318.4]]; // downtown SoMa, inside the JS window
+    let mut foci: Vec<[f64; 2]> = vec![first];
     for s in sorted {
         if foci.len() >= 16 {
             break;
@@ -85,11 +107,20 @@ fn main() -> anyhow::Result<()> {
         }
     }
 
+    let mut pass = true;
+    // 1x, 4x and 16x; a small city has fewer than 16 junctions 900 m apart,
+    // and its largest population is as many regions as it has (San
+    // Francisco has 16: its rows are as ever).
+    let mut populations = vec![1usize, 4, 16];
+    if foci.len() < 16 {
+        println!("city {}: {} foci at least 900 m apart, so the largest population is {}x, not 16x", paths.city, foci.len(), foci.len());
+        populations = vec![1, 4.min(foci.len()), foci.len()];
+        populations.dedup();
+    }
     println!();
     println!("population | mode   | threads | ms/step median   p95     max | CPU ms/step (all threads) | steps/s | cars  walkers far% | main-thread ms/frame");
     println!("-----------+--------+---------+------------------------------+---------------------------+---------+--------------------+---------------------");
-    let mut pass = true;
-    for &n in &[1usize, 4, 16] {
+    for &n in &populations {
         // Network for every focus's tiles (600 m around it).
         let mut tiles = vec![];
         for f in &foci[..n] {
@@ -216,7 +247,18 @@ fn main() -> anyhow::Result<()> {
         drop(net);
     }
 
-    // The JS oracle's configuration on the shipped window.
+    // The JS oracle's configuration on the shipped window: San Francisco's
+    // (`Pack::WindowOracle`). A city without one has nothing to compare with.
+    if !paths.city.has(eo_data::city::Pack::WindowOracle) {
+        println!();
+        println!("window: city {} has no simulated-window oracle; the window comparison is skipped", paths.city);
+        println!();
+        println!("RESULT: {}", if pass { "PASS (1x main-thread cost under 1 ms)" } else { "FAIL" });
+        if !pass {
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     let (wnet, oracle) = eo_sim::window_network(&paths)?;
     let mut world = World::new(wnet);
     let cfg = RegionConfig::js_pool(oracle.meta.seed_int, oracle.run.ambient_walkers);

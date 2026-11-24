@@ -86,6 +86,29 @@ fn loaded() -> &'static Loaded {
     })
 }
 
+/// A server's simulation source on Sydney leaves out the bridge and tunnel
+/// ways nobody draws or builds, as a client's own simulation does
+/// (`NativeSource::without_unbuilt_structures`): the same count on both
+/// sides, so a server never sends a car on a road its clients cannot see.
+#[test]
+fn the_servers_source_leaves_out_sydneys_unbuilt_structure_ways() {
+    let w = loaded();
+    let paths = eo_data::DataPaths::discover().unwrap();
+    let extract = eo_data::sim_source::SimSource::load(&paths).unwrap();
+    let vehicle = |r: &&eo_data::sim_source::SimRoad| eo_data::standards::is_vehicle_way(&r.highway) && r.points.len() >= 2;
+    let all = extract.roads.iter().filter(vehicle).count();
+    let structures = extract.roads.iter().filter(vehicle).filter(|r| r.bridge || r.tunnel).count();
+    assert_eq!((all, structures), (5_937, 370));
+    assert_eq!(w.source.road_count(), all - structures);
+    // a client's own source, loaded the same way, agrees.
+    let mut client = eo_sim::native::load(&paths).unwrap();
+    assert_eq!(client.without_unbuilt_structures(&paths.city), Some(structures));
+    assert_eq!(client.road_count(), w.source.road_count());
+    let tiles = eo_sim::native::tiles_around(0.0, 0.0, 900.0);
+    let keys = |s: &eo_sim::native::NativeSource| s.build(&tiles).lanes.into_iter().map(|l| l.key).collect::<Vec<_>>();
+    assert_eq!(keys(&client), keys(&w.source));
+}
+
 struct Harness {
     ctl: Arc<Mutex<Ctl>>,
     th: Option<std::thread::JoinHandle<()>>,

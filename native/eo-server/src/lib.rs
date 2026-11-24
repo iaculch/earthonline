@@ -1166,7 +1166,9 @@ pub fn load(streets: bool) -> anyhow::Result<(Arc<GameWorld>, Arc<eo_sim::native
 /// the world; the simulation's lanes then take their levels from them
 /// (`GameWorld::way_levels`, as eo-app's own sim and `--connect local`
 /// server do), so the cars on a deck are on its level. Without them the
-/// table is empty and the source is as `load`'s.
+/// table is empty and the source is as `load`'s. On a city without the
+/// drawn-street contract the source leaves out the bridge and tunnel ways
+/// nobody built (`NativeSource::without_unbuilt_structures`).
 pub fn load_with(streets: bool, structures: Option<eo_structures::StructureOptions>) -> anyhow::Result<(Arc<GameWorld>, Arc<eo_sim::native::NativeSource>)> {
     let paths = eo_data::DataPaths::discover()?;
     let (g, s) = std::thread::scope(|sc| {
@@ -1176,7 +1178,10 @@ pub fn load_with(streets: bool, structures: Option<eo_structures::StructureOptio
         (g, src.join().expect("simulation source thread"))
     });
     let g = g?;
-    let s = s?.with_levels(g.way_levels());
+    let mut s = s?.with_levels(g.way_levels());
+    // a city without drawn streets: no lane on a bridge or tunnel way nobody
+    // built (as eo-app's own simulation; nothing for San Francisco).
+    s.without_unbuilt_structures(&paths.city);
     Ok((Arc::new(g), Arc::new(s)))
 }
 

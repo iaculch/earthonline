@@ -226,6 +226,8 @@ impl AgentRuntime {
             .spawn(move || {
                 let r = (|| -> Result<(SimWorld, Arc<eo_sim::native::NativeSource>)> {
                     let mut source = eo_sim::native::load(&paths)?.with_levels(levels);
+                    // a city without drawn streets: no car on a bridge or tunnel way nothing draws.
+                    source.without_unbuilt_structures(&paths.city);
                     // the corridor layer's ways, read before the local network leaves the roads it drives alone.
                     let corridors = match &gg_ground {
                         Some(gg) => Some(build_corridors(&paths, &source, gg, &ground, walkers && deck_drawn, deck_drawn, hour0)?),

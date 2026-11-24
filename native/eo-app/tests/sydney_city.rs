@@ -261,9 +261,141 @@ fn no_street_contract_means_no_drawn_streets_and_a_world_on_the_terrain() {
     assert!((y - want).abs() < 0.05, "the ground at the spawn is the terrain: {y} against {want}");
     assert!(want > eo_data::SEA_LEVEL_Y, "the spawn is on land");
     // and so does a server's: the world and the simulation source together.
+    // Its source leaves out the bridge and tunnel ways nobody draws or builds
+    // (`the_simulation_runs_no_traffic_on_sydneys_unbuilt_structures`).
     let (g, src) = eo_server::load(true).expect("a server's world");
     assert!(!g.streets);
-    assert_eq!(src.road_count(), 5_937);
+    assert_eq!(src.road_count(), 5_937 - structure_vehicle_ways());
+}
+
+/// Sydney's vehicle ways tagged as a bridge or a tunnel, from the file.
+fn structure_vehicle_ways() -> usize {
+    city().roads.iter().filter(|r| eo_data::standards::is_vehicle_way(&r.highway) && (r.bridge || r.tunnel)).count()
+}
+
+/// Game metres of a latitude and longitude on Sydney's own projection.
+fn at(lat: f64, lon: f64) -> [f64; 2] {
+    let f = eo_data::Frame::load(&paths()).unwrap();
+    [(lon - f.center_lon) * f.m_per_deg_lon, -(lat - f.center_lat) * f.m_per_deg_lat]
+}
+
+/// What a fleet did over a run (`traffic_after`).
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // printed whole
+struct Traffic {
+    cars: usize,
+    /// Cars faster than 0.5 m/s, the mean of a sample each second (San
+    /// Francisco's own test asks for 8 of 42 at one instant).
+    mean_moving: f64,
+    /// Cars that have stood for the last two minutes of the run.
+    stuck_2min: usize,
+    /// The longest any car stood without moving, seconds.
+    longest_stand_s: f64,
+    dead_end_respawns: u64,
+    gridlock_respawns: u64,
+    respawns: u64,
+    recycles: u64,
+    lanes: usize,
+    dead_end_lanes: usize,
+}
+
+/// A world of the game's default population around `focus` on `src`, run for
+/// `seconds` at 60 steps a second.
+fn traffic_after(src: &eo_sim::native::NativeSource, focus: [f64; 2], seconds: usize) -> Traffic {
+    use eo_sim::region::{Focus, Region, RegionConfig};
+    let mut net = eo_sim::Network::new(src.timing.clone());
+    net.add(src.build(&eo_sim::native::tiles_around(focus[0], focus[1], 600.0)));
+    let (lanes, dead_end_lanes) = (net.alive_lanes().count(), net.lanes.iter().filter(|l| l.alive && l.terminus).count());
+    let mut world = eo_sim::World::new(net);
+    let f = |t: f64| {
+        let a = t * 1.4 / 40.0;
+        Focus { x: focus[0] + 40.0 * a.cos(), z: focus[1] + 40.0 * a.sin(), yaw: a + std::f64::consts::FRAC_PI_2 }
+    };
+    world.regions.push(Region::new(&world.net, 0, RegionConfig::game_default(1), f(0.0)));
+    let mut stood: std::collections::HashMap<u32, f64> = Default::default();
+    let (mut moving_sum, mut longest) = (0usize, 0.0f64);
+    for s in 0..seconds * 60 {
+        world.set_focus(0, f(s as f64 / 60.0));
+        world.step();
+        if s % 60 == 59 {
+            let fleet = &world.regions[0].fleet;
+            moving_sum += fleet.cars.iter().filter(|c| c.speed > 0.5).count();
+            for c in &fleet.cars {
+                let t = stood.entry(c.id).or_default();
+                *t = if c.speed < 0.05 { *t + 1.0 } else { 0.0 };
+                longest = longest.max(*t);
+            }
+        }
+    }
+    let r = &world.regions[0];
+    Traffic {
+        cars: r.fleet.cars.len(),
+        mean_moving: moving_sum as f64 / seconds as f64,
+        stuck_2min: r.fleet.cars.iter().filter(|c| stood.get(&c.id).is_some_and(|t| *t >= 120.0)).count(),
+        longest_stand_s: longest,
+        dead_end_respawns: r.fleet.stats.terminus_respawns,
+        gridlock_respawns: r.fleet.stats.gridlock_respawns,
+        respawns: r.fleet.stats.respawns,
+        recycles: r.stats.car_recycles,
+        lanes,
+        dead_end_lanes,
+    }
+}
+
+/// A city without the drawn-street contract runs no lane on a bridge or
+/// tunnel way: nothing draws or builds one, so a car there would cross open
+/// water or a hillside on a road nobody can see. The streets those ways met
+/// end there; the fleet's dead-end rule takes the cars that reach an end, and
+/// the traffic keeps moving (measured at the spawn and at the Harbour
+/// Bridge's southern approach, where the most ways end).
+#[test]
+fn the_simulation_runs_no_traffic_on_sydneys_unbuilt_structures() {
+    use std::collections::HashSet;
+    let p = paths();
+    let c = city();
+    let structure: HashSet<String> = eo_data::sim_source::SimSource::load(&p).unwrap().roads.into_iter().filter(|r| r.bridge || r.tunnel).map(|r| r.id).collect();
+    let n = structure_vehicle_ways();
+    assert_eq!(n, 370, "Sydney's bridge and tunnel vehicle ways");
+    let kept = eo_sim::native::load(&p).unwrap();
+    let mut src = eo_sim::native::load(&p).unwrap();
+    assert_eq!(src.without_unbuilt_structures(&p.city), Some(n));
+    assert_eq!(src.road_count(), 5_937 - n);
+
+    // the whole extent: no lane's way is a bridge or a tunnel.
+    let e = &raw_city()["meta"]["extent"];
+    let (min_x, max_x, min_z, max_z) = (e["minX"].as_f64().unwrap(), e["maxX"].as_f64().unwrap(), e["minZ"].as_f64().unwrap(), e["maxZ"].as_f64().unwrap());
+    let half = ((max_x - min_x) / 2.0).max((max_z - min_z) / 2.0);
+    let tiles = eo_sim::native::tiles_around((min_x + max_x) / 2.0, (min_z + max_z) / 2.0, half);
+    let way_of = |key: &str| key.strip_prefix('n').and_then(|k| k.split(':').next()).expect("a native lane key").to_string();
+    let (all, built) = (kept.build(&tiles), src.build(&tiles));
+    let on_structures = all.lanes.iter().filter(|l| structure.contains(&way_of(&l.key))).count();
+    assert!(on_structures > 300, "{on_structures}");
+    // (fewer than that many more: a street no longer split where a structure way met it is one piece.)
+    assert!(built.lanes.len() <= all.lanes.len() - on_structures, "{} lanes of {} with {on_structures} on structures", built.lanes.len(), all.lanes.len());
+    assert!(built.lanes.iter().all(|l| !structure.contains(&way_of(&l.key))), "a lane is left on a bridge or tunnel way");
+    // the named ones are among them.
+    for name in ["Bradfield Highway", "Cahill Expressway", "Sydney Harbour Tunnel", "Western Distributor"] {
+        assert!(c.roads.iter().any(|r| r.name == name && (r.bridge || r.tunnel)), "{name}");
+        assert!(all.lanes.iter().any(|l| l.street == name && structure.contains(&way_of(&l.key))), "{name} had lanes");
+        assert!(built.lanes.iter().all(|l| l.street != name || !structure.contains(&way_of(&l.key))));
+    }
+
+    // the fleet with the new dead ends, ten minutes at each place, beside the
+    // same run with the structure ways kept.
+    let spawn = eo_data::groundscale::plan(eo_data::city::spawn_surveyed());
+    for (place, focus) in [("spawn", spawn), ("Bradfield Highway approach", at(-33.8550, 151.2093)), ("Cahill Expressway at the Quay", at(-33.86125, 151.2110))] {
+        let was = traffic_after(&kept, focus, 600);
+        let now = traffic_after(&src, focus, 600);
+        eprintln!("sydney traffic at the {place} over 600 s: structure ways kept {was:?}; left out {now:?}");
+        assert_eq!(now.cars, 42, "the default fleet is whole at the {place}");
+        // Not a jam. San Francisco's own bar for "traffic flows" is 8 of the 42
+        // cars moving; here it is the mean over the ten minutes, and it is not
+        // far under the same run with the structure ways kept. The relief
+        // rule for a gridlock is not what keeps it so.
+        assert!(now.mean_moving >= 8.0, "{:.1} of 42 cars move on average at the {place}", now.mean_moving);
+        assert!(now.mean_moving >= 0.75 * was.mean_moving, "at the {place} {:.1} cars move on average, {:.1} with the structure ways kept", now.mean_moving, was.mean_moving);
+        assert!(now.gridlock_respawns <= was.gridlock_respawns + 6, "gridlock respawns at the {place}: {} against {} with the ways kept", now.gridlock_respawns, was.gridlock_respawns);
+    }
 }
 
 /// The shoreline through the engine's own loader and oracle, with this
@@ -363,6 +495,9 @@ fn the_bench_reaches_its_frames_on_sydney() {
     assert!(text.contains("city sydney has no named bench paths: running street_walk and elevated_sweep at its spawn"), "{text}");
     assert!(text.contains("farshore: no far terrain for city sydney"), "{text}");
     assert!(text.contains("first frame at") && text.contains("[street_walk] 8 frames after 2 warm-up"), "{text}");
+    // the simulation says once that the unbuilt structure ways carry no traffic.
+    assert_eq!(text.matches("sim: city sydney has no built structures: 370 bridge and tunnel ways carry no traffic").count(), 1, "{text}");
+    assert_eq!(text.matches("has no built structures").count(), 1, "{text}");
     assert!(text.contains("street objects/frame   median 0"), "no street is drawn:\n{text}");
     assert!(text.contains("models: 0 resident"), "no hand-built building:\n{text}");
     let cooked = text.lines().find(|l| l.contains("kit at the first path")).unwrap_or_else(|| panic!("no kit line:\n{text}"));

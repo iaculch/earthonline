@@ -248,3 +248,60 @@ fn the_corridor_layer_replays_however_the_time_is_posted() {
     assert!(!ca.out.is_empty());
     assert_eq!(ca.out, cb.out);
 }
+
+/// The OSM way a built lane came from (`n<way id>:<piece>-<direction>-<lane>`).
+fn way_of(lane_key: &str) -> &str {
+    lane_key.strip_prefix('n').and_then(|k| k.split(':').next()).expect("a native lane key")
+}
+
+#[test]
+fn san_francisco_keeps_its_structure_lanes_and_a_city_without_the_contract_gets_none() {
+    // (a city without the drawn-street contract draws and builds no bridge or
+    // tunnel way, so its simulation runs no lane on one:
+    // `NativeSource::without_unbuilt_structures`. San Francisco has the
+    // contract and is not touched.)
+    use eo_data::city::{CityId, Pack};
+    use std::collections::HashSet;
+    let paths = eo_data::DataPaths::discover().unwrap();
+    let extract = eo_data::sim_source::SimSource::load(&paths).unwrap();
+    let structure: HashSet<&str> = extract.roads.iter().filter(|r| r.bridge || r.tunnel).map(|r| r.id.as_str()).collect();
+    let vehicle_structure = extract.roads.iter().filter(|r| (r.bridge || r.tunnel) && eo_data::standards::is_vehicle_way(&r.highway) && r.points.len() >= 2).count();
+    assert!(vehicle_structure > 100, "San Francisco's extract has bridge and tunnel vehicle ways: {vehicle_structure}");
+    // `sim_bench`'s 1x tile set (its literal focus, 600 m): 1509 lanes on the
+    // commit before the rule existed (its recorded run).
+    let tiles = native::tiles_around(1596.6, -318.4, 600.0);
+    let lanes_of = |src: &NativeSource| src.build(&tiles).lanes;
+
+    // San Francisco: nothing dropped, nothing said, the same lanes, structure ways among them.
+    let sf = CityId::sf();
+    assert!(sf.has(Pack::StreetContract) && paths.city == sf);
+    let mut kept = native::load(&paths).unwrap();
+    let ways = kept.road_count();
+    assert_eq!(kept.without_unbuilt_structures(&sf), None);
+    assert_eq!(kept.road_count(), ways);
+    let (plain, after) = (lanes_of(source()), lanes_of(&kept));
+    assert_eq!(plain.len(), 1509, "San Francisco's lane count for sim_bench's 1x tiles");
+    assert_eq!(after.iter().map(|l| &l.key).collect::<Vec<_>>(), plain.iter().map(|l| &l.key).collect::<Vec<_>>());
+    let on_structures = plain.iter().filter(|l| structure.contains(way_of(&l.key))).count();
+    assert!(on_structures > 0 && plain.iter().all(|l| l.level == 0), "San Francisco's structure ways keep their level-0 lanes: {on_structures}");
+
+    // The same data as a city without the contract (Sydney's definition):
+    // every bridge and tunnel vehicle way goes, and no lane is left on one.
+    let sydney = CityId::parse(eo_data::city::SYDNEY).unwrap();
+    assert!(!sydney.has(Pack::StreetContract));
+    let mut bare = native::load(&paths).unwrap();
+    assert_eq!(bare.without_unbuilt_structures(&sydney), Some(vehicle_structure));
+    assert_eq!(bare.road_count(), ways - vehicle_structure);
+    let dropped = lanes_of(&bare);
+    // (or fewer: a street no longer split where a structure way met it is one piece.)
+    assert!(dropped.len() <= plain.len() - on_structures && !dropped.is_empty());
+    assert!(dropped.iter().all(|l| !structure.contains(way_of(&l.key))));
+    // a second call finds nothing more.
+    assert_eq!(bare.without_unbuilt_structures(&sydney), Some(0));
+
+    // A structure way somebody built (it is in the level table) is kept.
+    let built = plain.iter().map(|l| way_of(&l.key)).find(|w| structure.contains(w)).unwrap().to_string();
+    let mut partly = native::load(&paths).unwrap().with_levels([(built.clone(), 1i8)].into_iter().collect());
+    assert_eq!(partly.without_unbuilt_structures(&sydney), Some(vehicle_structure - 1));
+    assert!(lanes_of(&partly).iter().any(|l| way_of(&l.key) == built && l.level == 1));
+}

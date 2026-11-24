@@ -344,7 +344,10 @@ impl LocalServer {
     fn start(world: &World, game: &Arc<GameWorld>, bot_count: usize, around: [f64; 2], sky: (f64, f64, u8)) -> Result<Self> {
         // The structure level of each way (`--structures`; empty otherwise, which leaves the sim as it was).
         let levels = world.structures.as_ref().map(|s| s.way_levels().clone()).unwrap_or_default();
-        let source = Arc::new(eo_sim::native::load(&world.paths)?.with_levels(levels));
+        let mut source = eo_sim::native::load(&world.paths)?.with_levels(levels);
+        // as eo-server's own load and the client's own simulation: no lane on an unbuilt structure way.
+        source.without_unbuilt_structures(&world.paths.city);
+        let source = Arc::new(source);
         let ctl = Arc::new(Mutex::new(eo_server::predict::Ctl::default()));
         let cfg = eo_server::ServerConfig { bind: "127.0.0.1:0".into(), player_threads: 4, sim_threads: 4, streets: world.street.is_some(), structures: game.structures, hour: sky.0, day_rate: sky.1, weather: sky.2, ..Default::default() };
         let thread = eo_server::predict::spawn_server(cfg, game.clone(), source, ctl.clone());
