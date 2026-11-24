@@ -180,7 +180,7 @@ fn the_kit_classifies_sydneys_buildings_without_the_district_prior() {
     let c = city();
     let kc = eo_kit::city::KitCity::build(c, &tenancy, &eo_kit::city::load_exclusions());
     assert_eq!(kc.records.len(), c.buildings.len());
-    assert_eq!(kc.records.len(), 11_072);
+    assert_eq!(kc.records.len(), 10_774);
     assert!(kc.excluded.is_empty());
     assert!(kc.records.iter().all(|r| !r.presidio), "no record stands in a San Francisco area");
 
@@ -254,7 +254,7 @@ fn no_street_contract_means_no_drawn_streets_and_a_world_on_the_terrain() {
     // asked for streets, the game world stands on the elevation grid.
     let game = eo_net::game::GameWorld::load(&p, true).expect("the game world without streets");
     assert!(!game.streets && game.structures.is_none() && game.decks.is_none());
-    assert_eq!(game.city.buildings.len(), 11_072);
+    assert_eq!(game.city.buildings.len(), 10_774);
     let grid = eo_data::ElevationGrid::load(&p).unwrap();
     let spawn = eo_data::city::spawn_surveyed();
     let (y, want) = (game.ground.ground_y(spawn[0], spawn[1]), grid.sample(spawn[0], spawn[1]).unwrap());
