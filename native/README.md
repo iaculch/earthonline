@@ -195,8 +195,18 @@ in photo mode's finish instead of in post.
 percent) impairs a client's link in both directions. `eo-server bench`,
 `eo-server bandwidth` and `eo-server predict` measure the server, the
 bandwidth on a busy street and client prediction. Clients and bots must
-use the server's `--ground-scale` and its `--structures` / `--tunnels`;
-the handshake refuses one whose world differs and says why.
+use the server's `--city`, its `--ground-scale` and its `--structures` /
+`--tunnels`; the handshake refuses one whose world differs and says why.
+A refused run ends at once and exits non-zero: `--net-bench`,
+`--net-capture` and `--net-shots` stop with `the server at ADDR refused
+this client (<reason>); not joined` after the client's own line naming both
+sides, and `eo-server bots` prints the reason once (`bots: the server at
+ADDR refused a bot: ...`), stops and exits non-zero, as it does whenever no
+bot was ever admitted (`none of N got an answer` when no server is there).
+Its JSON line counts the bots `admitted` and `refused`. The server logs the
+first refused client of another city, once. A refused window (`--connect`
+without a bench switch) stays open at the spawn with `Refused` in its
+objective chip and its title.
 
 ### Packaged builds
 
@@ -913,7 +923,8 @@ read; San Francisco's needs no file):
   eo-net `proto::city_code`), checked before the ground plan and the
   structures: a server refuses a client built for another city
   (`DenyReason::City`) and tells it its own city, and the client prints
-  both and the switch to match (`--city`).
+  both and the switch to match (`--city`). Bots and the offscreen client
+  modes stop on that refusal with a non-zero exit (see "Online").
 - **Street standards.** A city reads the cited table of its jurisdiction
   (`CityId::jurisdiction`; San Francisco's is California, read as before).
   A jurisdiction with no table of its own yet reads another's only under
@@ -982,7 +993,7 @@ city prints the packs it lacks on one line at start.
 | `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn); beds, traffic, weather and footsteps play |
 | `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window |
 | `Viewpoints` | No fast-travel viewpoint |
-| `NamedPlaces` | The spawn is the vehicle-way vertex nearest the map origin; the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site; no card set, fixed capture view or offline audio scene (see "Modes on a city without a pack") |
+| `NamedPlaces` | The spawn is the vertex nearest the map origin among the vehicle ways at grade (no bridge or tunnel way: `eo_data::spawn_at_grade`), found when the city is loaded; a server puts a client that names no spawn there (`eo_server::city_spawn`, read at the join); the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site; no card set, fixed capture view or offline audio scene (see "Modes on a city without a pack") |
 | `RoofSurvey` | No measured roof colour and no ground-green table (`EO_ROOF_COLOURS=<path>` still names one) |
 | `FarShore` | No far terrain and no outer ring (as `--no-farshore`); no survey relief patch |
 | `Lithology` | Every rock is the default type (sandstone) |
