@@ -24,6 +24,9 @@
 //! and `--tunnels` / `--no-tunnels` (the grade-separated roads; tunnels only
 //! with structures; the last of a switch and its `--no-` form wins), as
 //! eo-app does; a client or bot with other ones is refused at the handshake.
+//! On a city without drawn streets they are off for every form: one line
+//! says so (`city: <id> has no street world: --structures and --tunnels are
+//! off`), and a server and bots started with the same switches still agree.
 //!
 //! Everything binds 127.0.0.1 unless told otherwise; nothing here opens a
 //! firewall port or changes a system setting.
@@ -70,9 +73,30 @@ impl Flags {
     }
     /// `--structures` / `--no-structures` and `--tunnels` / `--no-tunnels`
     /// (tunnels only with structures), as eo-app reads them.
+    ///
+    /// None on a city without the drawn-street contract, whatever the
+    /// switches say: the grade-separated roads are built over the street
+    /// world and it has none, so the world such a server loads has none
+    /// (`GameWorld::structures`) and a bot that claimed them would be refused
+    /// by a server started with the very same switches. `main` says so once
+    /// ([`structures_off_line`]).
     fn structures(&self) -> Option<eo_structures::StructureOptions> {
-        self.switch("--structures", "--no-structures", false).then(|| eo_structures::StructureOptions { tunnels: self.switch("--tunnels", "--no-tunnels", false) })
+        if !eo_data::city::has(eo_data::city::Pack::StreetContract) {
+            return None;
+        }
+        self.structures_asked().then(|| eo_structures::StructureOptions { tunnels: self.switch("--tunnels", "--no-tunnels", false) })
     }
+    /// Whether the switches ask for the grade-separated roads.
+    fn structures_asked(&self) -> bool {
+        self.switch("--structures", "--no-structures", false)
+    }
+}
+
+/// What a run says once when the grade-separated roads are asked for on a
+/// city without a drawn-street contract, in eo-app's own words (its
+/// `structures_off_line`). None for a city with the contract.
+fn structures_off_line(city: &eo_data::CityId, asked: bool) -> Option<String> {
+    (asked && !city.has(eo_data::city::Pack::StreetContract)).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
 }
 
 fn out_dir(f: &Flags) -> std::path::PathBuf {
@@ -108,6 +132,10 @@ fn main() -> Result<()> {
     let city = eo_data::city::check_at_start()?;
     if city.as_str() != eo_data::city::DEFAULT {
         eprintln!("eo-server: city {city} (EO_CITY / --city)");
+    }
+    // every form, `bots` too: the switches are read as none on such a city (`Flags::structures`).
+    if let Some(line) = structures_off_line(&city, f.structures_asked()) {
+        eprintln!("{line}");
     }
     // `--ground-scale S` before anything reads the scale (no other thread yet).
     if let Some(v) = f.get("--ground-scale") {

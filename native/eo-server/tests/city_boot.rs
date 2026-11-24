@@ -127,12 +127,17 @@ struct Serving {
 impl Serving {
     /// Start `eo-server --city <city>` on a free local port and wait for it to listen.
     fn start(city: &str, dir: &Path) -> Serving {
+        Serving::start_with(city, dir, &[])
+    }
+
+    /// As `start`, with more switches on the server's line.
+    fn start_with(city: &str, dir: &Path, more: &[&str]) -> Serving {
         // a port nobody holds now: taken from the system, then given back for the server to bind.
         let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let addr = format!("127.0.0.1:{port}");
         let log = dir.join("server.log");
         let file = std::fs::File::create(&log).unwrap();
-        let child = server(city, &["--bind", &addr]).stdout(Stdio::from(file.try_clone().unwrap())).stderr(Stdio::from(file)).spawn().expect("start eo-server");
+        let child = server(city, &["--bind", &addr]).args(more).stdout(Stdio::from(file.try_clone().unwrap())).stderr(Stdio::from(file)).spawn().expect("start eo-server");
         let mut s = Serving { child, addr, log };
         let t0 = Instant::now();
         while !s.log_text().contains(&format!("eo-server: listening on {}", s.addr)) {
@@ -153,7 +158,12 @@ impl Serving {
     /// A bot process stops when its parent closes its input, so the input is
     /// held open until the process has ended by itself.
     fn bots(&self, city: &str) -> Output {
-        let mut child = server(city, &["bots", "--connect", &self.addr, "--count", "4", "--threads", "1", "--seconds", "4"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("run eo-server bots");
+        self.bots_with(city, &[])
+    }
+
+    /// As `bots`, with more switches on the bots' line.
+    fn bots_with(&self, city: &str, more: &[&str]) -> Output {
+        let mut child = server(city, &["bots", "--connect", &self.addr, "--count", "4", "--threads", "1", "--seconds", "4"]).args(more).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("run eo-server bots");
         let held = child.stdin.take();
         let t0 = Instant::now();
         while child.try_wait().unwrap().is_none() {
@@ -209,6 +219,36 @@ fn the_server_admits_its_own_citys_bots_and_refuses_another_citys() {
         assert_eq!(log.matches(&structures_line(city)).count(), 1, "{log}");
         assert_eq!(log.matches(&format!("eo-server: refused a client of city \"{other}\"")).count(), 1, "the refusal is logged once:\n{log}");
         assert!(!log.contains("public/data/sf"), "{log}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// The grade-separated roads asked for on a city without drawn streets: the
+/// server and the bots each say once that they are off, and bots started
+/// with the server's own switches are all admitted (they used to claim
+/// structures the server's world has not, and were refused). Bots without
+/// the switches are admitted by the same server too.
+#[test]
+fn a_server_and_bots_with_structures_asked_agree_on_none() {
+    const ASKED: &[&str] = &["--structures", "--tunnels"];
+    for city in [SYDNEY, FIXTURE] {
+        let off = format!("city: {city} has no street world: --structures and --tunnels are off");
+        let dir = scratch(&format!("structures-{city}"));
+        let s = Serving::start_with(city, &dir, ASKED);
+        for (more, lines) in [(ASKED, 1), (&[][..], 0)] {
+            let out = s.bots_with(city, more);
+            let (o, e) = (text(&out.stdout), text(&out.stderr));
+            assert_eq!(out.status.code(), Some(0), "{city} bots {more:?} on a {city} server {ASKED:?}:\n{o}\n{e}");
+            assert!(!e.contains("panicked") && !e.contains("refused"), "{e}");
+            assert_eq!(e.matches(&off).count(), lines, "{e}");
+            let line: serde_json::Value = serde_json::from_str(o.lines().last().unwrap_or_default()).unwrap_or_else(|x| panic!("the bots' JSON line ({x}):\n{o}\n{e}"));
+            assert_eq!((line["admitted"].as_u64(), line["refused"].as_u64()), (Some(4), Some(0)), "{o}");
+            assert!(line["snapshots"].as_u64().is_some_and(|n| n > 40), "too few snapshots arrived on {city}: {o}");
+        }
+        let log = s.stop();
+        assert!(!log.contains("panicked") && !log.contains("refused"), "{log}");
+        assert_eq!(log.matches(&off).count(), 1, "{log}");
+        assert_eq!(log.matches(&structures_line(city)).count(), 1, "{log}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
