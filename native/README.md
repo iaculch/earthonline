@@ -962,7 +962,9 @@ definition in `native/eo-data/src/city.rs`:
 
 So Sydney runs with no drawn streets (the state `--no-streets` gives), kit
 buildings from the generic classifier, one extruded volume per building
-record (building parts are in the file and not drawn), no landmark set, no
+record (building parts are in the file and not drawn; canopies, ships and
+the Harbour Bridge's pylon outlines are not building records, so nothing
+stands at the pylon sites until the bridge is built), no landmark set, no
 pier decks, no street survey, no far shore, and a spawn found on its own
 roads. Its ground is an estimate, not a survey. The named bench paths are
 San Francisco's; `--bench` runs `street_walk` and `elevated_sweep` at the

@@ -237,14 +237,15 @@ Francisco's.
 raw inputs pinned in `scripts/world-data/cities/sydney.sources.lock.json`
 (URL, size, SHA-256 and retrieval date of each; a builder refuses any other
 file). The city's extent and projection centre are one tracked config,
-`scripts/world-data/cities/sydney.json`. Raw inputs stay under the
+`scripts/world-data/cities/sydney.json`, which also lists by OpenStreetMap
+id the outlines that are structures, not buildings. Raw inputs stay under the
 git-ignored `external/world-data/sydney/raw/`. How to rebuild and how to
 move to a newer extract are in
 [public/data/sydney/README.md](../public/data/sydney/README.md).
 
 | File | Contents | Licence |
 | --- | --- | --- |
-| `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn | ODbL 1.0 (OSM) |
+| `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn, and `nonBuildingOutlines`: the outlines tagged as buildings that are not (canopies, ships, and the Harbour Bridge pylon outlines the city config lists by id), kept out of the buildings and drawn by nothing | ODbL 1.0 (OSM) |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (OSM) |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the `piers` and `pierLines` layers of the citywide map, and no other layer of it | ODbL 1.0 (OSM) |
 | `sydney-elevation.bin.gz` | 8 m grid of the extent plus 1,500 m, AHD: a seabed from the Sydney Harbour 10 m bathymetry compilation in every water cell, and in every land cell a ground that is **estimated** from a 30 m surface model with buildings and trees in it, not surveyed | Copernicus DEM licence (GLO-30), CC BY 3.0 (bathymetry), ODbL 1.0 (land and water split, building outlines) |
