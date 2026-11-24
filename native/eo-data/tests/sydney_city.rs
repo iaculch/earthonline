@@ -183,13 +183,91 @@ fn sydneys_buildings_carry_a_height_only_where_something_states_it() {
     let tallest = city.buildings.iter().map(|b| b.height).fold(0.0f32, f32::max);
     assert!((250.0..320.0).contains(&tallest), "the tallest building stands {tallest} m");
 
-    // parts are kept apart and point at a record (or at none).
+    // parts are kept apart and point at a record (or at none): a building, or
+    // an outline that is not one (a part under a canopy stays the canopy's).
+    let others: std::collections::HashSet<String> = raw["nonBuildingOutlines"].as_array().unwrap().iter().map(|r| RecordId::deserialize_key(&r["id"])).collect();
     let parts = raw["buildingParts"].as_array().unwrap();
     assert_eq!(parts.len() as u64, raw["meta"]["counts"]["buildingParts"].as_u64().unwrap());
     assert!(parts.len() > 500);
+    let mut of_others = 0;
     for part in parts {
-        assert!(part["of"].is_null() || by_id.contains_key(&RecordId::deserialize_key(&part["of"])), "part {} of {}", part["id"], part["of"]);
+        let of = (!part["of"].is_null()).then(|| RecordId::deserialize_key(&part["of"]));
+        assert!(of.as_ref().is_none_or(|id| by_id.contains_key(id) != others.contains(id)), "part {} of {}", part["id"], part["of"]);
+        of_others += of.is_some_and(|id| others.contains(&id)) as u64;
     }
+    assert_eq!(of_others, raw["meta"]["buildings"]["partCounts"]["inANonBuildingOutline"].as_u64().unwrap());
+}
+
+/// Outlines tagged `building=*` that are not buildings (canopies, ships at
+/// a berth, and the outlines the city definition lists by id: the Harbour
+/// Bridge's pylons) are in `nonBuildingOutlines`, never in `detailBuildings`,
+/// so the loader gives the kit none of them.
+#[test]
+fn outlines_that_are_not_buildings_are_kept_out_of_sydneys_buildings() {
+    let p = paths();
+    let raw = raw(&p);
+    let city = City::load_at(&p, 1.0).unwrap();
+    let records = raw["detailBuildings"].as_array().unwrap();
+    let others = raw["nonBuildingOutlines"].as_array().unwrap();
+    let note = &raw["meta"]["buildings"]["notBuildings"];
+    let values: Vec<&str> = note["values"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert_eq!(values, ["roof", "ship"]);
+
+    // the listed outlines are the city definition's, row for row.
+    let config: Value = serde_json::from_slice(&std::fs::read(p.repo_root.join("scripts/world-data/cities/sydney.json")).unwrap()).unwrap();
+    let rows = config["structuresNotBuildings"]["records"].as_array().unwrap();
+    assert_eq!(rows.iter().map(|r| r["osm"].as_str().unwrap()).collect::<Vec<_>>(), ["way/382401361", "way/156584774"]);
+    assert_eq!(note["listed"].as_array().unwrap().len(), rows.len());
+    let listed: Vec<String> = rows.iter().map(|r| r["osm"].as_str().unwrap().trim_start_matches("way/").to_string()).collect();
+
+    // no building record is one of them, and the loader holds none.
+    for r in records {
+        let id = RecordId::deserialize_key(&r["id"]);
+        assert!(!values.contains(&r["building"].as_str().unwrap()), "building {id} is a {}", r["building"]);
+        assert!(!listed.contains(&id), "building {id} is a listed structure");
+    }
+    let other_ids: std::collections::HashSet<String> = others.iter().map(|r| RecordId::deserialize_key(&r["id"])).collect();
+    assert_eq!(other_ids.len(), others.len(), "outline ids repeat");
+    for b in &city.buildings {
+        assert!(!other_ids.contains(&b.id) && !values.contains(&b.tags.building.as_str()), "the loader holds {} ({})", b.id, b.tags.building);
+    }
+    assert!(!city.buildings.iter().any(|b| b.tags.name.contains("Pylon")), "a pylon outline is a building");
+
+    // every record of the list says why it is there and keeps a record's fields.
+    let (mut by_tag, mut by_list) = (0, 0);
+    let count = |v: &str| others.iter().filter(|r| r["building"] == v).count();
+    for r in others {
+        let id = RecordId::deserialize_key(&r["id"]);
+        for key in ["name", "addr", "building", "amenity"] {
+            assert!(r[key].is_string(), "outline {id}: {key}");
+        }
+        let n = r["points"].as_array().unwrap().len();
+        assert!(r["area"].is_u64() && n >= 6 && n % 2 == 0, "outline {id}");
+        assert_eq!(r.get("height").is_some(), r.get("heightSource").is_some(), "outline {id}");
+        match r["why"].as_str() {
+            Some("tag") => {
+                assert!(values.contains(&r["building"].as_str().unwrap()) && !listed.contains(&id), "outline {id} is a {}", r["building"]);
+                by_tag += 1;
+            }
+            Some("listed") => {
+                assert!(listed.contains(&id) && r["reason"].as_str().is_some_and(|s| !s.is_empty()), "outline {id}");
+                by_list += 1;
+            }
+            other => panic!("outline {id}: why is {other:?}"),
+        }
+    }
+    assert_eq!((count("roof"), count("ship"), by_tag, by_list), (292, 4, 296, 2));
+    assert_eq!(others.len() as u64, raw["meta"]["counts"]["nonBuildingOutlines"].as_u64().unwrap());
+    assert_eq!((note["counts"]["byWhy"]["tag"].as_u64(), note["counts"]["byWhy"]["listed"].as_u64()), (Some(296), Some(2)));
+    // the two pylon outlines keep what OpenStreetMap says of them: name and height tag.
+    for (id, name) in [("382401361", "Sydney Harbour Bridge - South Pylons"), ("156584774", "Sydney Harbour Bridge - North Pylons")] {
+        let r = others.iter().find(|r| RecordId::deserialize_key(&r["id"]) == id).unwrap_or_else(|| panic!("{name} is not in the list"));
+        assert_eq!((r["name"].as_str(), r["building"].as_str(), r["heightSource"].as_str()), (Some(name), Some("yes"), Some("osm:height")));
+    }
+    // what stays a building: the Opera House, the stadium and grandstands, and the sites.
+    assert!(records.iter().any(|r| r["id"] == "r9596872" && r["name"] == "Sydney Opera House"));
+    assert_eq!(records.iter().filter(|r| r["building"] == "stadium" || r["building"] == "grandstand").count(), 9);
+    assert_eq!(records.iter().filter(|r| r["building"] == "construction").count(), 14);
 }
 
 #[test]

@@ -149,22 +149,25 @@ fn the_city_file_loads_with_the_builders_counts() {
     assert_eq!(c.roads.iter().filter(|r| standards::is_vehicle_way(&r.highway)).count(), 5_937);
     assert_eq!(c.signals, 1_016);
     assert_eq!(c.signals, c.meta.counts.signals);
-    assert_eq!((c.meta.counts.detail_buildings, c.meta.counts.coarse_buildings), (11_077, 0));
-    for (key, n) in [("sidewalkWays", 2_522), ("crossingWays", 1_848), ("railWays", 658), ("buildingParts", 878), ("detailRoads", 19_796)] {
+    assert_eq!((c.meta.counts.detail_buildings, c.meta.counts.coarse_buildings), (10_779, 0));
+    for (key, n) in [("sidewalkWays", 2_522), ("crossingWays", 1_848), ("railWays", 658), ("buildingParts", 878), ("detailRoads", 19_796), ("nonBuildingOutlines", 298)] {
         assert_eq!(raw[key].as_array().map(Vec::len), Some(n), "{key}");
         assert_eq!(counts[key].as_u64(), Some(n as u64), "meta.counts.{key}");
     }
     assert_eq!(raw["boundary"].as_array().map(Vec::len), Some(14));
-    // the buildings are the extract's alone, less the five mapped underground.
+    // the buildings are the extract's alone, less the five mapped underground. The 298 outlines
+    // that are not buildings (292 roofs, 4 ships, the two Harbour Bridge pylon outlines) are in a
+    // list of their own that the loader does not read: 11,077 building outlines in all, as before.
     let m = &c.merge;
-    assert_eq!((m.extract_records, m.pack_records, m.supplement_records), (11_077, 0, 0));
+    assert_eq!((m.extract_records, m.pack_records, m.supplement_records), (10_779, 0, 0));
     assert_eq!((m.dropped_not_at_grade, m.dropped_degenerate, m.dropped_landmark_excluded, m.superseded_ids), (5, 0, 0, 0));
-    assert_eq!(c.buildings.len(), 11_072);
+    assert_eq!(c.buildings.len(), 10_774);
     assert!(c.buildings.iter().all(|b| b.source == BuildingSource::Extract));
     assert!(c.ground_plan.is_none(), "no ground plan at scale 1");
-    // a height only where something states it: 2 from the table, 81 from the outline, 70 from a part.
+    // a height only where something states it: 2 from the table, 71 from the outline, 70 from a part
+    // (ten more outline heights are on outlines that are not buildings: two pylon outlines, eight roofs).
     let source = |s: &str| raw["detailBuildings"].as_array().unwrap().iter().filter(|b| b["heightSource"] == s).count();
-    assert_eq!((source("override"), source("osm:height"), source("osm:part-height")), (2, 81, 70));
+    assert_eq!((source("override"), source("osm:height"), source("osm:part-height")), (2, 71, 70));
     // as surveyed, not scaled: the loaded points are the file's.
     let first = raw["roads"][0]["points"].as_array().unwrap();
     assert_eq!(c.roads[0].points64[0], [first[0].as_f64().unwrap(), first[1].as_f64().unwrap()]);
