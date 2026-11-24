@@ -113,6 +113,17 @@ they require:
 - **ESA WorldCover 2021**: © ESA WorldCover project 2021 / Contains modified
   Copernicus Sentinel data (2021) processed by ESA WorldCover consortium,
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Land cover.
+- **Copernicus DEM GLO-30** (Sydney's estimated ground): produced using
+  Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and
+  Space GmbH 2014-2018 provided under COPERNICUS by the European Union and
+  ESA; all rights reserved. The organisations in charge of the Copernicus
+  programme by law or by delegation do not incur any liability for any use
+  of the Copernicus WorldDEM-30.
+- **Sydney Harbour bathymetry** (Sydney's seabed): Wilson, K. M. and
+  Power, H. E., 2018, Seamless bathymetry and topography dataset for Sydney
+  Harbour (Port Jackson) at 10 m gridsize, PANGAEA,
+  https://doi.org/10.1594/PANGAEA.885014,
+  [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - **USDA NAIP** aerial imagery: public domain. The roof-colour and
   vegetation tables are measured from it; no imagery is stored here.
 - **California street standards**: California MUTCD, California Vehicle
@@ -120,8 +131,12 @@ they require:
   Francisco local standards, cited per value in
   `scripts/world-data/sources/california-street-standards.json`.
 
-Every data file in `public/data/sf/` has a `*.NOTICE.txt` beside it with
-its exact source, retrieval and digest. Third-party models, textures, fonts,
+Every data file in `public/data/sf/` and `public/data/sydney/` has a
+`*.NOTICE.txt` beside it with its exact source, retrieval and digest.
+Sydney's streets, buildings, parks, piers and shoreline are from
+OpenStreetMap alone, and it reads the California street standards under
+one recorded 'jurisdiction table not yet authored' deviation until a New
+South Wales table is authored. Third-party models, textures, fonts,
 sounds, motion data and Rust crates are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No data provider endorses
 Earth Online.

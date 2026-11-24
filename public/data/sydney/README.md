@@ -1,7 +1,7 @@
 # Sydney data
 
 The files in this directory are tracked in Git and are the Sydney city the
-game can load (`--city sydney`, once the city is registered in
+game loads with `--city sydney` (the city is defined in
 `native/eo-data/src/city.rs`). Unlike San Francisco's, every file here is
 rebuilt by a script in this repository from raw inputs pinned by digest.
 Keep the NOTICE files with the data when you redistribute it.

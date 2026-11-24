@@ -862,9 +862,10 @@ rows match (else Medium). The captures and `--ui-bench` never read the file, and
 ### The city
 
 One city runs per process. `--city <id>` (eo-app in every mode, and
-eo-server) or `EO_CITY` names it; the default is `sf`, San Francisco, the
-only city with data in the repository. An id is lowercase letters, digits
-and hyphens. A city the build does not know is accepted only when its data
+eo-server) or `EO_CITY` names it; the default is `sf`, San Francisco. The
+build defines one more city, `sydney` (see "Sydney" below). An id is
+lowercase letters, digits and hyphens. A city the build does not know is
+accepted only when its data
 folder `public/data/<id>/` exists; otherwise the program stops at start,
 before reading any data, and names the id and the folder. The switch is
 copied into `EO_CITY` before any thread starts, as the scale switches are.
@@ -895,17 +896,17 @@ read; San Francisco's needs no file):
 - **Sun, moon and stars.** `eo_look::sun::site()` is the latitude, longitude
   and clock offset from UTC the sun and the moon are computed for, and the
   latitude of the star field's pole. eo-app installs the city's at start:
-  San Francisco's definition (37.7749 N, 122.4194 W, UTC-7), or for a city
-  without one its projection's centre on the mean solar hour of its
-  longitude.
+  San Francisco's definition (37.7749 N, 122.4194 W, UTC-7), Sydney's
+  (33.866 S, 151.2085 E, UTC+11), or for a city without one its
+  projection's centre on the mean solar hour of its longitude.
 
 - **Sea reach.** How far the sea is drawn past the terrain grid on each
   compass side is on the city's definition (`eo_data::city::SeaReach`,
   `CityId::sea_reach`). San Francisco's is 60 km to the west (the Pacific),
   the north and the east (the bay), none to the south, and 60 km to the
   south under the cinematic look only: the values the water shader always
-  held, and its shader source is still the file byte for byte. Any other
-  city has no reach on any side, so the sea ends with its grid and a grid
+  held, and its shader source is still the file byte for byte. Sydney and
+  any other city have no reach on any side, so the sea ends with its grid and a grid
   edge clipped inland is not drawn as open water (eo-render `city_wgsl`
   writes the city's metres into `wg_reach` when the pipelines are built).
 - **Network identity.** The handshake carries the city id (protocol 5,
@@ -921,17 +922,51 @@ read; San Francisco's needs no file):
   `JURISDICTION_TABLE_DEVIATIONS`: the jurisdiction, the table borrowed,
   who approved it and when, the standard ids borrowed or all the game
   consumes, and a retire-by note); with neither, `CaStandards::load` is an
-  error naming the city and the jurisdiction. No record exists today. A
+  error naming the city and the jurisdiction. One record exists: New South
+  Wales ("nsw", Sydney's jurisdiction) borrows California's table, all
+  consumed ids, approved by the repository owner on 2026-11-23, retired
+  when a New South Wales table covers every id the game consumes. A
   city the build does not define names no jurisdiction and reads no table:
   `CaStandards::load` and eo-app's start are an error naming the city and
   `CityId::jurisdiction`. The one exception is the generated test fixture
   under its reserved id (`eo_data::fixture::CITY_ID`), which reads the
   default table as before; eo-app says so in one line at start.
 
+**Sydney.** `--city sydney` runs the second city the build defines
+(`eo_data::city::SYDNEY`): the CBD window from Central station north to
+Milsons Point, read from `public/data/sydney/` (its files, builders and
+sources are in [public/data/sydney/README.md](../public/data/sydney/README.md)
+and [Docs/CITY_DATA_PIPELINE.md](../Docs/CITY_DATA_PIPELINE.md)). Its
+definition in `native/eo-data/src/city.rs`:
+
+| | Sydney |
+| --- | --- |
+| Projection | Its city file's `meta`: centre 33.866 S, 151.2085 E, equirectangular, x east, z south, metres |
+| Ground plan | The surveyed one, 1.0 (no ground-plan deviation) |
+| Site and clock | The projection centre on a fixed UTC+11 all year (`Site::SYDNEY`). The light rig is a table by clock hour solved for San Francisco on UTC-7; on the start day UTC+11 keeps Sydney's sun within 3.5 degrees RMS of the table's (largest 6.4), UTC+10 within 12.0 (largest 16.2). Daylight-saving switching is not modelled |
+| Sea reach | None on any side (`SeaReach::SYDNEY`): the window's water is enclosed harbour, and the open sea is east of the Heads, outside it |
+| Jurisdiction | `nsw`, reading California's table under the blanket record above |
+| Content packs | None (`SYDNEY_PACKS`): every pack below is San Francisco's content |
+
+So Sydney runs with no drawn streets (the state `--no-streets` gives), kit
+buildings from the generic classifier, one extruded volume per building
+record (building parts are in the file and not drawn), no landmark set, no
+pier decks, no street survey, no far shore, and a spawn found on its own
+roads. Its ground is an estimate, not a survey. The named bench paths are
+San Francisco's; `--bench` runs `street_walk` and `elevated_sweep` at the
+spawn. The tests that hold this are
+`cargo test --release -p eo-data --test sydney_real_data` (the files
+through the loaders, with no San Francisco file in reach) and
+`cargo test --release -p eo-app --test sydney_city` (the simulation
+network, the kit, the water and the binary on Sydney).
+`python3 -I scripts/verify/verify-city-data.py --city sydney` checks every
+data file against the digest in its NOTICE and the raw inputs present
+against the sources lock.
+
 **Content packs.** Content this build holds for one city only is listed on
 the city's definition as content packs (`eo_data::city::Pack`,
 `CityId::packs`). San Francisco has every pack and behaves as it always
-did. Any other city has none, and gets none of San Francisco's content:
+did. Sydney and any other city have none, and get none of San Francisco's content:
 each item below is empty, off, or on the neutral value named. A non-default
 city prints the packs it lacks on one line at start.
 
