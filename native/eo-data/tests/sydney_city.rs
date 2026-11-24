@@ -87,8 +87,8 @@ fn the_city_loader_reads_sydneys_extract() {
 }
 
 /// The buildings: the schema San Francisco's records have, a height only
-/// where the file says what gave it, and the tall-building table applied row
-/// for row.
+/// where the file says what gave it, the tall-building table applied row for
+/// row, and nothing on a construction site.
 #[test]
 fn sydneys_buildings_carry_a_height_only_where_something_states_it() {
     let p = paths();
@@ -141,22 +141,45 @@ fn sydneys_buildings_carry_a_height_only_where_something_states_it() {
         assert!(b.height >= 3.0 && b.ring.len() >= 3);
     }
 
-    // the tall-building table: every row with an id is a record, drawn to the
-    // row's roof where it has one and to its published figure otherwise.
+    // the tall-building table: every row with an id is a record. A row with
+    // a roof height sets it; any other row changes nothing, so its record's
+    // height is an OpenStreetMap tag's or absent. No row carries a published
+    // figure: no published source of heights is cleared.
     let table: Value = serde_json::from_slice(&std::fs::read(p.repo_root.join("scripts/world-data/cities/sydney.tall-buildings.json")).unwrap()).unwrap();
+    assert_eq!(table["sources"].as_object().unwrap().keys().collect::<Vec<_>>(), ["osm-height-tag"]);
     let rows = table["buildings"].as_array().unwrap();
-    let mut applied = 0;
+    let (mut matched, mut applied) = (0, 0);
     for row in rows {
+        assert!(row.get("publishedHeightM").is_none(), "{} carries a published height", row["name"]);
         let Some(osm) = row["osm"].as_str() else { continue };
         let id = osm.strip_prefix("way/").map(str::to_string).unwrap_or_else(|| format!("r{}", osm.trim_start_matches("relation/")));
         let r = by_id.get(&id).unwrap_or_else(|| panic!("{} ({osm}) is not a building of the file", row["name"]));
-        let want = row.get("roofHeightM").and_then(Value::as_f64).unwrap_or_else(|| row["publishedHeightM"].as_f64().unwrap());
-        assert_eq!((r["height"].as_f64(), r["heightSource"].as_str()), (Some(want), Some("override")), "{}", row["name"]);
-        assert!(want >= 150.0, "{} at {want} m", row["name"]);
-        applied += 1;
+        matched += 1;
+        match row.get("roofHeightM").and_then(Value::as_f64) {
+            Some(want) => {
+                assert_eq!(row["roofSource"], "osm-height-tag", "{}", row["name"]);
+                assert_eq!((r["height"].as_f64(), r["heightSource"].as_str()), (Some(want), Some("override")), "{}", row["name"]);
+                applied += 1;
+            }
+            None => assert_ne!(r["heightSource"], "override", "{}", row["name"]),
+        }
     }
     assert_eq!(applied, records.iter().filter(|r| r["heightSource"] == "override").count());
-    assert!(applied >= 35, "{applied} rows applied");
+    assert_eq!((matched, applied), (39, 2));
+
+    // a site is not a tower: an outline under construction has no height and
+    // no levels, whatever is tagged on it, and the file lists what it withheld.
+    let sites: Vec<&Value> = records.iter().filter(|r| r["building"] == "construction").collect();
+    let listed = raw["meta"]["buildings"]["underConstruction"].as_array().unwrap();
+    assert_eq!((sites.len(), listed.len()), (14, 14));
+    for r in &sites {
+        assert!(r.get("height").is_none() && r.get("levels").is_none() && r.get("heightSource").is_none(), "site {} carries a height or levels", r["id"]);
+        assert!(listed.iter().any(|l| l["id"] == r["id"]), "site {} is not listed", r["id"]);
+    }
+    let withheld = listed.iter().find(|l| l["id"] == 477593567u64).expect("the Castlereagh Street site");
+    assert_eq!(withheld["withheldLevels"], 82);
+    let site = city.buildings.iter().find(|b| b.id == "477593567").expect("the site is a record");
+    assert!(site.height < 40.0, "a construction site stands {} m", site.height);
     let tallest = city.buildings.iter().map(|b| b.height).fold(0.0f32, f32::max);
     assert!((250.0..320.0).contains(&tallest), "the tallest building stands {tallest} m");
 

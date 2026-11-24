@@ -162,9 +162,9 @@ fn the_city_file_loads_with_the_builders_counts() {
     assert_eq!(c.buildings.len(), 11_072);
     assert!(c.buildings.iter().all(|b| b.source == BuildingSource::Extract));
     assert!(c.ground_plan.is_none(), "no ground plan at scale 1");
-    // a height only where something states it: 39 from the table, 72 from the outline, 59 from a part.
+    // a height only where something states it: 2 from the table, 81 from the outline, 70 from a part.
     let source = |s: &str| raw["detailBuildings"].as_array().unwrap().iter().filter(|b| b["heightSource"] == s).count();
-    assert_eq!((source("override"), source("osm:height"), source("osm:part-height")), (39, 72, 59));
+    assert_eq!((source("override"), source("osm:height"), source("osm:part-height")), (2, 81, 70));
     // as surveyed, not scaled: the loaded points are the file's.
     let first = raw["roads"][0]["points"].as_array().unwrap();
     assert_eq!(c.roads[0].points64[0], [first[0].as_f64().unwrap(), first[1].as_f64().unwrap()]);
