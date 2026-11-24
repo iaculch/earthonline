@@ -53,6 +53,28 @@ without one. The largest such part of each group is taken as the outline
 others fold into it like any part; unless `ORPHAN_OVERLAP_MAX` or more of it
 lies over outlines that are there, when it stays a part with no outline.
 
+NOT BUILDINGS
+-------------
+Some outlines tagged `building=*` are not buildings the engine should draw as
+a storeyed volume. They are taken out of `detailBuildings` and written, with
+the same fields, to `nonBuildingOutlines`, which no loader reads; `why` on
+each says which of two rules took it:
+
+1. `tag`: its `building` value is one of `NOT_BUILDING_VALUES`. A
+   `building=roof` is a cover on posts with open air under it (a canopy, an
+   awning, a platform shelter); a `building=ship` is a vessel at a berth.
+2. `listed`: its OpenStreetMap id is in the city definition's
+   `structuresNotBuildings` (scripts/world-data/cities/<id>.json), a list for
+   outlines whose tags do not tell them from a building. Each row gives the
+   id, the outline's `name` in the extract and the reason. A row whose id is
+   not an outline of the extent, or whose name is not the extract's, is
+   refused, so the list cannot go stale without the build saying so.
+
+Such an outline still holds its parts (a part within it points at it with
+`of` and is never promoted to a building), and its `height` and `levels` are
+what the tags state, by the rules above. A row of the tall-building table
+that names one is refused. No number is typed for any of them.
+
 A building is in the file when a point inside its outline is inside the
 extent; it is never cut. Standard library only.
 """
@@ -72,6 +94,10 @@ PART_SHARE_MIN = 0.1
 PART_NEAR = 0.9
 # A part in no outline becomes one unless this share of it lies over outlines.
 ORPHAN_OVERLAP_MAX = 0.5
+
+# `building` values that are not a building to draw as a storeyed volume
+# (module doc, 'Not buildings').
+NOT_BUILDING_VALUES = ("roof", "ship")
 
 # Area classes of the report on buildings with no height information (m2).
 AREA_CLASSES = ((0, 50), (50, 150), (150, 450), (450, 1200), (1200, 2600), (2600, None))
@@ -141,6 +167,27 @@ def load_overrides(city):
     return path, doc, rows
 
 
+def load_listed(city):
+    """The city definition's `structuresNotBuildings`, checked for shape:
+    {osm ref: row}. A city with no such list has none."""
+    block = city.config.get("structuresNotBuildings")
+    if block is None:
+        return {}
+    where = f"{city.id}.json structuresNotBuildings"
+    rows = {}
+    for row in block.get("records", []):
+        ref = row.get("osm")
+        if not isinstance(ref, str) or not re.fullmatch(r"(way|relation)/\d+", ref):
+            raise BuildError(f"{where}: osm is not way/<id> or relation/<id>: {ref!r}")
+        for key in ("name", "reason"):
+            if not row.get(key):
+                raise BuildError(f"{where}: {ref} has no {key}")
+        if ref in rows:
+            raise BuildError(f"{where}: {ref} is in two rows")
+        rows[ref] = row
+    return rows
+
+
 def governing(values, outline_area):
     """The greatest part value that passes the guard: `values` are (value,
     part area) pairs. Returns (value or None, greatest value refused)."""
@@ -164,10 +211,12 @@ def _levels(tags):
 
 
 def build(city, region):
-    """(records, parts, info): `detailBuildings`, `buildingParts` and the
-    counts and lists the meta, the NOTICE and the build report carry."""
+    """(records, others, parts, info): `detailBuildings`,
+    `nonBuildingOutlines`, `buildingParts` and the counts and lists the meta,
+    the NOTICE and the build report carry."""
     window = city.window_m()
     override_path, override_doc, overrides = load_overrides(city)
+    listed = load_listed(city)
 
     outlines, stats = areas.features(city, region, is_building)
     part_feats, part_stats = areas.features(city, region, lambda t: is_part(t) and not is_building(t))
@@ -248,6 +297,9 @@ def build(city, region):
         return v
 
     records = []
+    others = []
+    seen_listed = set()
+    other_counts = {"records": 0, "byWhy": {"tag": 0, "listed": 0}, "byBuilding": {}, "footprintM2": 0, "withHeight": 0, "withLevels": 0, "fromPart": 0}
     seen_overrides = set()
     counts = {"records": 0, "degenerate": 0, "withHoles": 0, "heightBySource": {"override": 0, "osm:height": 0, "osm:part-height": 0},
               "heightOnly": 0, "levelsOnly": 0, "both": 0, "neither": 0, "underConstruction": 0, "levelsFromPart": 0, "singleStorey": 0, "fromPart": 0, "byBuilding": {},
@@ -266,6 +318,18 @@ def build(city, region):
             counts["degenerate"] += 1
             continue
         rid = f.id if f.kind == "way" else f.record_id(e["index"])
+        # not a building to draw (module doc): a listed outline, else a tag value
+        kind = tags["building:part"] if e["fromPart"] else tags["building"]
+        why = None
+        if f.osm in listed:
+            if tags.get("name", "") != listed[f.osm]["name"]:
+                raise BuildError(f"{city.id}.json structuresNotBuildings: {f.osm} is named {tags.get('name', '')!r} in the extract, not {listed[f.osm]['name']!r}; look the outline up again")
+            seen_listed.add(f.osm)
+            why = "listed"
+        elif kind in NOT_BUILDING_VALUES:
+            why = "tag"
+        if why is not None and f.osm in overrides:
+            raise BuildError(f"{rel(override_path)}: {f.osm} ({overrides[f.osm]['name']}) is not a building here ({why}); it cannot be a row of the tall-building table")
         own_h = height_of(tags, f.osm)
         own_l = levels_of(tags, f.osm)
         part_h = [(height_of(p["feature"].tags, p["feature"].osm), p["area"]) for p in e["parts"]]
@@ -280,7 +344,7 @@ def build(city, region):
             height, source = own_h, "osm:height"
         if best_h is not None and (height is None or best_h > height):
             height, source = best_h, "osm:part-height"
-        if refused_h is not None and (height is None or refused_h > height):
+        if why is None and refused_h is not None and (height is None or refused_h > height):
             refused.append({"id": rid, "name": tags.get("name", ""), "partHeight": num(refused_h, 2), "emittedOsmHeight": None if height is None else num(height, 2),
                             "outlineM2": int(round(e["area"])), "partsM2": int(round(sum(a for h, a in part_h if h >= PART_NEAR * refused_h)))})
         row = overrides.get(f.osm)
@@ -297,7 +361,7 @@ def build(city, region):
         if best_l is not None and (levels is None or best_l > levels):
             levels, levels_source = best_l, "osm:part-levels"
 
-        if is_construction(tags):
+        if why is None and is_construction(tags):
             # a site: nothing tagged on it is a built height (module doc)
             counts["underConstruction"] += 1
             construction.append({"id": rid, "osm": f.osm, "name": tags.get("name", ""), "footprintM2": int(round(e["area"])),
@@ -311,7 +375,7 @@ def build(city, region):
             "id": rid,
             "name": tags.get("name", ""),
             "addr": address(tags),
-            "building": tags["building:part"] if e["fromPart"] else tags["building"],
+            "building": kind,
             "amenity": tags.get("amenity", ""),
             "area": int(round(area)),
             "centroid": [num(cx), num(cz)],
@@ -331,13 +395,29 @@ def build(city, region):
             rec["relation"] = f.id
         if e["fromPart"]:
             rec["fromPart"] = True
-            counts["fromPart"] += 1
         holes = [h for h in (areas.flat(h, 1) for h in e["holes"]) if h is not None]
         if holes:
             rec["holes"] = holes
-            counts["withHoles"] += 1
-        records.append(rec)
         e["record"] = rec
+        if why is not None:
+            # kept apart, with the same fields; no loader reads the list
+            rec["why"] = why
+            if why == "listed":
+                rec["reason"] = listed[f.osm]["reason"]
+            others.append(rec)
+            other_counts["records"] += 1
+            other_counts["byWhy"][why] += 1
+            other_counts["byBuilding"][kind] = other_counts["byBuilding"].get(kind, 0) + 1
+            other_counts["footprintM2"] += area
+            other_counts["withHeight"] += height is not None
+            other_counts["withLevels"] += levels is not None
+            other_counts["fromPart"] += e["fromPart"]
+            continue
+        records.append(rec)
+        if e["fromPart"]:
+            counts["fromPart"] += 1
+        if holes:
+            counts["withHoles"] += 1
 
         counts["records"] += 1
         counts["byBuilding"][rec["building"]] = counts["byBuilding"].get(rec["building"], 0) + 1
@@ -376,8 +456,14 @@ def build(city, region):
     if missing:
         raise BuildError(f"{rel(override_path)}: no building of the extent is {', '.join(missing)}; the table and the extract disagree (see the city's README, 'The tall-building table')")
 
+    absent = sorted(ref for ref in listed if ref not in seen_listed)
+    if absent:
+        raise BuildError(f"{city.id}.json structuresNotBuildings: no building outline of the extent is {', '.join(absent)}; the list and the extract disagree")
+    other_ids = {str(r["id"]) for r in others}
+    other_counts["footprintM2"] = int(round(other_counts["footprintM2"]))
+
     part_records = []
-    part_counts = {"records": 0, "inNoOutline": 0, "withHeight": 0, "withLevels": 0, "withMinHeight": 0, "degenerate": 0}
+    part_counts = {"records": 0, "inNoOutline": 0, "inANonBuildingOutline": 0, "withHeight": 0, "withLevels": 0, "withMinHeight": 0, "degenerate": 0}
     for p in parts:
         f = p["feature"]
         pts = areas.flat(p["outer"], 1)
@@ -407,9 +493,11 @@ def build(city, region):
         part_counts["records"] += 1
         if owner is None:
             part_counts["inNoOutline"] += 1
+        elif str(owner["id"]) in other_ids:
+            part_counts["inANonBuildingOutline"] += 1
 
-    ids = [str(r["id"]) for r in records]
-    if len(set(ids)) != len(ids):
+    ids = [str(r["id"]) for r in records] + sorted(other_ids)
+    if len(set(ids)) != len(ids) or len(other_ids) != len(others):
         raise BuildError("two building records share an id")
 
     # buildings with no height information, by footprint area
@@ -450,7 +538,9 @@ def build(city, region):
         "partsInNoOutline": from_part,
         "singleStoreyByArea": single_by_class,
         "underConstruction": sorted(construction, key=lambda c: str(c["id"])),
+        "notBuildings": {"values": list(NOT_BUILDING_VALUES), "counts": other_counts,
+                         "listed": [{"osm": ref, "name": row["name"], "reason": row["reason"]} for ref, row in sorted(listed.items())]},
         "overrides": {"path": rel(override_path), "sha256": sha256_file(override_path), "status": override_doc.get("status", ""), "rows": table_rows,
                       "matched": len(seen_overrides), "applied": counts["heightBySource"]["override"], "sources": override_doc.get("sources", {})},
     }
-    return records, part_records, info
+    return records, others, part_records, info

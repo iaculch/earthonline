@@ -20,7 +20,9 @@ Kinds built today, all from the one pinned OpenStreetMap extract:
                 land rings, and the buildings with their heights (from the
                 OpenStreetMap height tags; a roof height in the city's
                 tall-building table, cities/<id>.tall-buildings.json, is
-                read before them)
+                read before them). Outlines that are not buildings
+                (canopies, ships, and the ids the city config lists) are
+                kept apart in nonBuildingOutlines
   lots-parks    <id>-lots-parks.json.gz: green areas, car parks, inland water
   map-citywide  <id>-map-citywide.json.gz: the pier layers
 
@@ -154,7 +156,8 @@ def build_city_file(b):
     ways = cityfile.build_ways(city, region)
     signals, street_points = cityfile.build_points(city, region)
     lift, lift_source = road_surface_lift(city)
-    records, part_records, binfo = buildings.build(city, region)
+    records, others, part_records, binfo = buildings.build(city, region)
+    nb = binfo["notBuildings"]
     _pier_layers, pier_info = piers.build(city, region)
     on_water = buildings_on_water(city, records, boundary, apron_m, pier_info["rings"])
     bc = binfo["counts"]
@@ -171,6 +174,7 @@ def build_city_file(b):
                   "status": table["status"], "figuresFrom": table["sources"]}
     omitted = [
         "coarseBuildings: empty; every building of the extent is a detailBuildings record with its footprint.",
+        f"outlines that are not buildings ({nb['counts']['records']}: building=" + " or ".join(nb["values"]) + f", and {len(nb['listed'])} outlines the city definition lists): not in detailBuildings and drawn by nothing; kept in nonBuildingOutlines for a loader that will draw canopies, moored vessels and bridge structures. Their sites are bare ground or water.",
         "building parts as volumes: the engine draws one volume per record, so parts are folded into their outline's height and kept, undrawn, in buildingParts.",
         "building heights from a survey: none is ingested. A record has a height only from an OpenStreetMap height tag (the tall-building table picks one for a few towers); otherwise the loader's own fallback applies.",
         "published building heights: none is read. No published source of heights is cleared, so a tower with no OpenStreetMap height tag stands at the loader's fallback from its levels.",
@@ -203,6 +207,7 @@ def build_city_file(b):
             "detailBuildings": len(records),
             "coarseBuildings": 0,
             "buildingParts": len(part_records),
+            "nonBuildingOutlines": len(others),
             "signals": len(signals),
             "sidewalkWays": len(ways["sidewalkWays"]),
             "crossingWays": len(ways["crossingWays"]),
@@ -211,7 +216,7 @@ def build_city_file(b):
         },
         "sources": [source_meta, table_meta],
         "buildings": {
-            "selection": "every closed way or multipolygon relation tagged building=* (not 'no') with a point inside its outline inside the extent; never cut. A way keeps its OpenStreetMap way id; a relation's outline is 'r<relation id>' ('r<id>-<n>' for each outer ring of several) with the relation id in `relation`; inner rings are in `holes`, which no loader reads yet.",
+            "selection": "every closed way or multipolygon relation tagged building=* (not 'no') with a point inside its outline inside the extent, less the outlines that are not buildings (notBuildings); never cut. A way keeps its OpenStreetMap way id; a relation's outline is 'r<relation id>' ('r<id>-<n>' for each outer ring of several) with the relation id in `relation`; inner rings are in `holes`, which no loader reads yet.",
             "fields": "id, name, addr (house number and street), building, amenity, area (m2), centroid, points; levels, height, layer and location only where tagged or ruled; heightSource, levelsSource, relation, holes, fromPart are this file's own.",
             "height": "priority: (1) heightSource=override, a roof height in the tall-building table, itself an OpenStreetMap height tag; (2) osm:height, the outline's height tag, or osm:part-height, the height of a building:part within the outline where greater; (3) no height key: the loader applies its own fallback (levels, else a default by footprint area). No storey height is in this file or its builder. An outline tagged building=construction has no height and no levels (underConstruction).",
             "partRule": f"a part's height or storey count counts for its outline only where the parts reaching {buildings.PART_NEAR} of it cover at least {buildings.PART_SHARE_MIN} of the outline's area, so a spire or a clock tower does not lift the whole footprint. Refused part heights are in partHeightsRefused.",
@@ -225,6 +230,13 @@ def build_city_file(b):
             "noHeightInformationByArea": binfo["noHeightInformationByArea"],
             "singleStoreyByArea": binfo["singleStoreyByArea"],
             "underConstruction": binfo["underConstruction"],
+            "notBuildings": {
+                "rule": "an outline whose building value is one of `values` (a roof is a cover with open air under it, a ship is a vessel at a berth), or whose OpenStreetMap id the city definition lists under structuresNotBuildings (`listed`), is not a detailBuildings record. It is a nonBuildingOutlines record with the same fields and `why` (tag or listed; `reason` on a listed one). Its height and levels are what the tags state; a part within it keeps it as `of`. No loader reads the list.",
+                "definition": common.rel(city.config_path),
+                "values": nb["values"],
+                "listed": nb["listed"],
+                "counts": nb["counts"],
+            },
             "partHeightsRefused": binfo["partHeightsRefused"],
             "heightOverASmallPart": binfo["heightOverASmallPart"],
             "partsInNoOutline": binfo["partsInNoOutline"],
@@ -287,6 +299,7 @@ def build_city_file(b):
         "roads": roads,
         "detailRoads": roads,
         "detailBuildings": records,
+        "nonBuildingOutlines": others,
         "coarseBuildings": [],
         "buildingParts": part_records,
         "signals": signals,
@@ -323,7 +336,8 @@ def build_city_file(b):
             b.odbl_paragraph("its roads, rail, street points, shore and buildings"),
             f"Kept: {len(roads)} road records ({ways['stats']['clippedWays']} ways cut at the extent), {len(ways['sidewalkWays'])} sidewalk ways,\n"
             f"{len(ways['crossingWays'])} crossing ways, {len(ways['railWays'])} rail ways, {len(signals)} traffic-signal nodes, {sum(street_points['counts'].values())} street points,\n"
-            f"{len(boundary)} land rings ({shore['vertices']} vertices), {len(records)} buildings and {len(part_records)} building parts.",
+            f"{len(boundary)} land rings ({shore['vertices']} vertices), {len(records)} buildings, {len(part_records)} building parts and\n"
+            f"{len(others)} outlines that are not buildings.",
             f"Buildings: every OpenStreetMap building with a point inside its outline inside the extent, never cut.\n"
             f"A height is written only where something states it, and `heightSource` on the record says what:\n"
             f"  override         {hs['override']:>6}  a roof height in the tall-building table (below)\n"
@@ -344,6 +358,11 @@ def build_city_file(b):
             f"Under construction: {bc['underConstruction']} outlines tagged building=construction are kept with no height and no\n"
             f"levels, whatever is tagged on them or on their parts (the tags describe the planned\n"
             f"building); meta.buildings.underConstruction lists each with what was withheld.",
+            f"Not buildings: {nb['counts']['records']} outlines tagged building=* are kept out of the buildings and written to\n"
+            f"nonBuildingOutlines, which nothing draws: {nb['counts']['byWhy']['tag']} by their tag (" + ", ".join(f"{v} building={k}" for k, v in sorted(nb["counts"]["byBuilding"].items()) if k in nb["values"]) + f") and\n"
+            f"{nb['counts']['byWhy']['listed']} that the city definition lists by OpenStreetMap id, where no tag tells them from a building:\n"
+            + "\n".join(f"  - {row['osm']}  {row['name']}" for row in nb["listed"]) + "\n"
+            "Each keeps its outline, its tags' height and levels and the parts within it; no number is typed for any.",
             "Land boundary: the extent grown by " + str(apron_m) + " m, minus the union of the OpenStreetMap open-water\n"
             "polygons listed in the file's meta.shoreline.features (natural=water with water=harbour, river\n"
             "or canal, or tidal=yes; natural=bay; natural=strait). Ponds, lakes, fountains, pools and graving\n"
@@ -373,7 +392,7 @@ def build_city_file(b):
     print(f"city: wrote {common.rel(out_path)} ({out['bytes']} bytes, sha256 {out['sha256']})")
     print(f"city: wrote {common.rel(notice_path)}")
     print(f"city: {len(roads)} roads, {len(ways['railWays'])} rail ways, {len(signals)} signals, {len(boundary)} land rings, land {shore['landKm2']} km2 of {shore['boxKm2']} km2")
-    print(f"city: {len(records)} buildings ({hs['override']} heights from the table, {bc['underConstruction']} under construction, {hs['osm:height'] + hs['osm:part-height']} from height tags, {bc['levelsOnly']} levels only, {bc['neither']} neither), {len(part_records)} parts; {on_water['buildings']} buildings stand on water, {on_water['inAMappedPier']} of them in a mapped pier")
+    print(f"city: {len(records)} buildings ({hs['override']} heights from the table, {bc['underConstruction']} under construction, {hs['osm:height'] + hs['osm:part-height']} from height tags, {bc['levelsOnly']} levels only, {bc['neither']} neither), {len(part_records)} parts; {len(others)} outlines are not buildings ({nb['counts']['byWhy']['tag']} by tag, {nb['counts']['byWhy']['listed']} listed); {on_water['buildings']} buildings stand on water, {on_water['inAMappedPier']} of them in a mapped pier")
     print("city: " + probe_lines[0].replace("\n", " "))
     for line in probe_lines[1:]:
         print("city:" + line)

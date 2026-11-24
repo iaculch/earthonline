@@ -20,6 +20,15 @@
   "landApronM": 1500,
   "landApronNote": "How far past the extent the land rings are built: the engine's WATER_APRON_M (native/eo-water/src/shoreline.rs), so the straight edges where land is cut off lie outside the extent. native/eo-water/tests/sydney_shoreline.rs checks the two agree.",
   "osmSource": "osm-extract",
+  "structuresNotBuildings": {
+    "note": "OpenStreetMap outlines tagged building=* that are structures, not buildings, where no tag says so. The builder keeps each out of detailBuildings and writes it to nonBuildingOutlines (scripts/world-data/eo_citydata/buildings.py, 'Not buildings'). `name` is the outline's name in the pinned extract; the builder refuses a row whose id or name the extract does not have. Outlines tagged building=roof or building=ship need no row: the builder's tag rule takes them.",
+    "records": [
+      { "osm": "way/382401361", "name": "Sydney Harbour Bridge - South Pylons",
+        "reason": "The Harbour Bridge's two southern pylons, mapped as one outline tagged building=yes with a height tag and nothing that tells it from a building. They are part of the bridge, which no generator builds yet; drawn from this record they were one office block." },
+      { "osm": "way/156584774", "name": "Sydney Harbour Bridge - North Pylons",
+        "reason": "The Harbour Bridge's two northern pylons, mapped as one outline tagged building=yes with a height tag and nothing that tells it from a building. They are part of the bridge, which no generator builds yet; drawn from this record they were one office block." }
+    ]
+  },
   "roadSurfaceLift": {
     "file": "native/eo-street/data/street-options.json",
     "pointer": ["options", "roadLift"],
