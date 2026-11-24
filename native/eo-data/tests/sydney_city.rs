@@ -33,9 +33,15 @@ fn the_city_loader_reads_sydneys_extract() {
     assert_eq!(city.signals as u64, counts["signals"].as_u64().unwrap());
     assert_eq!((city.meta.counts.roads, city.meta.counts.signals), (city.roads.len(), city.signals));
     assert!(city.roads.len() > 10_000 && city.signals > 500, "{} roads, {} signals", city.roads.len(), city.signals);
-    // the buildings step has not run: the file says so and the loader finds none.
-    assert_eq!((city.meta.counts.detail_buildings, city.meta.counts.coarse_buildings, city.buildings.len()), (0, 0, 0));
-    assert_eq!((city.merge.extract_records, city.merge.pack_records, city.merge.supplement_records), (0, 0, 0));
+    // the buildings are the extract's alone: every record of the file, less
+    // the ones the loader drops (mapped underground), none of them degenerate.
+    let records = raw["detailBuildings"].as_array().unwrap();
+    assert_eq!((city.meta.counts.detail_buildings, city.meta.counts.coarse_buildings), (records.len(), 0));
+    assert_eq!((city.merge.extract_records, city.merge.pack_records, city.merge.supplement_records), (records.len(), 0, 0));
+    let underground = records.iter().filter(|r| r["location"] == "underground").count();
+    assert_eq!((city.merge.dropped_not_at_grade, city.merge.dropped_degenerate, city.merge.dropped_landmark_excluded), (underground, 0, 0));
+    assert_eq!(city.buildings.len(), records.len() - underground);
+    assert!(records.len() > 10_000, "{} buildings", records.len());
     assert!(city.ground_plan.is_none());
 
     // its own projection: the owner's centre, the same rule as every city file.
@@ -78,6 +84,89 @@ fn the_city_loader_reads_sydneys_extract() {
     assert!(vehicle.iter().filter(|r| r.tunnel).count() > 100 && vehicle.iter().filter(|r| r.bridge).count() > 150);
     let (lo, hi) = city.roads.iter().fold((0, 0), |(lo, hi), r| (lo.min(r.layer), hi.max(r.layer)));
     assert!(lo <= -3 && hi >= 2, "layers {lo}..{hi}");
+}
+
+/// The buildings: the schema San Francisco's records have, a height only
+/// where the file says what gave it, and the tall-building table applied row
+/// for row.
+#[test]
+fn sydneys_buildings_carry_a_height_only_where_something_states_it() {
+    let p = paths();
+    let raw = raw(&p);
+    let city = City::load_at(&p, 1.0).unwrap();
+    let records = raw["detailBuildings"].as_array().unwrap();
+    let by_id: std::collections::HashMap<String, &Value> = records.iter().map(|r| (RecordId::deserialize_key(&r["id"]), r)).collect();
+    assert_eq!(by_id.len(), records.len(), "building ids repeat");
+
+    let (mut stated, mut levels_only, mut neither) = (0, 0, 0);
+    for r in records {
+        let id = RecordId::deserialize_key(&r["id"]);
+        for key in ["name", "addr", "building", "amenity"] {
+            assert!(r[key].is_string(), "building {id}: {key}");
+        }
+        assert!(r["area"].is_u64() && r["centroid"].as_array().is_some_and(|c| c.len() == 2), "building {id}");
+        let n = r["points"].as_array().unwrap().len();
+        assert!(n >= 6 && n % 2 == 0, "building {id} has {n} coordinates");
+        // a height and what gave it come together, and nothing else gives one.
+        match (r.get("height").and_then(Value::as_f64), r.get("heightSource").and_then(Value::as_str)) {
+            (Some(h), Some(source)) => {
+                assert!(h > 0.0 && ["override", "osm:height", "osm:part-height"].contains(&source), "building {id}: {h} m from {source}");
+                stated += 1;
+            }
+            (None, None) => {
+                if r.get("levels").is_some() {
+                    levels_only += 1
+                } else {
+                    neither += 1
+                }
+            }
+            other => panic!("building {id}: height and heightSource do not come together: {other:?}"),
+        }
+    }
+    let counts = &raw["meta"]["buildings"]["counts"];
+    let n = |k: &str| counts[k].as_u64().unwrap();
+    assert_eq!((stated, levels_only, neither), (n("heightOnly") + n("both"), n("levelsOnly"), n("neither")));
+    assert!(levels_only > 7000 && neither > 3000, "{levels_only} with levels alone, {neither} with neither");
+
+    // the loader: a stated height is the building's; an unstated one is the
+    // loader's own fallback, from the file's levels and the footprint's area.
+    for b in &city.buildings {
+        let r = by_id[&b.id];
+        assert_eq!(b.source, BuildingSource::Extract);
+        assert_eq!(b.tags.height, r.get("height").and_then(Value::as_f64), "building {}", b.id);
+        assert_eq!(b.tags.levels, r.get("levels").and_then(Value::as_f64), "building {}", b.id);
+        if let Some(h) = b.tags.height {
+            assert_eq!(b.height, h.max(3.0) as f32, "building {}", b.id);
+        }
+        assert!(b.height >= 3.0 && b.ring.len() >= 3);
+    }
+
+    // the tall-building table: every row with an id is a record, drawn to the
+    // row's roof where it has one and to its published figure otherwise.
+    let table: Value = serde_json::from_slice(&std::fs::read(p.repo_root.join("scripts/world-data/cities/sydney.tall-buildings.json")).unwrap()).unwrap();
+    let rows = table["buildings"].as_array().unwrap();
+    let mut applied = 0;
+    for row in rows {
+        let Some(osm) = row["osm"].as_str() else { continue };
+        let id = osm.strip_prefix("way/").map(str::to_string).unwrap_or_else(|| format!("r{}", osm.trim_start_matches("relation/")));
+        let r = by_id.get(&id).unwrap_or_else(|| panic!("{} ({osm}) is not a building of the file", row["name"]));
+        let want = row.get("roofHeightM").and_then(Value::as_f64).unwrap_or_else(|| row["publishedHeightM"].as_f64().unwrap());
+        assert_eq!((r["height"].as_f64(), r["heightSource"].as_str()), (Some(want), Some("override")), "{}", row["name"]);
+        assert!(want >= 150.0, "{} at {want} m", row["name"]);
+        applied += 1;
+    }
+    assert_eq!(applied, records.iter().filter(|r| r["heightSource"] == "override").count());
+    assert!(applied >= 35, "{applied} rows applied");
+    let tallest = city.buildings.iter().map(|b| b.height).fold(0.0f32, f32::max);
+    assert!((250.0..320.0).contains(&tallest), "the tallest building stands {tallest} m");
+
+    // parts are kept apart and point at a record (or at none).
+    let parts = raw["buildingParts"].as_array().unwrap();
+    assert_eq!(parts.len() as u64, raw["meta"]["counts"]["buildingParts"].as_u64().unwrap());
+    assert!(parts.len() > 500);
+    for part in parts {
+        assert!(part["of"].is_null() || by_id.contains_key(&RecordId::deserialize_key(&part["of"])), "part {} of {}", part["id"], part["of"]);
+    }
 }
 
 #[test]
