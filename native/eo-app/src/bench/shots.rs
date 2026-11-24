@@ -587,16 +587,42 @@ pub fn pose_json(gf: &GeoFrame, world: &World, cam: &Camera, look_at: Option<DVe
     })
 }
 
-/// The frame's conversion, for the manifest.
-pub fn frame_json(gf: &GeoFrame) -> Value {
+/// The frame's conversion, for the manifest: the projection and the vertical
+/// rule in the loaded city's own terms (its extract's name; its elevation
+/// grid's datum and where mean sea level lies above it).
+pub fn frame_json(gf: &GeoFrame, world: &World) -> Value {
     json!({
-        "projection": "sf-city.json meta: x = (lon - center.lon) * metersPerDegreeLon * ground_plan_scale, z = (center.lat - lat) * metersPerDegreeLat * ground_plan_scale",
+        "projection": projection_text(&world.paths.city),
         "center_lat": gf.plan.center_lat, "center_lon": gf.plan.center_lon,
         "meters_per_degree_lat": gf.plan.m_per_deg_lat, "meters_per_degree_lon": gf.plan.m_per_deg_lon,
         "ground_plan_scale": gf.scale, "height_scale": gf.height_scale,
-        "vertical": format!("game y = alt_msl + ({:.2}) (mean sea level in game y; the elevation grid is NAVD88, mean sea level {:.3} m above NAVD88) + the drawn ground's lift over the surveyed ground there (heights above mean sea level x {}): a height above the surveyed ground is kept over the drawn ground", eo_data::SEA_LEVEL_Y, eo_data::SEA_LEVEL_Y - eo_data::NAVD88_TO_GAME_Y, gf.height_scale),
+        "vertical": vertical_text(datum_name(&world.elevation), eo_data::SEA_LEVEL_Y - world.elevation.datum_to_game_y, gf.height_scale),
         "look_at": "camera = target - range * forward on the WGS84 ellipsoid, forward = (sin tilt sin heading east, sin tilt cos heading north, -cos tilt up); both points converted, the game camera looks at the target",
     })
+}
+
+/// The manifest's projection sentence: the city's extract (`<id>-city.json`)
+/// holds the centre and the metres per degree.
+fn projection_text(city: &eo_data::CityId) -> String {
+    format!("{city}-city.json meta: x = (lon - center.lon) * metersPerDegreeLon * ground_plan_scale, z = (center.lat - lat) * metersPerDegreeLat * ground_plan_scale")
+}
+
+/// The vertical datum a loaded grid's header names (`verticalDatum`: NAVD88
+/// for San Francisco, AHD for Sydney). A header that names none is San
+/// Francisco's version alone (`ElevationGrid::decode` requires the name
+/// under the city-neutral one), whose datum is NAVD88.
+fn datum_name(grid: &eo_data::ElevationGrid) -> &str {
+    grid.meta.vertical_datum.as_deref().unwrap_or("NAVD88")
+}
+
+/// The manifest's vertical sentence: `msl_above_datum_m` is mean sea level
+/// above the grid's datum (game y of mean sea level less game y of the
+/// datum's zero, `ElevationGrid::datum_to_game_y`).
+fn vertical_text(datum: &str, msl_above_datum_m: f64, height_scale: f64) -> String {
+    format!(
+        "game y = alt_msl + ({:.2}) (mean sea level in game y; the elevation grid is {datum}, mean sea level {msl_above_datum_m:.3} m above {datum}) + the drawn ground's lift over the surveyed ground there (heights above mean sea level x {height_scale}): a height above the surveyed ground is kept over the drawn ground",
+        eo_data::SEA_LEVEL_Y
+    )
 }
 
 /// A file shot resolved: the camera and what the manifest records of the pose.
@@ -624,7 +650,7 @@ pub fn resolve(spec: &Spec, world: &World, gf: &GeoFrame, args: &Args, aspect: f
                     "camera": point(clat, clon, calt, &c),
                     "input": { "range_m": range, "heading_deg": heading, "tilt_deg": tilt, "fov_deg": spec.fov },
                     "in_game": { "range_m": eye.distance(at), "horizontal_m": h, "heading_deg": compass(yaw), "tilt_deg": 90.0 + pitch.to_degrees() },
-                    "frame": frame_json(gf),
+                    "frame": frame_json(gf, world),
                 }),
             );
             (cam, Some(at))
@@ -1275,6 +1301,48 @@ pub fn run(io: &mut Io, mode: Mode, dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// San Francisco's manifest text is what it always was, character for
+    /// character: its extract's name, NAVD88 and mean sea level 0.969 m above
+    /// it (the offset its header gives is the constant, to the bit:
+    /// eo-data tests/real_data.rs).
+    #[test]
+    fn san_franciscos_manifest_names_its_file_and_datum_as_before() {
+        assert_eq!(
+            projection_text(&eo_data::CityId::sf()),
+            "sf-city.json meta: x = (lon - center.lon) * metersPerDegreeLon * ground_plan_scale, z = (center.lat - lat) * metersPerDegreeLat * ground_plan_scale"
+        );
+        for height_scale in [1.0, 1.3] {
+            // the sentence as it was built before the datum came from the loaded grid.
+            let before = format!("game y = alt_msl + ({:.2}) (mean sea level in game y; the elevation grid is NAVD88, mean sea level {:.3} m above NAVD88) + the drawn ground's lift over the surveyed ground there (heights above mean sea level x {}): a height above the surveyed ground is kept over the drawn ground", eo_data::SEA_LEVEL_Y, eo_data::SEA_LEVEL_Y - eo_data::NAVD88_TO_GAME_Y, height_scale);
+            assert_eq!(vertical_text("NAVD88", eo_data::SEA_LEVEL_Y - eo_data::NAVD88_TO_GAME_Y, height_scale), before);
+            assert!(before.contains("alt_msl + (-0.55) (mean sea level in game y; the elevation grid is NAVD88, mean sea level 0.969 m above NAVD88)"), "{before}");
+        }
+    }
+
+    /// Sydney's manifest names its own extract and the datum its elevation
+    /// header names (AHD, whose zero is mean sea level), read from the file.
+    #[test]
+    fn sydneys_manifest_names_its_own_file_and_datum() {
+        let sydney = eo_data::CityId::parse(eo_data::city::SYDNEY).unwrap();
+        assert!(projection_text(&sydney).starts_with("sydney-city.json meta: x = (lon - center.lon) * metersPerDegreeLon"));
+        let grid = sydney_grid();
+        assert_eq!(datum_name(&grid), "AHD");
+        let text = vertical_text(datum_name(&grid), eo_data::SEA_LEVEL_Y - grid.datum_to_game_y, 1.0);
+        assert!(text.contains("the elevation grid is AHD, mean sea level 0.000 m above AHD"), "{text}");
+        assert!(!text.contains("NAVD88") && !projection_text(&sydney).contains("sf-"), "{text}");
+    }
+
+    fn repo_root() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("native/eo-app is two levels down").to_path_buf()
+    }
+
+    /// Sydney's elevation grid as its file holds it (decoded, at ground scale 1).
+    fn sydney_grid() -> eo_data::ElevationGrid {
+        let path = repo_root().join("public/data/sydney/sydney-elevation.bin.gz");
+        eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&path).unwrap()).unwrap()
+    }
+
     use eo_data::groundscale;
     use eo_data::roof_colours::PlanFrame;
     use eo_landmarks::data::LandmarksJs;

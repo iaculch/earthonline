@@ -651,6 +651,24 @@ static DEVICE_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 
 /// Segments the budget check enforces (median frame total).
 const STANDARD_SEGMENTS: &[&str] = &["street_walk", "elevated_sweep", "authored_street", "kit_street", "sidewalk_walk"];
+/// The same for a city with no named places (`city_segments`): the standard
+/// paths it has.
+const CITY_STANDARD_SEGMENTS: &[&str] = &["street_walk", "elevated_sweep"];
+
+/// The paths the budget check enforces on `city`: San Francisco's list for
+/// a city with named places, else the city's own standard paths, so the
+/// budget line never lists a path the city cannot run.
+fn standard_segments(city: &eo_data::CityId) -> &'static [&'static str] {
+    if city.has(eo_data::city::Pack::NamedPlaces) { STANDARD_SEGMENTS } else { CITY_STANDARD_SEGMENTS }
+}
+
+/// What a bench report says of its city: nothing for the default city (San
+/// Francisco's report and output are what they always were, and a report
+/// without the key is San Francisco's), else the city's id.
+fn report_city(city: &eo_data::CityId) -> Option<&str> {
+    (city.as_str() != eo_data::city::DEFAULT).then_some(city.as_str())
+}
+
 
 /// The budget check's verdict: "not run" when none of `STANDARD_SEGMENTS` ran,
 /// else PASS or FAIL over the ones that did.
@@ -933,6 +951,12 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
     let streamed_ms = process_start.elapsed().as_secs_f64() * 1e3;
     let ms = models.stats.clone();
     let kit_at_start = models.kit.as_ref().map(|k| (k.stats.clone(), k.arena_use()));
+    // the paths the budget check enforces on this city, and (another city than the default)
+    // the city, first on the output and in the report.
+    let standard = standard_segments(&world.paths.city);
+    if let Some(id) = report_city(&world.paths.city) {
+        println!("city: {id} ({})", world.paths.city.display_name());
+    }
     println!(
         "models: {} resident ({} from cache, {} cooked from GLB, {} failed), {:.2} M triangles; kit maps baked in {:.0} ms; models and the first path's kit packs resident {:.0} ms after process start (first frame at {:.0} ms, settle {:.0} ms)",
         ms.resident,
@@ -1845,7 +1869,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
             "shortest_wait_after_taken_spike_ms": if min_wait_after.is_finite() { json!(min_wait_after) } else { json!(null) },
             "prepays_charged_to_their_frame": charged,
         });
-        if STANDARD_SEGMENTS.contains(&seg.name) {
+        if standard.contains(&seg.name) {
             standard_ran.push(seg.name);
             if tot_med >= budget_ms {
                 budget_failures.push(format!("{} median {tot_med:.3} ms", seg.name));
@@ -2174,7 +2198,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
             "process_start_to_first_path_settled": streamed_ms,
         },
         "segments": seg_reports,
-        "budget_check": { "budget_ms": budget_ms, "enforced_on": STANDARD_SEGMENTS, "ran": standard_ran, "verdict": budget_verdict(&standard_ran, &budget_failures), "rule": "median frame total (CPU pump+encode+submit + GPU) under the budget", "failures": budget_failures },
+        "budget_check": { "budget_ms": budget_ms, "enforced_on": standard, "ran": standard_ran, "verdict": budget_verdict(&standard_ran, &budget_failures), "rule": "median frame total (CPU pump+encode+submit + GPU) under the budget", "failures": budget_failures },
         // every path's worst frame against the budget (enforced with --check-max).
         "max_check": { "budget_ms": budget_ms, "enforced": args.perf.check_max, "failures": max_failures },
     });
@@ -2223,6 +2247,10 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         "model_arena": models.model_arena_use(),
         "model_slots_all": [set.vertex_capacity, set.index_capacity],
     });
+    // the city, for any but the default (a report without the key is San Francisco's).
+    if let Some(id) = report_city(&world.paths.city) {
+        out["city"] = json!(id);
+    }
     // the quality tier and the budget the checks used; every lighting option.
     out["settings"]["quality"] = json!(args.quality.name());
     out["settings"]["budget_ms"] = json!(budget_ms);
@@ -2266,9 +2294,9 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
     audio.final_report(); // audio
     if standard_ran.is_empty() {
         // nothing it enforces ran: no verdict (a PASS here would claim paths that were not measured)
-        println!("budget check: not run (none of {STANDARD_SEGMENTS:?} ran) {budget_note}");
+        println!("budget check: not run (none of {standard:?} ran) {budget_note}");
     } else if budget_failures.is_empty() {
-        println!("budget check: PASS (median frame total under {budget_ms} ms on {standard_ran:?} of {STANDARD_SEGMENTS:?}) {budget_note}");
+        println!("budget check: PASS (median frame total under {budget_ms} ms on {standard_ran:?} of {standard:?}) {budget_note}");
     } else {
         println!("budget check: FAIL {budget_failures:?} {budget_note}");
     }
@@ -2707,6 +2735,35 @@ mod named_place_gate_tests {
             "bench: city sydney has no bench path named city_overview, drive (--segments); its paths are street_walk, elevated_sweep"
         );
         assert_eq!(no_such_segments(&CityId::sf(), &["no_such_path".to_string()], &[]), "bench: city sf has no bench path named no_such_path (--segments); its paths are none");
+    }
+}
+
+#[cfg(test)]
+mod city_measure_tests {
+    use super::*;
+    use eo_data::CityId;
+
+    /// San Francisco's budget list is the five paths it always was; a city
+    /// without named places (Sydney, the fixture) is held on the standard
+    /// paths it has, so its budget line lists none of San Francisco's.
+    #[test]
+    fn the_budget_check_lists_the_citys_own_standard_paths() {
+        assert_eq!(standard_segments(&CityId::sf()), ["street_walk", "elevated_sweep", "authored_street", "kit_street", "sidewalk_walk"]);
+        assert_eq!(STANDARD_SEGMENTS, ["street_walk", "elevated_sweep", "authored_street", "kit_street", "sidewalk_walk"]);
+        for id in [eo_data::city::SYDNEY, eo_data::fixture::CITY_ID, "testville"] {
+            let own = standard_segments(&CityId::parse(id).unwrap());
+            assert_eq!(own, ["street_walk", "elevated_sweep"], "{id}");
+            assert!(own.iter().all(|n| STANDARD_SEGMENTS.contains(n)), "{id}: a standard path is one of the budget's");
+        }
+    }
+
+    /// The report carries the city for any but the default: San Francisco's
+    /// report has no such key and its output no such line.
+    #[test]
+    fn the_report_names_a_city_other_than_the_default() {
+        assert_eq!(report_city(&CityId::sf()), None);
+        assert_eq!(report_city(&CityId::parse(eo_data::city::SYDNEY).unwrap()), Some("sydney"));
+        assert_eq!(report_city(&CityId::parse(eo_data::fixture::CITY_ID).unwrap()), Some("fixture"));
     }
 }
 
