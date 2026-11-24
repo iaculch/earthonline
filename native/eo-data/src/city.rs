@@ -166,6 +166,25 @@ impl CityId {
         self.0.split('-').filter(|w| !w.is_empty()).map(|w| w[..1].to_uppercase() + &w[1..]).collect::<Vec<_>>().join(" ")
     }
 
+    /// The map-data part of the interface's credit line: the attributions
+    /// the city's data files require on screen, in the wording of their
+    /// NOTICE files (`public/data/<id>/*.NOTICE.txt`). San Francisco's is the
+    /// line its title has always shown. Sydney's names its four sources:
+    /// OpenStreetMap (roads, buildings, shore), the Copernicus DEM (ground),
+    /// the Sydney Harbour seabed compilation (CC BY 3.0, with the note that
+    /// the data were changed) and ESA WorldCover (land cover). A city this
+    /// build holds no credit for gets the OpenStreetMap part alone: its
+    /// extract is the one file every city has. The avatars', walks' and
+    /// sounds' part of the line is the interface's own (eo-ui
+    /// `screens::SHARED_CREDIT`).
+    pub fn map_credit(&self) -> &'static str {
+        match self.0.as_str() {
+            DEFAULT => SF_MAP_CREDIT,
+            SYDNEY => SYDNEY_MAP_CREDIT,
+            _ => OSM_MAP_CREDIT,
+        }
+    }
+
     /// Where the city's players start, where this build names the place
     /// (`Pack::NamedPlaces`): San Francisco's spawn near Folsom and 4th,
     /// surveyed metres (x east, z south) at 1:1. None for every other city:
@@ -315,6 +334,19 @@ impl Pack {
 /// this list when its content ships.
 pub const SYDNEY_PACKS: &[Pack] = &[];
 
+/// The OpenStreetMap attribution every city's extract requires (ODbL 1.0).
+pub const OSM_MAP_CREDIT: &str = "Map data \u{a9} OpenStreetMap contributors";
+/// San Francisco's map-data credit ([`CityId::map_credit`]).
+pub const SF_MAP_CREDIT: &str = "Map data \u{a9} OpenStreetMap contributors \u{b7} DataSF";
+/// Sydney's map-data credit ([`CityId::map_credit`]): the attribution lines
+/// of `public/data/sydney/sydney-city.NOTICE.txt`,
+/// `sydney-elevation.NOTICE.txt` (the Copernicus DEM notice in full; the
+/// seabed compilation by authors, year, title, publisher and DOI, with the
+/// change note CC BY 3.0 asks for) and `sydney-land-cover.NOTICE.txt`. The
+/// test `sydneys_credit_is_its_notices_wording` reads the files and holds
+/// each part to them.
+pub const SYDNEY_MAP_CREDIT: &str = "Map data \u{a9} OpenStreetMap contributors \u{b7} Ground: produced using Copernicus WorldDEM-30 \u{a9} DLR e.V. 2010-2014 and \u{a9} Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved \u{b7} Seabed: Wilson, K. M.; Power, H. E. (2018): Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10m gridsize. PANGAEA, https://doi.org/10.1594/PANGAEA.885014, CC BY 3.0, resampled and cut \u{b7} Land cover: \u{a9} ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, CC BY 4.0";
+
 static PACKS: OnceLock<&'static [Pack]> = OnceLock::new();
 
 /// The content packs of this process's city, resolved once: the resolved
@@ -342,6 +374,13 @@ pub fn name() -> String {
 pub fn display_name() -> &'static str {
     static NAME: OnceLock<String> = OnceLock::new();
     NAME.get_or_init(|| CITY.get().cloned().or_else(|| requested().ok()).unwrap_or_else(CityId::sf).display_name())
+}
+
+/// The map-data credit of this process's city ([`CityId::map_credit`]), for
+/// the interface: resolved once, as [`display_name`].
+pub fn map_credit() -> &'static str {
+    static CREDIT: OnceLock<&'static str> = OnceLock::new();
+    CREDIT.get_or_init(|| CITY.get().cloned().or_else(|| requested().ok()).unwrap_or_else(CityId::sf).map_credit())
 }
 
 /// How far the sea is drawn past the terrain grid on each compass side, in
@@ -659,6 +698,50 @@ mod tests {
         if requested().is_ok_and(|c| c == CityId::sf()) {
             assert_eq!(display_name(), "San Francisco");
         }
+    }
+
+    /// San Francisco's credit is the line its title has always shown; a city
+    /// with no credit of its own gets the OpenStreetMap part alone, and never
+    /// San Francisco's survey source.
+    #[test]
+    fn the_map_credit_is_the_citys_own() {
+        assert_eq!(CityId::sf().map_credit(), "Map data \u{a9} OpenStreetMap contributors \u{b7} DataSF");
+        for id in [crate::fixture::CITY_ID, "new-york"] {
+            assert_eq!(CityId::parse(id).unwrap().map_credit(), "Map data \u{a9} OpenStreetMap contributors", "{id}");
+        }
+        let sydney = CityId::parse(SYDNEY).unwrap().map_credit();
+        assert!(sydney.starts_with(OSM_MAP_CREDIT) && !sydney.contains("DataSF"), "{sydney}");
+        if std::env::var_os(ENV).is_none() {
+            assert_eq!(map_credit(), SF_MAP_CREDIT);
+        }
+    }
+
+    /// Each part of Sydney's credit is the attribution its NOTICE files
+    /// record, read from the files: OpenStreetMap, the Copernicus DEM notice
+    /// whole, the seabed compilation's citation and licence with the change
+    /// note, and ESA WorldCover's line.
+    #[test]
+    fn sydneys_credit_is_its_notices_wording() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public/data/sydney");
+        let notice = |name: &str| {
+            let text = std::fs::read_to_string(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}"));
+            // one line of words: the notices wrap at a column
+            text.split_whitespace().collect::<Vec<_>>().join(" ")
+        };
+        let credit = SYDNEY_MAP_CREDIT;
+        let (city, elevation, land_cover) = (notice("sydney-city.NOTICE.txt"), notice("sydney-elevation.NOTICE.txt"), notice("sydney-land-cover.NOTICE.txt"));
+        let osm = "\u{a9} OpenStreetMap contributors";
+        assert!(city.contains(&format!("Attribution: {osm}")) && credit.contains(osm));
+        let copernicus = "produced using Copernicus WorldDEM-30 \u{a9} DLR e.V. 2010-2014 and \u{a9} Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved";
+        assert!(elevation.contains(copernicus) && credit.contains(copernicus));
+        let seabed = "Wilson, K. M.; Power, H. E. (2018): Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10m gridsize. PANGAEA, https://doi.org/10.1594/PANGAEA.885014";
+        assert!(elevation.contains(seabed) && credit.contains(seabed));
+        assert!(elevation.contains("CC BY 3.0 requires this credit and a note that the data were changed (resampled, cut)") && credit.contains("CC BY 3.0, resampled and cut"));
+        let worldcover = "\u{a9} ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium";
+        assert!(land_cover.contains(&format!("Attribution: {worldcover}")) && credit.contains(worldcover));
+        assert!(land_cover.contains("(CC BY 4.0)") && credit.ends_with("CC BY 4.0"));
+        // nothing of another city's sources
+        assert!(!credit.contains("DataSF"));
     }
 
     #[test]
