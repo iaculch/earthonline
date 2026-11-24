@@ -237,7 +237,21 @@ move to a newer extract are in
 
 | File | Contents | Licence |
 | --- | --- | --- |
-| `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); no buildings yet | ODbL 1.0 (OSM) |
+| `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn | ODbL 1.0 (OSM) |
+| `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (OSM) |
+| `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the `piers` and `pierLines` layers of the citywide map, and no other layer of it | ODbL 1.0 (OSM) |
+
+One tracked input is made by hand, not built:
+
+| File | Contents | Source and status |
+| --- | --- | --- |
+| `scripts/world-data/cities/sydney.tall-buildings.json` | Heights of the completed buildings of 150 m and over in the extent, keyed by OpenStreetMap id; read before the OpenStreetMap height tags when `sydney-city.json.gz` is built | Published heights from Wikipedia's "List of tallest buildings in Sydney" (figures only; the article's text is CC BY-SA 4.0 and none is copied) and a few roof heights from OpenStreetMap height tags; each row names its source and the date checked. **NEEDS OWNER REVIEW** |
+
+A building's height comes from the table, then the outline's own height
+tag, then the height tag of a `building:part` within the outline; where
+none states one the record has no height and the loader applies its own
+fallback, so no storey height is in the builder or the file. The counts by
+rule and the table's SHA-256 are in `sydney-city.NOTICE.txt`.
 
 The OpenStreetMap input is a dated regional extract, not the Overpass API.
 The land boundary is derived from OpenStreetMap water polygons, because

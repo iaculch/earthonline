@@ -92,10 +92,26 @@ sources under `meta.sources`.
 - **OpenStreetMap**: © OpenStreetMap contributors, Open Database License
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. Used in
   `sf-city.json.gz`, `sf-lots-parks.json.gz`, `sf-map-citywide.json.gz`,
-  `building-metadata/` and `sydney/sydney-city.json.gz`. These are
-  Derivative Databases of OpenStreetMap and are offered under the ODbL;
-  publishing a modified version of them obliges you to publish it under the
-  ODbL too. The ODbL does not apply to the code.
+  `building-metadata/`, `sydney/sydney-city.json.gz`,
+  `sydney/sydney-lots-parks.json.gz` and
+  `sydney/sydney-map-citywide.json.gz`. These are Derivative Databases of
+  OpenStreetMap and are offered under the ODbL; publishing a modified
+  version of them obliges you to publish it under the ODbL too. The ODbL
+  does not apply to the code.
+- **Sydney tall-building heights**
+  (`scripts/world-data/cities/sydney.tall-buildings.json`, read into
+  `sydney/sydney-city.json.gz`): a hand-made table of the heights of the
+  buildings of 150 m and over in Sydney's extent, keyed by OpenStreetMap
+  id. The published figures were read from Wikipedia, "List of tallest
+  buildings in Sydney",
+  https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Sydney
+  (retrieved 2026-11-23; the article's text is CC BY-SA 4.0), and a few
+  roof heights from OpenStreetMap height tags (ODbL 1.0, as above). Only
+  heights, which are facts, were taken; no text, table layout or image of
+  the article is copied. The table's status is NEEDS OWNER REVIEW: the use
+  of this source awaits the owner's decision. Each row names its source
+  and the date it was checked, and `sydney-city.NOTICE.txt` records the
+  table's SHA-256.
 - **DataSF**, City and County of San Francisco: Open Data Commons Public
   Domain Dedication and License (PDDL) 1.0. Building Footprints
   (`ynuv-fyni`), SF Shoreline and Islands, Stormwater inlets, drains and
