@@ -9,6 +9,7 @@
     "assets:lock:merge": "node scripts/assets/build-lock.mjs --merge",
     "assets:push": "node scripts/assets/assets-push.mjs",
     "assets:pull": "node scripts/assets/assets-pull.mjs",
-    "verify:asset-lock": "node scripts/verify/verify-asset-lock.mjs"
+    "verify:asset-lock": "node scripts/verify/verify-asset-lock.mjs",
+    "verify:city-data": "python3 -I scripts/verify/verify-city-data.py"
   }
 }
