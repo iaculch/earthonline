@@ -1329,9 +1329,23 @@ fn settle(g: &mut Offscreen, world: &World, props: &mut crate::props::PropsRunti
     Ok(t.elapsed().as_secs_f64() * 1e3)
 }
 
+/// A session the server refused, as an error: no wait changes a refusal
+/// (the client asks no more once it is denied). The reason is the one the
+/// client printed when the refusal came (`eo_net::client`: the server's own
+/// city, ground plan or structures); this names it in a word.
+fn refused(sessions: &[&mut NetSession]) -> Result<()> {
+    for s in sessions {
+        if let Phase::Denied(reason) = s.client.status().phase {
+            anyhow::bail!("the server at {} refused this client ({}); not joined", s.client.config().server, eo_server::deny_label(reason));
+        }
+    }
+    Ok(())
+}
+
 fn wait_joined(sessions: &mut [&mut NetSession], timeout_s: f64) -> Result<f64> {
     let t = Instant::now();
     while !sessions.iter().all(|s| s.joined()) {
+        refused(sessions)?;
         if t.elapsed().as_secs_f64() > timeout_s {
             let st: Vec<String> = sessions.iter().map(|s| format!("{:?}", s.client.status().phase)).collect();
             anyhow::bail!("not joined after {timeout_s} s: {st:?}");
