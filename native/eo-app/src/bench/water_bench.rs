@@ -220,7 +220,11 @@ pub fn bay_segment(world: &World, frames: usize, aspect: f32, far: f32) -> Optio
 
 /// A shallow dive off the Ferry Building. Check the local shore and bed so
 /// the capture and the interactive fly camera start inside navigable water.
+/// The place is San Francisco's (`Pack::NamedPlaces`): None for a city without it.
 pub(crate) fn dive_camera(world: &World, aspect: f32, far: f32) -> Option<Camera> {
+    if !world.paths.city.has(eo_data::city::Pack::NamedPlaces) {
+        return None;
+    }
     let eye = super::on_plan(Vec3::new(FERRY_BUILDING_SURVEYED[0] + 550.0, sea() - 0.4, FERRY_BUILDING_SURVEYED[1] - 250.0));
     let field = &world.water.as_ref()?.field;
     let bed = field.press_ground(eye.x as f64, eye.z as f64, world.elevation.ground(eye.x as f64, eye.z as f64));

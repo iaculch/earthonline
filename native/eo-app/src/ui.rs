@@ -338,8 +338,13 @@ fn out_dir(args: &Args) -> PathBuf {
 }
 
 /// Direction of the Folsom Street segment nearest the spawn, oriented east
-/// (the bench's `street_walk` heading).
+/// (the bench's `street_walk` heading). A city without named places
+/// (`Pack::NamedPlaces`) has no such street: the road nearest its own spawn,
+/// whatever its name (`bench::spawn_heading`).
 fn folsom_heading(world: &World) -> Vec3 {
+    if !world.paths.city.has(eo_data::city::Pack::NamedPlaces) {
+        return crate::bench::spawn_heading(world);
+    }
     let s = glam::Vec2::from(crate::bench::spawn());
     let mut best = (f32::MAX, glam::Vec2::new(1.0, -1.0));
     for r in world.city.roads.iter().filter(|r| r.name == "Folsom Street") {

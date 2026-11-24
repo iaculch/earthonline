@@ -533,6 +533,25 @@ fn on_cpu_summary(samples: impl Iterator<Item = f64>) -> String {
 }
 
 #[cfg(test)]
+mod scene_gate_tests {
+    use super::{SCENES, no_scenes_line};
+    use eo_data::CityId;
+
+    /// San Francisco renders its scenes; a city without named places renders
+    /// none and says so once, even when it has a street of a scene's name
+    /// (Sydney has a Market Street).
+    #[test]
+    fn the_scenes_are_san_franciscos_named_places() {
+        assert_eq!(no_scenes_line(&CityId::sf()), None);
+        assert!(SCENES.iter().any(|s| s.street == "Market Street"));
+        for id in [eo_data::city::SYDNEY, eo_data::fixture::CITY_ID] {
+            let line = no_scenes_line(&CityId::parse(id).unwrap()).unwrap();
+            assert_eq!(line, format!("audio-render: city {id} has none of these scenes (their streets and anchors are San Francisco's named places); none written"));
+        }
+    }
+}
+
+#[cfg(test)]
 mod timing_tests {
     use super::on_cpu_summary;
 
@@ -586,6 +605,15 @@ const SCENES: [Scene; 5] = [
     Scene { name: "fog_morning_embarcadero", street: "The Embarcadero", at: (37.7955, -122.3937), lead_m: 25.0, drive: false, sidewalk: true, hour: 8.0, weather: eo_sky::Kind::Fog, density: 1 },
     Scene { name: "cable_powell_st", street: "Powell Street", at: (37.7880, -122.4080), lead_m: 25.0, drive: false, sidewalk: true, hour: 15.0, weather: eo_sky::Kind::Clear, density: 2 },
 ];
+
+/// What `--audio-render` says on a city with no named places
+/// (`eo_data::city::Pack::NamedPlaces`), where no scene is rendered. The gate
+/// is the pack, not the street world or a street's name: another city can
+/// have a street of the same name (Sydney has a Market Street), and the
+/// anchors below are San Francisco coordinates. None for San Francisco.
+fn no_scenes_line(city: &eo_data::CityId) -> Option<String> {
+    (!city.has(eo_data::city::Pack::NamedPlaces)).then(|| format!("audio-render: city {city} has none of these scenes (their streets and anchors are San Francisco's named places); none written"))
+}
 
 fn project(lat: f64, lon: f64) -> [f64; 2] {
     let m_lon = 111_320.0 * 37.778f64.to_radians().cos();
@@ -689,8 +717,14 @@ fn render_main(raw: &[String], k: usize, process_start: Instant) -> Result<()> {
             _ => {}
         }
     }
-    std::fs::create_dir_all(&out_dir)?;
     let paths = eo_data::DataPaths::discover()?;
+    // every scene is a named San Francisco street at a San Francisco anchor (`SCENES`,
+    // `project`): a city without named places has none of them, whatever its streets are called.
+    if let Some(line) = no_scenes_line(&paths.city) {
+        eprintln!("{line}");
+        return Ok(());
+    }
+    std::fs::create_dir_all(&out_dir)?;
     let city = Arc::new(eo_data::City::load(&paths)?);
     let elevation = Arc::new(eo_data::ElevationGrid::load(&paths)?);
     let street: Arc<eo_street::StreetWorld> = crate::streets::spawn(crate::streets::spawn_plan(), &city, &elevation).join().map_err(|_| anyhow!("street thread"))??;

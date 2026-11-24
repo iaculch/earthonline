@@ -897,11 +897,46 @@ pub fn cache_dir(args: &Args) -> Option<std::path::PathBuf> {
     Some(args.cache_dir.clone().unwrap_or_else(eo_assets::default_cache_dir))
 }
 
+/// A switch that asks for content of a pack the city has not
+/// (`eo_data::city::Pack`), as the error the run stops with before anything
+/// is loaded: the city, the pack and the switches. The dive sites and the
+/// underwater start are San Francisco's named places (the cove off the Ferry
+/// Building, Black Point, Ocean Beach); the furnished house is one of its
+/// hand-built buildings. None when the city has what is asked for (San
+/// Francisco always).
+fn missing_pack_for(city: &eo_data::CityId, args: &Args) -> Option<String> {
+    use eo_data::city::Pack;
+    if (args.dive_site.is_some() || args.start_underwater) && !city.has(Pack::NamedPlaces) {
+        return Some(format!("city {city} has no dive site: --dive-site and --start-underwater start at San Francisco's named places (Pack::NamedPlaces), which this city has not"));
+    }
+    if args.beaver_house && !city.has(Pack::HandBuiltBuildings) {
+        return Some(format!("city {city} has no furnished house: --beaver-house and the --house-* switches place one of San Francisco's hand-built buildings (Pack::HandBuiltBuildings), which this city has not"));
+    }
+    None
+}
+
+/// What a run says once when the grade-separated roads are asked for
+/// (`--structures`, `--tunnels`, or the stored setting) on a city without a
+/// drawn-street contract: they are built over the street world, and it has
+/// none. None for a city with the contract (San Francisco, whose
+/// `--no-streets` leaves them out as it always did, without a line).
+fn structures_off_line(city: &eo_data::CityId, args: &Args) -> Option<String> {
+    (args.structures.is_some() && !city.has(eo_data::city::Pack::StreetContract)).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
+}
+
 pub fn load_world(args: &Args) -> Result<World> {
     // street props v2 (`--no-street-props-v2`): before anything reads the props manifest.
     eo_props::props_v2::set_street_props_v2(args.props && args.props2.street_v2);
     let street_plan = args.streets.then(streets::spawn_plan);
     let paths = DataPaths::discover()?;
+    // content of a pack this city has not: an error that names both, before any load.
+    if let Some(why) = missing_pack_for(&paths.city, args) {
+        anyhow::bail!("{why}");
+    }
+    if let Some(line) = structures_off_line(&paths.city, args) {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| eprintln!("{line}"));
+    }
     let street_maps_job = args.streets.then(|| spawn_street_maps(paths.repo_root.clone(), cache_dir(args)));
     // the detail sheet, decoded (or read from the cache) beside the load.
     let facade_job = {
@@ -1539,6 +1574,52 @@ fn city_flag(a: &[String]) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod city_pack_gate_tests {
+    use super::{missing_pack_for, parse_args_from, structures_off_line};
+    use eo_data::CityId;
+
+    fn args(line: &[&str]) -> super::Args {
+        parse_args_from(&line.iter().map(|s| s.to_string()).collect::<Vec<_>>()).unwrap()
+    }
+
+    /// San Francisco has the dive sites, the house and a street world: no
+    /// switch is refused and nothing is said.
+    #[test]
+    fn san_francisco_is_refused_nothing() {
+        let sf = CityId::sf();
+        for line in [&["--dive-site", "bay"][..], &["--dive-site", "pacific"], &["--start-underwater"], &["--beaver-house"], &["--house-furniture"], &["--structures", "--tunnels"], &[]] {
+            assert_eq!(missing_pack_for(&sf, &args(line)), None, "{line:?}");
+            assert_eq!(structures_off_line(&sf, &args(line)), None, "{line:?}");
+        }
+        assert_eq!(structures_off_line(&sf, &args(&["--structures", "--no-streets"])), None);
+    }
+
+    /// A city without the packs (Sydney, the generated fixture): the dive
+    /// switches and the house stop with one line that names the city and the
+    /// pack; the grade-separated roads are said to be off; a plain run is
+    /// refused nothing.
+    #[test]
+    fn a_city_without_the_packs_refuses_the_dive_and_the_house_by_name() {
+        for id in [eo_data::city::SYDNEY, eo_data::fixture::CITY_ID] {
+            let city = CityId::parse(id).unwrap();
+            for line in [&["--dive-site", "bay"][..], &["--dive-site", "bay-surface"], &["--dive-site", "black-point"], &["--dive-site", "pacific"], &["--start-underwater"]] {
+                let why = missing_pack_for(&city, &args(line)).unwrap_or_else(|| panic!("{id} {line:?}"));
+                assert!(why.starts_with(&format!("city {id} has no dive site")) && why.contains("Pack::NamedPlaces") && why.lines().count() == 1, "{why}");
+            }
+            for line in [&["--beaver-house"][..], &["--house-furniture"], &["--house-photo"], &["--house-mission-roof"]] {
+                let why = missing_pack_for(&city, &args(line)).unwrap_or_else(|| panic!("{id} {line:?}"));
+                assert!(why.starts_with(&format!("city {id} has no furnished house")) && why.contains("Pack::HandBuiltBuildings") && why.lines().count() == 1, "{why}");
+            }
+            assert_eq!(missing_pack_for(&city, &args(&[])), None);
+            assert_eq!(missing_pack_for(&city, &args(&["--beaver-house", "--no-beaver-house"])), None);
+            assert_eq!(structures_off_line(&city, &args(&["--structures", "--tunnels"])), Some(format!("city: {id} has no street world: --structures and --tunnels are off")));
+            assert_eq!(structures_off_line(&city, &args(&["--structures"])), Some(format!("city: {id} has no street world: --structures and --tunnels are off")));
+            assert_eq!(structures_off_line(&city, &args(&[])), None);
+        }
+    }
 }
 
 #[cfg(test)]
