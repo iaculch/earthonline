@@ -18,6 +18,8 @@ size (ground scale 1.0).
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
+| `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
+| `sydney-land-cover.bin.gz` | ESA WorldCover 10 m land-cover classes over the elevation grid | CC BY 4.0 | `sydney-land-cover.NOTICE.txt` |
 
 Files derived from OpenStreetMap are Derivative Databases under the Open
 Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/). Any
@@ -30,21 +32,25 @@ Python 3, standard library only. From the repository root:
 
 ```sh
 python3 -I scripts/world-data/fetch-sources.py --city sydney   # raw inputs into external/world-data/sydney/raw/
-python3 -I scripts/world-data/build-city.py --city sydney      # every file here, with its NOTICE
+python3 -I scripts/world-data/build-city.py --city sydney      # the three .json.gz files, each with its NOTICE
+python3 -I scripts/world-data/build-terrain.py --city sydney   # elevation and land cover, each with its NOTICE
 ```
+
+`build-terrain.py` reads the land rings from the built `sydney-city.json.gz`,
+so it runs second, and again whenever the city file changes.
 
 `fetch-sources.py` downloads each raw input named in
 `scripts/world-data/cities/sydney.sources.lock.json` and checks its size and
-SHA-256 against the lock. `build-city.py` checks them again before it reads
+SHA-256 against the lock. Each builder checks them again before it reads
 anything and refuses a file that differs. Raw inputs are never committed;
 `external/` is git-ignored. Where Python has no certificate store, point
 `SSL_CERT_FILE` at a bundle; TLS verification is never turned off.
 
 The same inputs give the same bytes: nothing reads the clock, keys are
 sorted, the gzip header carries no name or time. Each NOTICE records the
-SHA-256 of the gzip file and of the JSON inside it. The JSON digest holds on
+SHA-256 of the gzip file and of the JSON (or binary container) inside it. The inner digest holds on
 any machine; the gzip digest holds wherever the zlib library compresses the
-same way (it is the one to compare first, and the JSON digest settles a
+same way (it is the one to compare first, and the inner digest settles a
 difference).
 
 After a rebuild, run the tests that read the files:
@@ -54,6 +60,8 @@ cd native
 cargo test --release -p eo-data --test sydney_city
 cargo test --release -p eo-water --test sydney_shoreline
 cargo test --release -p eo-landmarks --test sydney_areas
+cargo test --release -p eo-data --test sydney_terrain
+cargo test --release -p eo-water --test sydney_terrain
 ```
 
 `build-city.py --only city` (or `lots-parks`, `map-citywide`) builds one
@@ -83,6 +91,53 @@ nothing of it. Then either:
   rebuilt files and their NOTICE files together, and read the builder's
   shoreline self-check and the two tests above before you do: a new extract
   is new data.
+
+## Elevation
+
+`sydney-elevation.bin.gz` is the container the game reads for any city
+(`ElevationGrid` in `native/eo-data/src/lib.rs`): a JSON header, then two
+planes of centimetres above the vertical datum. The grid is the whole 8 m
+cells inside the extent plus 1,500 m, the reach of the land rings. Each cell
+has one plane: a ground height if the engine's shoreline rule calls the
+cell's centre land on the city file's rings, a seabed height if not. The
+grid and the rings therefore agree in every cell, and
+`native/eo-water/tests/sydney_terrain.rs` checks it through the engine's own
+oracle.
+
+**The datum** is the Australian Height Datum, whose zero is mean sea level
+(1966 to 1968, at thirty tide gauges), so the header's `mslAboveDatumM` is 0.
+The seabed is in AHD as published. The ground comes from heights above the
+EGM2008 geoid and is taken as AHD with no conversion; the difference is
+small beside the ground's own error.
+
+**The ground is an estimate.** No surveyed terrain of Sydney is cleared for a
+tracked file yet, so the ground is made from Copernicus GLO-30, a 30 m radar
+surface model that includes buildings and trees. The builder takes roofs
+(from the OpenStreetMap buildings) and tree canopy (from the land cover) off
+each pixel, trusts the open pixels, lets the others in by how plausible they
+are, and never lets the ground stand above the surface. Under the towers of
+the centre the pixels say almost nothing about the ground; a ridge or a
+valley wholly under tall buildings is not in the file. The NOTICE gives the
+method, every assumed number and the result at named spot heights that were
+written into `scripts/world-data/cities/sydney.json` before the first build.
+A spot the grid misses keeps its place there with a `miss` note.
+
+**The seabed** is the Sydney Harbour 10 m compilation (Wilson and Power,
+2018), read only where the compilation is itself below the water; water
+cells it does not sound (under wharves, mostly) take the depth of their
+neighbours. It is not for navigation.
+
+**A local-only variant.** The same compilation also carries land heights,
+drawn from lidar that this project has not cleared for a tracked file.
+`build-terrain.py --city sydney --local-ground` writes a second grid that
+uses them, to the git-ignored `external/world-data/sydney/local/`, with a
+`localOnly` line in its header. It is for looking at on your own machine.
+Never copy it into this directory and never commit it. Reading the NSW
+Spatial Services 5 m model directly is not built.
+
+`sydney-land-cover.bin.gz` is ESA WorldCover's pixels, unchanged, cut to the
+elevation grid and two pixels more on each side (`LandCover` in the same
+Rust file).
 
 ## What `sydney-city.json.gz` holds
 
@@ -198,3 +253,6 @@ The builder checks the rings against a mirror of the engine's land test
 and named probe points fixed before the first build
 (`scripts/world-data/cities/sydney.json`); `native/eo-water/tests/sydney_shoreline.rs`
 checks the same probes through the engine's own oracle.
+`native/eo-data/tests/sydney_terrain.rs` decodes the elevation grid and the
+land cover, and holds each named spot height to what the config records for
+it, a hit or a miss.

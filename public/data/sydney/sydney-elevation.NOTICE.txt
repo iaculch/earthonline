@@ -1,0 +1,120 @@
+sydney-elevation.bin.gz - Sydney ground (estimated) and seabed elevation, 8 m grid, AHD
+
+Source:        Copernicus DEM GLO-30 (2021 release), cloud-optimised tile S34 E151
+Source file:   https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_E151_00_DEM/Copernicus_DSM_COG_10_S34_00_E151_00_DEM.tif
+Retrieved:     2026-11-23 (server file dated Mon, 09 May 2022 15:04:28 GMT)
+Source sha256: 6e20871096986cd00fc3903ea95670a0d83860236a0e4f1360ac9ac67def485d (20882213 bytes)
+Licence:       Licence for Copernicus DEM instance COP-DEM-GLO-30-F Global 30m Full, Free & Open, https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+Attribution:   produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved - https://doi.org/10.5270/ESA-c5d3d65
+               Role: the ground plane (a surface model; heights above the EGM2008 geoid).
+
+Source:        Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10 m gridsize (Wilson and Power, 2018)
+Source file:   https://store.pangaea.de/Publications/WilsonK_etal_2018/Sydney.zip
+Retrieved:     2026-11-24 (server file dated Mon, 15 Jan 2018 15:47:06 GMT)
+Source sha256: 514a968bfce1d1faa04a2ddd2556c87e81f620320813f20c2b3c3a6ceb1216fd (35529304 bytes)
+Licence:       Creative Commons Attribution 3.0 Unported (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+Attribution:   Wilson, K. M.; Power, H. E. (2018): Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10m gridsize. PANGAEA, https://doi.org/10.1594/PANGAEA.885014; described in Wilson, K. M. and Power, H. E. (2018), Scientific Data 5, 180115, https://doi.org/10.1038/sdata.2018.115 - https://doi.org/10.1594/PANGAEA.885014
+               Role: the seabed plane (grid Sydney/syd_0.0001_gcs.txt of the archive; heights in AHD).
+               Licence note: CC BY 3.0 requires this credit and a note that the data were changed (resampled, cut).
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Role: land rings and building outlines.
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Source:        ESA WorldCover 10 m 2021 v200, tile S36E150
+Source file:   https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_S36E150_Map.tif
+Retrieved:     2026-11-24 (server file dated Wed, 26 Oct 2022 12:36:50 GMT)
+Source sha256: 8948b3d8445111e00f74bb6a751421992a2680e43a3bf0644432983bd86f2de6 (20060792 bytes)
+Licence:       Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Attribution:   © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium - https://doi.org/10.5281/zenodo.7254221
+               Role: tree cover, for the ground estimate only.
+
+Produced by:   scripts/world-data/build-terrain.py (terrain-v1, container eo-elevation-grid-v2), from the lock scripts/world-data/cities/sydney.sources.lock.json
+Output sha256: 0d973e38f2953346fe6a12cc69c317ce5b207bdb71d99a4cb7cf34d6b7a6f83e (sydney-elevation.bin.gz, 994274 bytes)
+Inside sha256: a181d37c633b3a421994da9aba01dd3fa8026ac54f1ab53422a4dd55eff7a4d0 (the container inside the gzip, 3817948 bytes)
+
+Grid: 918 x 1038 cells of 8 m from x -3672, z -4152 in the city frame (x east, z south, metres
+about lat -33.866, lon 151.2085): the extent lat -33.89..-33.842, lon 151.185..151.232 plus
+1500 m, in whole cells. 715515 land cells (ground 1.00 to 101.67 m), 237369 water cells (seabed
+-46.18 to -0.50 m). Each cell has one plane: its ground or its seabed.
+
+Vertical datum: Australian Height Datum (AHD): its zero is mean sea level for 1966-1968 at thirty tide gauges
+  round the mainland coast (Geoscience Australia, 'Australian Height Datum'), so mean sea level
+  above the datum is 0 here. The seabed plane is in AHD as its source publishes it. The ground
+  plane is the surface model's EGM2008 heights taken as AHD with no conversion: no offset between
+  the two at this city was measured or applied; it is small beside the ground estimate's own
+  error.
+
+Land or water: A cell is land where the engine's shoreline rule
+(native/eo-water/src/shoreline.rs, mirrored in scripts/world-data/eo_citydata/shoreline.py)
+calls its centre land on the boundary rings of the city file; every other cell is water
+(sydney-city.json.gz, sha256 0f5bcdfbd6b05c59eb00a5beef4dc4dfb150c3ac5cbc7a1ca669a18f6ed6391c).
+The rings and the building outlines are OpenStreetMap's: to that extent this file contains
+information from OpenStreetMap, made available under the ODbL 1.0, and is offered as a
+Derivative Database of it.
+
+THE GROUND IS AN ESTIMATE, NOT A SURVEY.
+The surface model is a 30 m radar surface that includes buildings and trees. Per pixel the
+builder removes the mean roof height over the pixel's land (OpenStreetMap height tag, else
+levels x 3.2 m, else the loader's default for the footprint) and 10 m of canopy per unit of
+tree cover, and gives the result a doubt of 2 m plus 0.6 m per metre of roof removed, 0.5 m per
+metre of canopy removed and up to 6 m by the pixel's water share. A pixel the surface model
+holds at exactly zero (its own flattened water: 1518 pixels that have land by the rings,
+wharves and filled land among them) gives no estimate. The mapped roof heights understate the
+centre badly (most towers carry no height), so the ground is found from below: first the
+smoothest surface through the open pixels alone (doubt no more than 3 m: 9905 of 58640 pixels);
+then in 8 rounds every other pixel is let in by its doubt and by how far it stands above the
+ground so far (weight divided by 1 + (d / 5 m)^2: a little above is a rise in the ground, far
+above is a building; 1378 pixels end at under half their weight); last the ground is pulled
+under the surface model wherever it stands more than 1 m above it. Heights are bilinear at cell
+centres; land is nowhere below 1 m (3252 cells raised to it). Under the towers of the centre
+the pixels say almost nothing about the ground, and the surface there is carried in from the
+parks, streets and shores around it: a ridge or a valley that lies wholly under tall buildings
+is not in this file. Every number in this paragraph is this builder's assumption
+(`method.constants` in the header); none is measured.
+
+Expected error: the surface model's stated absolute vertical accuracy is under 4 m (90 %) on open ground. This
+builder expects a few metres on open and low-rise ground and 10 m or more under and between
+tall buildings, on steep ground and at cuttings and cliffs, which a 30 m pixel cannot hold.
+Named spot heights fixed before the first build (scripts/world-data/cities/sydney.json,
+terrain.spotHeights) against the built grid: 1 of 8 inside the expected range, the worst 11.4 m
+outside it.
+  Observatory Hill, by the rotunda: expected 40-44 m, built 37.3 m  -2.7 m outside
+      basis: City of Sydney 'Barani' page on Observatory Hill: 'over 40 metres above sea level'
+      (https://www.sydneybarani.com.au/sites/observatory-hill/, read 2026-11-24); the plan's
+      own figure was about 43 m.
+  Observatory Hill weather station (OpenStreetMap node 4305129698, ele=39): expected 38-40 m, built 37.7 m  -0.3 m outside
+      basis: The `ele` tag of that OpenStreetMap node in the pinned extract (ODbL).
+  Hyde Park north, by the Archibald Fountain: expected 20-25 m, built 30.7 m  +5.7 m outside
+      basis: unverified (the plan's estimate from general knowledge)
+  Circular Quay, Alfred Street forecourt: expected 2-3 m, built 2.2 m  inside
+      basis: unverified (the plan's estimate for the quay promenade)
+  Central station, Eddy Avenue forecourt: expected 18-20 m, built 13.5 m  -4.5 m outside
+      basis: unverified (the plan's estimate from general knowledge)
+  Martin Place at Macquarie Street: expected 28-32 m, built 33.8 m  +1.8 m outside
+      basis: unverified (the plan's estimate, about 30 m)
+  Milsons Point station, bridge approach: expected 20-30 m, built 30.7 m  +0.7 m outside
+      basis: unverified (the plan's estimate from general knowledge)
+  Mount Steele, Moore Park (OpenStreetMap node 5995340779, ele=60): expected 58-62 m, built 46.6 m  -11.4 m outside  [in the margin]
+      basis: The `ele` tag of that OpenStreetMap node in the pinned extract (ODbL). South of
+      the extent, inside the grid's margin.
+
+Seabed: The bathymetry bilinear at the cell centre from its cells at or below the shallowest
+depth; water cells it does not sound take the mean of their sounded neighbours, ring by ring;
+capped at the shallowest depth (-0.5 m). 227157 of 237369 water cells are read from the
+bathymetry; 10212 (under wharves, and where its shore lies inside the rings' water) are filled.
+Only cells of the compilation that are below the water are read: none of its land heights is in
+this file. Not for navigation.
+
+Copernicus DEM notices (both required wherever this file goes):
+  produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
+  GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+  The organisations in charge of the Copernicus programme by law or by delegation do not incur
+  any liability for any use of the Copernicus WorldDEM-30.
+  Anyone who passes this file on must keep these two notices and pass on the same duty.

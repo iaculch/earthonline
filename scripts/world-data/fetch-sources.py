@@ -10,7 +10,8 @@ missing one is downloaded and must match the lock, else it is refused (the
 download is kept beside it as <file>.rejected for inspection, never used).
 
 With --pin <source>: record the bytes, SHA-256 and retrieval date of that
-source in the lock, downloading it first unless it is already there. This is
+source in the lock, downloading it first unless it is already there; no other
+source is fetched or checked in that run. This is
 the only way a digest enters the lock. --retrieved gives the date a file
 already on disk was downloaded; otherwise it is today (UTC). For a file
 already on disk the server is asked (one HEAD request) for its file's size
@@ -47,6 +48,8 @@ def main():
         raise common.BuildError("--retrieved takes a date as YYYY-MM-DD")
 
     for source_id in sorted(sources):
+        if args.pin and args.pin != source_id:
+            continue  # pinning one source says nothing about the others
         entry = sources[source_id]
         path = common.source_path(city, entry)
         if args.pin == source_id:

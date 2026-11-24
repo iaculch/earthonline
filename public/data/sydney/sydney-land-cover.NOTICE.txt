@@ -1,0 +1,24 @@
+sydney-land-cover.bin.gz - Sydney land-cover classes for unmapped open ground
+
+Source:        ESA WorldCover 10 m 2021 v200, tile S36E150
+Source file:   https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_S36E150_Map.tif
+Retrieved:     2026-11-24 (server file dated Wed, 26 Oct 2022 12:36:50 GMT)
+Source sha256: 8948b3d8445111e00f74bb6a751421992a2680e43a3bf0644432983bd86f2de6 (20060792 bytes)
+Licence:       Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+Attribution:   © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium - https://doi.org/10.5281/zenodo.7254221
+               Cite as: Zanaga, D. et al., 2022. ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+               The pixels are cut from the tile and otherwise unchanged.
+
+Produced by:   scripts/world-data/build-terrain.py (terrain-v1, LCOV version 1), from the lock scripts/world-data/cities/sydney.sources.lock.json
+Output sha256: 9a2ad105016231abd22cae6931d95620313083b17f1bd230a8acebc156289e91 (sydney-land-cover.bin.gz, 66402 bytes)
+Inside sha256: e34be0974eda9ab4260a46f3f53b01707a9c6c3133f647ce0cec3c1c5322298e (the container inside the gzip, 868012 bytes)
+
+Kept: the source pixels unchanged (class codes), cut to lat -33.903750..-33.828250, lon
+151.168583..151.248417 (the elevation grid's extent and two pixels more on each side): 958 x
+906 pixels of 1/12000 degree, columns 14023..14980 and rows 9939..10844 of the tile. Class
+shares: built 46.6%, water 25.0%, tree 22.3%, grass 5.1%, bare 0.6%, wetland 0.1%, shrub 0.1%,
+crop 0.0%.
+
+The game reads a class only where no mapped polygon, car park or derived yard has claimed the
+ground; the classifier is coarse (about 9 x 8 m a pixel here) and dated 2021. The same pixels
+give the tree cover that the elevation grid's ground estimate allows for.

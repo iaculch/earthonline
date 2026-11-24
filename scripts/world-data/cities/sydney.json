@@ -54,5 +54,34 @@
       { "name": "Fort Denison, middle of the mapped island", "lat": -33.8549, "lon": 151.2255, "land": true,
         "addedAfter": "Typed after the first Fort Denison probe missed, from the island outline's own bounds." }
     ]
+  },
+  "terrain": {
+    "cellM": 8,
+    "marginM": 1500,
+    "marginNote": "The grid is the whole cells that lie inside the extent plus this margin on every side: the reach of the land rings (landApronM), so every cell is inside the rings' box and none is the sea that the engine's shoreline rule reads past it. The engine draws its ground and its sea over the grid's extent only.",
+    "groundSource": "copernicus-glo30",
+    "seabedSource": "harbour-bathymetry",
+    "landCoverSource": "esa-worldcover",
+    "seabedGrid": "Sydney/syd_0.0001_gcs.txt",
+    "spotHeights": {
+      "note": "Named points and the height expected at each, in metres above sea level, fixed on 2026-11-24 before any elevation raster was read by the builder or by its author. `expected` is [low, high]. `basis` says where the figure comes from; a figure marked 'unverified' is an estimate from general knowledge, written into the plan for this file, for which no public source was found. The builder reports the built grid against each point and never tunes to them. A spot the built grid misses keeps its place with a `miss` that says what was built (as the shoreline probes do); native/eo-data/tests/sydney_terrain.rs holds each spot to its note. A spot with `addedAfter` was typed after results were seen and is counted apart.",
+      "points": [
+        { "name": "Observatory Hill, by the rotunda", "lat": -33.8596, "lon": 151.2046, "expected": [40, 44], "basis": "City of Sydney 'Barani' page on Observatory Hill: 'over 40 metres above sea level' (https://www.sydneybarani.com.au/sites/observatory-hill/, read 2026-11-24); the plan's own figure was about 43 m.",
+          "miss": "Built 37.3 m, 2.7 m under the range: the hill is under tree cover, which the ground estimate takes 10 m of canopy off, and the surface is smoothed." },
+        { "name": "Observatory Hill weather station (OpenStreetMap node 4305129698, ele=39)", "lat": -33.8607195, "lon": 151.2050257, "expected": [38, 40], "basis": "The `ele` tag of that OpenStreetMap node in the pinned extract (ODbL).",
+          "miss": "Built 37.7 m, 0.3 m under the range." },
+        { "name": "Hyde Park north, by the Archibald Fountain", "lat": -33.8708, "lon": 151.2118, "expected": [20, 25], "basis": "unverified (the plan's estimate from general knowledge)",
+          "miss": "Built 30.7 m, 5.7 m over the range. The range was an unverified estimate; which of the two is wrong is not settled by any tracked source." },
+        { "name": "Circular Quay, Alfred Street forecourt", "lat": -33.8615, "lon": 151.2110, "expected": [2, 3], "basis": "unverified (the plan's estimate for the quay promenade)" },
+        { "name": "Central station, Eddy Avenue forecourt", "lat": -33.8822, "lon": 151.2065, "expected": [18, 20], "basis": "unverified (the plan's estimate from general knowledge)",
+          "miss": "Built 13.5 m, 4.5 m under the range. The range was an unverified estimate; which of the two is wrong is not settled by any tracked source." },
+        { "name": "Martin Place at Macquarie Street", "lat": -33.8679, "lon": 151.2125, "expected": [28, 32], "basis": "unverified (the plan's estimate, about 30 m)",
+          "miss": "Built 33.8 m, 1.8 m over the range." },
+        { "name": "Milsons Point station, bridge approach", "lat": -33.8459, "lon": 151.2118, "expected": [20, 30], "basis": "unverified (the plan's estimate from general knowledge)",
+          "miss": "Built 30.7 m, 0.7 m over the range." },
+        { "name": "Mount Steele, Moore Park (OpenStreetMap node 5995340779, ele=60)", "lat": -33.8953316, "lon": 151.2183440, "expected": [58, 62], "basis": "The `ele` tag of that OpenStreetMap node in the pinned extract (ODbL). South of the extent, inside the grid's margin.",
+          "miss": "Built 46.6 m, 11.4 m under the range: a sandhill some 100 m across, under trees, is smoothed away by a 30 m surface model and this estimate." }
+      ]
+    }
   }
 }
