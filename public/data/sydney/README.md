@@ -338,7 +338,11 @@ about visual quality.
 
 `eo-app --city sydney` and `eo-server --city sydney` start, run and end
 cleanly in every mode that ends by itself, on these files alone and with
-none of San Francisco's content. Each thing the city lacks is left out on
+none of San Francisco's content, with one exception that is not this
+city's: the local client bench (`--connect local --net-bench`) ends cleanly
+at a short length or a small size, and at its default length and size it
+loses the GPU device on the machine it was run on, as it does on San
+Francisco. Each thing the city lacks is left out on
 purpose and said once in the log. The table of modes and exit codes, the
 tests that hold it and the hand check for the windows are in
 [native/README.md](../../../native/README.md) ("First boot"). No statement
