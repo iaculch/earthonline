@@ -24,6 +24,9 @@ fn city_counts_match_meta_and_js_merge() {
     assert_eq!(c.meta.counts.roads, 62025);
     assert_eq!(c.roads.len(), c.meta.counts.roads);
     assert_eq!(c.meta.counts.detail_buildings, 28000);
+    // meta.detailBBox, read as written (nothing of San Francisco's reads it).
+    let b = c.meta.detail_bbox.expect("meta.detailBBox");
+    assert_eq!((b.min_lat, b.max_lat, b.min_lon, b.max_lon), (37.735, 37.811, -122.515, -122.365));
     assert_eq!(c.signals, c.meta.counts.signals);
     assert_eq!(c.signals, 1877);
     // fetchSfSources merge (footprint pack enabled), reproduced in node.

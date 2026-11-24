@@ -197,6 +197,10 @@ fn the_frame_is_the_files_meta_and_puts_three_stations_where_they_stand() {
     assert!(p.city.pinned_frame().is_none());
     assert_eq!((f.center_lat, f.center_lon, f.m_per_deg_lat), (-33.866, 151.2085, 110_574.0));
     assert!((f.m_per_deg_lon - 111_320.0 * (-33.866f64).to_radians().cos()).abs() < 1e-6, "{}", f.m_per_deg_lon);
+    // the file's detail extent is the window the builder cut, about the projection centre.
+    let b = city().meta.detail_bbox.expect("sydney's meta names its detail extent");
+    assert_eq!((b.min_lat, b.max_lat, b.min_lon, b.max_lon), (-33.89, -33.842, 151.185, 151.232));
+    assert!((0.5 * (b.min_lat + b.max_lat) - f.center_lat).abs() < 1e-9 && (0.5 * (b.min_lon + b.max_lon) - f.center_lon).abs() < 1e-9);
     // the site is pinned: the projection centre on a fixed UTC+11.
     assert_eq!(Site::load(&p).unwrap(), Site::SYDNEY);
     assert_eq!(Site::SYDNEY.utc_offset_hours, 11.0);

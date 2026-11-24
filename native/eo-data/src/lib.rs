@@ -297,6 +297,24 @@ pub struct CityMeta {
     pub counts: CityCounts,
     #[serde(rename = "streetDesign")]
     pub street_design: Option<StreetDesign>,
+    /// The extent the detailed records cover (`detailBBox`), in degrees;
+    /// None where the extract names none. Only the bench's overview path of
+    /// a city without named places reads it.
+    #[serde(rename = "detailBBox", default)]
+    pub detail_bbox: Option<DetailBBox>,
+}
+
+/// `meta.detailBBox` of a city extract: the detailed extent, degrees.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct DetailBBox {
+    #[serde(rename = "minLat")]
+    pub min_lat: f64,
+    #[serde(rename = "maxLat")]
+    pub max_lat: f64,
+    #[serde(rename = "minLon")]
+    pub min_lon: f64,
+    #[serde(rename = "maxLon")]
+    pub max_lon: f64,
 }
 
 #[derive(Debug, Deserialize)]
