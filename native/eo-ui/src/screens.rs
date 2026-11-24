@@ -427,22 +427,174 @@ fn title_screen(p: &mut Painter, c: &mut Ctx) {
         loading_stage(p, c, x0, content_bottom - stage_h, content_w, stage_h);
     }
 
-    // .eo-menu__credit (+ the Rocketbox avatars' credit).
+    // .eo-menu__credit (+ the Rocketbox avatars' credit): the city's own map-data credit first.
     let credit = st(Stack::TitleSans, 400, 0.6 * 16.0).tracking(0.06);
-    let cw = p.text_width(TITLE_CREDIT, credit);
+    let line = title_credit();
     let ck = c.anim(0.0, 1600.0, theme::EASE);
     let cy = h - bar * 0.5;
-    let base = p.text.baseline(credit, cy - credit.size * 0.5, 1.0);
     p.opacity = ck;
-    p.text(w - pad_x - cw, base, TITLE_CREDIT, credit, rgba(225, 235, 243, 0.34));
+    if line == TITLE_CREDIT {
+        // San Francisco's: one line, as it has always been drawn.
+        let cw = p.text_width(line, credit);
+        let base = p.text.baseline(credit, cy - credit.size * 0.5, 1.0);
+        p.text(w - pad_x - cw, base, line, credit, rgba(225, 235, 243, 0.34));
+    } else {
+        // Another city's may be longer than the screen is wide (Sydney's names four
+        // sources): broken between credits, right-aligned, centred on the bar, or
+        // standing on the screen's bottom edge where the bar is too low for the lines.
+        let lines = title_credit_lines(content_w, &mut |s| p.text_width(s, credit));
+        let line_h = credit.size * CREDIT_LINE_HEIGHT;
+        let block = line_h * lines.len() as f32;
+        let top = (cy - block * 0.5).min(h - block - credit.size * 0.5);
+        for (i, l) in lines.iter().enumerate() {
+            let cw = p.text_width(l, credit);
+            let base = p.text.baseline(credit, top + line_h * i as f32, CREDIT_LINE_HEIGHT);
+            p.text(w - pad_x - cw, base, l, credit, rgba(225, 235, 243, 0.34));
+        }
+    }
     p.opacity = 1.0;
 }
 
-/// The title's credit line (.eo-menu__credit), and (people) the credit the
+/// San Francisco's credit line (.eo-menu__credit), and (people) the credit the
 /// Rocketbox avatars' MIT licence travels with (their clips
 /// too, and the 100STYLE walks' CC BY 4.0 attribution), and (audio) the
 /// recorded sounds' (every CC BY clip is listed in native/assets/AUDIO-CREDITS.md).
+/// The title draws `title_credit()`, which is this string on San Francisco
+/// (the test `san_franciscos_credit_is_the_line_it_always_was` holds it).
 pub const TITLE_CREDIT: &str = "Map data \u{a9} OpenStreetMap contributors \u{b7} DataSF \u{b7} Avatars and motion: Microsoft Rocketbox Avatar Library \u{a9} 2020 Microsoft, MIT \u{b7} Walks: The 100STYLE Dataset - Ian Mason, CC BY 4.0 \u{b7} Sounds: Freesound contributors via FSD50K, CC0 / CC BY (AUDIO-CREDITS.md)";
+
+/// The part of the credit line every city shows: the avatars and their
+/// motion, the walks and the sounds.
+pub const SHARED_CREDIT: &str = "Avatars and motion: Microsoft Rocketbox Avatar Library \u{a9} 2020 Microsoft, MIT \u{b7} Walks: The 100STYLE Dataset - Ian Mason, CC BY 4.0 \u{b7} Sounds: Freesound contributors via FSD50K, CC0 / CC BY (AUDIO-CREDITS.md)";
+
+/// What stands between two credits of the line.
+const CREDIT_SEPARATOR: &str = " \u{b7} ";
+/// Line height of a credit broken over several lines, in text sizes.
+const CREDIT_LINE_HEIGHT: f32 = 1.3;
+
+/// The credit line of a city: its map-data credit
+/// (`eo_data::CityId::map_credit`), then the shared part.
+pub fn credit_of(map_credit: &str) -> String {
+    format!("{map_credit}{CREDIT_SEPARATOR}{SHARED_CREDIT}")
+}
+
+/// The credit line of the city this process runs, resolved once.
+pub fn title_credit() -> &'static str {
+    static LINE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    LINE.get_or_init(|| credit_of(eo_data::city::map_credit()))
+}
+
+/// The city's credit line broken for a content width (`credit_lines`), kept
+/// from frame to frame: it is broken again only when the width changes (a
+/// resized window), so a frame of the title measures and allocates nothing
+/// for it.
+fn title_credit_lines(max_w: f32, measure: &mut dyn FnMut(&str) -> f32) -> std::sync::Arc<Vec<String>> {
+    static KEPT: std::sync::Mutex<Option<(u32, std::sync::Arc<Vec<String>>)>> = std::sync::Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    match &*kept {
+        Some((w, lines)) if *w == max_w.to_bits() => lines.clone(),
+        _ => {
+            let lines = std::sync::Arc::new(credit_lines(title_credit(), max_w, measure));
+            *kept = Some((max_w.to_bits(), lines.clone()));
+            lines
+        }
+    }
+}
+
+/// `credit` broken into lines no wider than `max_w` by `measure`: between
+/// credits (at the separator) where it can, between words inside a credit
+/// that is wider than a line on its own. A word wider than a line stands
+/// alone on one. Every character is kept; a line that ends at a separator
+/// keeps none of it.
+fn credit_lines(credit: &str, max_w: f32, measure: &mut dyn FnMut(&str) -> f32) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut line = String::new();
+    for part in credit.split(CREDIT_SEPARATOR) {
+        let joined = if line.is_empty() { part.to_string() } else { format!("{line}{CREDIT_SEPARATOR}{part}") };
+        if measure(&joined) <= max_w {
+            line = joined;
+            continue;
+        }
+        if !line.is_empty() {
+            lines.push(std::mem::take(&mut line));
+        }
+        if measure(part) <= max_w {
+            line = part.to_string();
+            continue;
+        }
+        // one credit wider than a line: by words.
+        for word in part.split(' ') {
+            let joined = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if line.is_empty() || measure(&joined) <= max_w {
+                line = joined;
+            } else {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            }
+        }
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
+#[cfg(test)]
+mod credit_tests {
+    use super::*;
+    use eo_data::CityId;
+
+    /// San Francisco's line is the constant the title has always drawn,
+    /// character for character, so the title takes the one-line path.
+    #[test]
+    fn san_franciscos_credit_is_the_line_it_always_was() {
+        assert_eq!(credit_of(CityId::sf().map_credit()), TITLE_CREDIT);
+        assert_eq!(
+            TITLE_CREDIT,
+            "Map data \u{a9} OpenStreetMap contributors \u{b7} DataSF \u{b7} Avatars and motion: Microsoft Rocketbox Avatar Library \u{a9} 2020 Microsoft, MIT \u{b7} Walks: The 100STYLE Dataset - Ian Mason, CC BY 4.0 \u{b7} Sounds: Freesound contributors via FSD50K, CC0 / CC BY (AUDIO-CREDITS.md)"
+        );
+        if std::env::var_os(eo_data::city::ENV).is_none() {
+            assert_eq!(title_credit(), TITLE_CREDIT);
+        }
+    }
+
+    /// Sydney's line names its own four sources and the shared part, and
+    /// nothing of San Francisco's survey source; a city with no credit of
+    /// its own (the fixture) shows the OpenStreetMap part and the shared part.
+    #[test]
+    fn another_citys_credit_is_its_own_sources_and_the_shared_part() {
+        let sydney = credit_of(CityId::parse(eo_data::city::SYDNEY).unwrap().map_credit());
+        for part in ["\u{a9} OpenStreetMap contributors", "Copernicus WorldDEM-30", "Wilson, K. M.; Power, H. E. (2018)", "\u{a9} ESA WorldCover project 2021", SHARED_CREDIT] {
+            assert!(sydney.contains(part), "{part}: {sydney}");
+        }
+        assert!(!sydney.contains("DataSF") && sydney.ends_with(SHARED_CREDIT));
+        let fixture = credit_of(CityId::parse(eo_data::fixture::CITY_ID).unwrap().map_credit());
+        assert_eq!(fixture, format!("Map data \u{a9} OpenStreetMap contributors \u{b7} {SHARED_CREDIT}"));
+    }
+
+    /// The line breaks between credits, by words inside a credit wider than
+    /// a line, and loses no character but the separators at line ends.
+    #[test]
+    fn a_long_credit_breaks_between_credits_and_keeps_every_word() {
+        let mut width = |s: &str| s.chars().count() as f32; // one unit a character
+        let sydney = credit_of(CityId::parse(eo_data::city::SYDNEY).unwrap().map_credit());
+        for max_w in [40.0, 120.0, 180.0, 400.0, 10_000.0] {
+            let lines = credit_lines(&sydney, max_w, &mut width);
+            assert_eq!(lines.join(CREDIT_SEPARATOR).replace(CREDIT_SEPARATOR, " "), sydney.replace(CREDIT_SEPARATOR, " "), "{max_w}");
+            for l in &lines {
+                assert!(l.chars().count() as f32 <= max_w || !l.contains(' '), "{max_w}: {l}");
+                assert!(!l.starts_with(' ') && !l.ends_with(' ') && !l.is_empty(), "{max_w}: \"{l}\"");
+            }
+        }
+        assert_eq!(credit_lines(&sydney, 10_000.0, &mut width), vec![sydney.clone()]);
+        // a credit that fits a line is not split inside while the line can break before it.
+        let lines = credit_lines("aa bb \u{b7} cc dd ee \u{b7} ff", 9.0, &mut width);
+        assert_eq!(lines, vec!["aa bb", "cc dd ee", "ff"]);
+        let lines = credit_lines("aa bb \u{b7} cc dd ee ff gg \u{b7} hh", 9.0, &mut width);
+        assert_eq!(lines, vec!["aa bb", "cc dd ee", "ff gg", "hh"]);
+        let lines = credit_lines("aa bb \u{b7} cc dd ee ff \u{b7} hh", 9.0, &mut width);
+        assert_eq!(lines, vec!["aa bb", "cc dd ee", "ff \u{b7} hh"]);
+    }
+}
 
 const MENU_ITEMS: [(&str, &str, Action); 4] = [
     ("Start Game", "Enter San Francisco", Action::Start),
