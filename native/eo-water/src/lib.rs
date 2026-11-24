@@ -115,6 +115,33 @@ pub struct WaterData {
     pub ms: f64,
 }
 
+/// What the load says of the beaches' measured foreshore slopes: the list,
+/// or, when no mapped beach gave one (a city with no beach mapped, or none
+/// whose transects pass), one sentence instead of an empty list.
+fn beach_slopes_line(v: &[beaches::BeachSlope]) -> String {
+    if v.is_empty() {
+        return "water: no mapped beach gave a foreshore slope; the default foreshore stands".to_string();
+    }
+    format!(
+        "water: beach slopes measured: {}",
+        v.iter().map(|b| format!("1:{:.0} ({} transects) at ({:.0}, {:.0})", 1.0 / b.slope, b.transects, 0.5 * (b.bbox[0] + b.bbox[2]), 0.5 * (b.bbox[1] + b.bbox[3]))).collect::<Vec<_>>().join(", ")
+    )
+}
+
+#[cfg(test)]
+mod beach_line_tests {
+    use super::beach_slopes_line;
+    use super::beaches::BeachSlope;
+
+    #[test]
+    fn measured_slopes_are_listed_as_before_and_none_is_a_sentence() {
+        let v = [BeachSlope { bbox: [-10.0, 20.0, 30.0, 40.0], slope: 1.0 / 55.0, transects: 7 }, BeachSlope { bbox: [100.0, 0.0, 300.0, 200.0], slope: 0.05, transects: 3 }];
+        assert_eq!(beach_slopes_line(&v), "water: beach slopes measured: 1:55 (7 transects) at (10, 30), 1:20 (3 transects) at (200, 100)");
+        assert_eq!(beach_slopes_line(&v[..1]), "water: beach slopes measured: 1:55 (7 transects) at (10, 30)");
+        assert_eq!(beach_slopes_line(&[]), "water: no mapped beach gave a foreshore slope; the default foreshore stands");
+    }
+}
+
 /// Build (or read from `cache`) the citywide shore field. The cache key is
 /// the digest of the two source files and the bake version. (the
 /// spectrum is the sea state's, built on the GPU; the JS port's
@@ -175,10 +202,7 @@ pub fn load(paths: &eo_data::DataPaths, cache: Option<&Path>) -> Result<WaterDat
     // (iteration 2, water-3) each beach's own foreshore slope, unless --no-beach-profiles
     if switches::is_on(switches::BEACH_PROFILES) {
         match beaches::load(paths, &field) {
-            Ok(v) => eprintln!(
-                "water: beach slopes measured: {}",
-                v.iter().map(|b| format!("1:{:.0} ({} transects) at ({:.0}, {:.0})", 1.0 / b.slope, b.transects, 0.5 * (b.bbox[0] + b.bbox[2]), 0.5 * (b.bbox[1] + b.bbox[3]))).collect::<Vec<_>>().join(", ")
-            ),
+            Ok(v) => eprintln!("{}", beach_slopes_line(v)),
             Err(e) => eprintln!("water: no beach slopes ({e:#}); the 1:55 foreshore stands"),
         }
     }
