@@ -1546,7 +1546,31 @@ mod city_site_tests {
         let (d, l) = (eo_data::city::Site::SF, eo_look::sun::Site::DEFAULT);
         assert_eq!([d.latitude_deg, d.longitude_deg, d.utc_offset_hours].map(f64::to_bits), [l.latitude_deg, l.longitude_deg, l.utc_offset_hours].map(f64::to_bits));
         assert_eq!(eo_data::CityId::sf().pinned_site(), Some(d));
-        assert_eq!(eo_data::CityId::parse("sydney").unwrap().pinned_site(), None);
+        assert_eq!(eo_data::CityId::parse("testville").unwrap().pinned_site(), None);
+    }
+
+    /// Sydney's pinned clock is a fixed UTC+11: of the two candidates (+10
+    /// standard, +11 daylight) it is the one whose hour-to-sun-altitude
+    /// relation on the engine's start day is nearest the light rig table's
+    /// own (the table is looked up by clock hour and was solved for San
+    /// Francisco on UTC-7). The numbers are the ones `Site::SYDNEY` records.
+    #[test]
+    fn sydneys_clock_is_the_one_nearest_the_rig_table() {
+        let pinned = eo_data::city::Site::SYDNEY;
+        assert_eq!(eo_data::CityId::parse("sydney").unwrap().pinned_site(), Some(pinned));
+        assert_eq!(pinned.utc_offset_hours, 11.0);
+        let table = eo_look::rig::table();
+        assert_eq!(table.len(), 97);
+        let fit = |utc_offset_hours: f64| {
+            let site = eo_look::sun::Site { latitude_deg: pinned.latitude_deg, longitude_deg: pinned.longitude_deg, utc_offset_hours };
+            let d: Vec<f64> = table.iter().map(|r| eo_look::sun::sun_at_site(&site, eo_look::sun::DAY_OF_YEAR, r.hour).altitude_deg - r.sun_altitude_deg).collect();
+            ((d.iter().map(|x| x * x).sum::<f64>() / d.len() as f64).sqrt(), d.iter().fold(0f64, |m, x| m.max(x.abs())))
+        };
+        let (standard, daylight) = (fit(10.0), fit(11.0));
+        println!("sydney clock vs rig table, day {}: UTC+10 rms {:.3} max {:.3}; UTC+11 rms {:.3} max {:.3}", eo_look::sun::DAY_OF_YEAR, standard.0, standard.1, daylight.0, daylight.1);
+        assert!((standard.0 - 12.0).abs() < 0.1 && (standard.1 - 16.2).abs() < 0.1, "{standard:?}");
+        assert!((daylight.0 - 3.5).abs() < 0.1 && (daylight.1 - 6.4).abs() < 0.1, "{daylight:?}");
+        assert!(daylight.0 < standard.0 / 3.0);
     }
 }
 

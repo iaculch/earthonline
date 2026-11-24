@@ -500,9 +500,21 @@ pub struct TableNotYetAuthored {
     pub retire_by: &'static str,
 }
 
-/// The game's blanket records. None: every city this build defines has its
-/// jurisdiction's own table.
-pub const JURISDICTION_TABLE_DEVIATIONS: &[TableNotYetAuthored] = &[];
+/// The game's blanket records. One: New South Wales (Sydney), approved by
+/// the repository owner on 2026-11-23. Sydney borrows California's table
+/// whole until a New South Wales table is authored from free primary
+/// sources; no value of the table and no California entry is changed by it.
+pub const JURISDICTION_TABLE_DEVIATIONS: &[TableNotYetAuthored] = &[NSW_TABLE_NOT_YET_AUTHORED];
+
+/// The one blanket record: New South Wales has no cited table of its own yet.
+pub const NSW_TABLE_NOT_YET_AUTHORED: TableNotYetAuthored = TableNotYetAuthored {
+    jurisdiction: "nsw",
+    borrowed_table: "california",
+    borrowed: BorrowedIds::AllConsumed,
+    approved_by: "repository owner",
+    approved_on: "2026-11-23",
+    retire_by: "retired when the New South Wales table, authored from free primary sources, covers every standard id the game consumes",
+};
 
 /// The table a city may read.
 #[derive(Clone, Copy, Debug)]
@@ -659,8 +671,15 @@ mod table_record_tests {
     };
 
     #[test]
-    fn the_game_records_no_blanket_deviation_and_its_registry_is_well_formed() {
-        assert!(JURISDICTION_TABLE_DEVIATIONS.is_empty(), "a record is the owner's to add");
+    fn the_game_records_one_owner_approved_blanket_deviation_and_its_registry_is_well_formed() {
+        // exactly the one record the owner approved (2026-11-23): New South
+        // Wales borrows California's table whole. Any other record is the owner's to add.
+        assert_eq!(JURISDICTION_TABLE_DEVIATIONS.len(), 1, "a record is the owner's to add");
+        let r = &JURISDICTION_TABLE_DEVIATIONS[0];
+        assert_eq!((r.jurisdiction, r.borrowed_table, r.borrowed), ("nsw", "california", BorrowedIds::AllConsumed));
+        assert_eq!((r.approved_by, r.approved_on), ("repository owner", "2026-11-23"));
+        assert!(r.retire_by.contains("covers every standard id the game consumes"), "{}", r.retire_by);
+        assert!(!r.approved_by.contains('@') && !r.retire_by.contains('@'), "no address in the record");
         check_table_records(JURISDICTION_TABLE_DEVIATIONS).unwrap();
         assert_eq!(JURISDICTION_TABLES, &[("california", "scripts/world-data/sources/california-street-standards.json")]);
     }
@@ -719,7 +738,7 @@ mod table_record_tests {
         assert_eq!(crate::fixture::CITY_ID, "fixture");
         // any other city with no jurisdiction reads nothing, whatever the records.
         for registry in [&[][..], &[OK][..]] {
-            for city in ["testville", "sydney", "fixture2", "sf2"] {
+            for city in ["testville", "atlantis", "fixture2", "sf2"] {
                 let e = table_for(city, None, registry).unwrap_err().to_string();
                 assert!(e.contains(&format!("city \"{city}\"")) && e.contains("CityId::jurisdiction") && e.contains("reads no table"), "{e}");
             }
@@ -741,6 +760,23 @@ mod table_record_tests {
         let fixture = crate::city::CityId::parse(crate::fixture::CITY_ID).unwrap();
         assert_eq!(fixture.jurisdiction(), None);
         assert!(matches!(table_of(&fixture).unwrap(), TableUse::Unassigned { .. }));
+    }
+
+    #[test]
+    fn sydney_reads_californias_table_under_the_one_blanket_record() {
+        let sydney = crate::city::CityId::parse(crate::city::SYDNEY).unwrap();
+        assert_eq!(sydney.jurisdiction(), Some("nsw"));
+        assert!(own_table("nsw").is_none(), "New South Wales has no table of its own yet");
+        match table_of(&sydney).unwrap() {
+            TableUse::Borrowed { record, file } => {
+                assert_eq!((record.jurisdiction, record.borrowed_table, file), ("nsw", "california", "scripts/world-data/sources/california-street-standards.json"));
+                assert_eq!(record.borrowed, BorrowedIds::AllConsumed);
+            }
+            other => panic!("{other:?}"),
+        }
+        // without the record the city reads nothing: the record is what lends the table.
+        let e = table_for("sydney", sydney.jurisdiction(), &[]).unwrap_err().to_string();
+        assert!(e.contains("\"nsw\"") && e.contains(TABLE_NOT_YET_AUTHORED), "{e}");
     }
 }
 

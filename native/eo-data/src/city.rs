@@ -18,8 +18,12 @@ use std::sync::OnceLock;
 pub const ENV: &str = "EO_CITY";
 /// The city of a process that names none.
 pub const DEFAULT: &str = "sf";
+/// Sydney's id: the second city this build defines (the CBD window from
+/// Central station north to Milsons Point, `public/data/sydney/`, built by
+/// `scripts/world-data/build-city.py` and `build-terrain.py`).
+pub const SYDNEY: &str = "sydney";
 /// The cities this build knows without looking for their folder.
-pub const KNOWN: &[&str] = &["sf"];
+pub const KNOWN: &[&str] = &[DEFAULT, SYDNEY];
 /// The longest id accepted.
 pub const MAX_ID_LEN: usize = 32;
 
@@ -92,14 +96,21 @@ impl CityId {
     }
 
     /// Where this build places the city for the sun, the moon and the stars,
-    /// where it says: San Francisco's [`Site::SF`]. None for every other
-    /// city: its site follows its projection's centre ([`Site::of_frame`]).
+    /// where it says: San Francisco's [`Site::SF`], Sydney's
+    /// [`Site::SYDNEY`]. None for every other city: its site follows its
+    /// projection's centre ([`Site::of_frame`]).
     pub fn pinned_site(&self) -> Option<Site> {
-        (self.0 == DEFAULT).then_some(Site::SF)
+        match self.0.as_str() {
+            DEFAULT => Some(Site::SF),
+            SYDNEY => Some(Site::SYDNEY),
+            _ => None,
+        }
     }
 
     /// The jurisdiction whose street standards govern the city, where this
-    /// build defines the city: San Francisco's is California. It names the
+    /// build defines the city: San Francisco's is California, Sydney's is New
+    /// South Wales ("nsw"), which has no table of its own yet and reads
+    /// California's under its one blanket record. It names the
     /// cited table the city reads (`standards::table_for`): the
     /// jurisdiction's own, or the one an approved 'jurisdiction table not
     /// yet authored' record lets it borrow. None for a city this build does
@@ -107,23 +118,37 @@ impl CityId {
     /// it; only the generated test fixture is let through). A later city
     /// gets its jurisdiction here.
     pub fn jurisdiction(&self) -> Option<&'static str> {
-        (self.0 == DEFAULT).then_some("california")
+        match self.0.as_str() {
+            DEFAULT => Some("california"),
+            SYDNEY => Some("nsw"),
+            _ => None,
+        }
     }
 
     /// How far the sea runs past the terrain grid on each side
-    /// ([`SeaReach`]): San Francisco's, else none, so the edge of a grid
-    /// clipped inland is not drawn as open sea. A later city gets its own
-    /// here.
+    /// ([`SeaReach`]): San Francisco's, Sydney's ([`SeaReach::SYDNEY`]:
+    /// none), else none, so the edge of a grid clipped inland is not drawn
+    /// as open sea. A later city gets its own here.
     pub fn sea_reach(&self) -> SeaReach {
-        if self.0 == DEFAULT { SeaReach::SF } else { SeaReach::NONE }
+        match self.0.as_str() {
+            DEFAULT => SeaReach::SF,
+            SYDNEY => SeaReach::SYDNEY,
+            _ => SeaReach::NONE,
+        }
     }
 
     /// The content packs this build holds for the city ([`Pack`]): all of
     /// them for San Francisco, none for any other city, whose loaders and
     /// tables then come back empty, off or on their documented neutral
-    /// value. A later city gets its own list here.
+    /// value. Sydney's list is [`SYDNEY_PACKS`]: empty, because every pack
+    /// there is today is San Francisco's content. A later city gets its own
+    /// list here.
     pub fn packs(&self) -> &'static [Pack] {
-        if self.0 == DEFAULT { Pack::ALL } else { &[] }
+        match self.0.as_str() {
+            DEFAULT => Pack::ALL,
+            SYDNEY => SYDNEY_PACKS,
+            _ => &[],
+        }
     }
 
     /// Whether this build holds the content pack `p` for the city.
@@ -279,6 +304,17 @@ impl Pack {
     ];
 }
 
+/// Sydney's content packs: none. Every [`Pack`] names content authored for
+/// San Francisco (its landmark set, its survey tables, its drawn-street
+/// contract, its far shore, its climatology), and Sydney's data pack ships
+/// none of those kinds yet: the city file, the lots and parks, the pier
+/// outlines, the elevation grid and the land cover are read by the generic
+/// loaders, which need no pack. So Sydney runs with no drawn streets, kit
+/// buildings from the generic classifier, the surveyed 1:1 ground plan, a
+/// spawn found on its own roads, and no far shore. A Sydney pack is added to
+/// this list when its content ships.
+pub const SYDNEY_PACKS: &[Pack] = &[];
+
 static PACKS: OnceLock<&'static [Pack]> = OnceLock::new();
 
 /// The content packs of this process's city, resolved once: the resolved
@@ -329,6 +365,16 @@ impl SeaReach {
     pub const SF: SeaReach = SeaReach { west_m: 60_000.0, north_m: 60_000.0, east_m: 60_000.0, south_m: 0.0, cinematic_south_m: 60_000.0 };
     /// No reach: the sea ends with the terrain grid on every side.
     pub const NONE: SeaReach = SeaReach { west_m: 0.0, north_m: 0.0, east_m: 0.0, south_m: 0.0, cinematic_south_m: 0.0 };
+    /// Sydney's CBD window: no reach on any side. The only open sea, the
+    /// Tasman, lies east of the Heads, about 6 km past the window's east
+    /// edge; inside the window and its 1,500 m apron all water is enclosed
+    /// harbour (Port Jackson and its coves and river arms). A reach widens
+    /// the sea's rectangle along a whole side of the grid, so a reach to the
+    /// east would also flood the land that edge crosses north and south of
+    /// the harbour's channel, and the south and west edges are land for
+    /// their whole length. The harbour therefore ends with the grid on every
+    /// side until a wider extent or a far shore gives it somewhere to run.
+    pub const SYDNEY: SeaReach = SeaReach::NONE;
 }
 
 /// The sea's reach of this process's city ([`CityId::sea_reach`]), resolved once.
@@ -397,6 +443,30 @@ impl Site {
     /// San Francisco: the numbers eo-look's sun and eo-sky's moon have always
     /// used (`eo_look::sun::Site::DEFAULT`; Pacific daylight time all year).
     pub const SF: Site = Site { latitude_deg: 37.7749, longitude_deg: -122.4194, utc_offset_hours: -7.0 };
+
+    /// Sydney: the projection centre of its city file (the owner's centre of
+    /// the CBD window) on a fixed UTC+11, Australian Eastern Daylight Time,
+    /// all year. Daylight-saving switching is out of scope.
+    ///
+    /// Why +11 and not the standard +10: the light rig is a table looked up
+    /// by clock hour (eo-look `rig::table`, 97 rows a quarter hour apart),
+    /// solved for San Francisco on UTC-7 on the engine's start day (day 265,
+    /// `eo_look::sun::DAY_OF_YEAR`), where solar noon falls at 13:02 on the
+    /// clock. On that day at this site the sun's altitude against the
+    /// table's own `sunAltitudeDeg`, row for row, is:
+    ///
+    /// | clock  | RMS  | largest | solar noon | sunrise | sunset |
+    /// |--------|------|---------|------------|---------|--------|
+    /// | UTC+10 | 12.0 | 16.2    | 11:48      | 05:51   | 17:46  |
+    /// | UTC+11 |  3.5 |  6.4    | 12:48      | 06:51   | 18:46  |
+    ///
+    /// (degrees; the table's own day is noon 13:02, sunrise 07:00, sunset
+    /// 19:03, noon altitude 52.7 against Sydney's 55.3). UTC+11 keeps each
+    /// clock hour's rig row within a few degrees of the sun that is drawn;
+    /// UTC+10 would light the city an hour ahead of its sun. The test
+    /// `sydneys_clock_is_the_one_nearest_the_rig_table` in eo-app (which
+    /// sees both this crate and the table) holds the choice to the table.
+    pub const SYDNEY: Site = Site { latitude_deg: -33.866, longitude_deg: 151.2085, utc_offset_hours: 11.0 };
 
     /// The site of a city this build pins none for: its projection's centre,
     /// on the mean solar time of its longitude to the whole hour (15 degrees
@@ -472,6 +542,37 @@ mod tests {
         let other = CityId::parse("testville").unwrap().sea_reach();
         assert_eq!(other, SeaReach::NONE);
         assert_eq!([other.west_m, other.north_m, other.east_m, other.south_m, other.cinematic_south_m], [0.0; 5]);
+        // Sydney's window holds enclosed harbour only: no side runs on as open sea.
+        let sydney = CityId::parse(SYDNEY).unwrap().sea_reach();
+        assert_eq!(sydney, SeaReach::SYDNEY);
+        assert_eq!([sydney.west_m, sydney.north_m, sydney.east_m, sydney.south_m, sydney.cinematic_south_m], [0.0; 5]);
+    }
+
+    /// Sydney is a city this build defines: known without its folder, with
+    /// its own jurisdiction, site and (empty) pack list, and nothing of San
+    /// Francisco's.
+    #[test]
+    fn sydney_is_a_known_city_with_its_own_definition() {
+        assert_eq!(KNOWN, &["sf", "sydney"]);
+        let c = CityId::pick(Some("sydney"), Path::new("/nowhere")).expect("a known city needs no folder");
+        assert!(c.is_known());
+        assert_eq!(c.as_str(), SYDNEY);
+        assert_eq!(c.display_name(), "Sydney");
+        assert_eq!(c.jurisdiction(), Some("nsw"));
+        assert_eq!(c.packs(), SYDNEY_PACKS);
+        assert!(c.packs().is_empty(), "every pack there is today is San Francisco's content");
+        for p in Pack::ALL {
+            assert!(!c.has(*p), "sydney must not inherit {p:?}");
+        }
+        assert!(!c.requires_footprint_pack());
+        assert!(c.pinned_frame().is_none(), "its projection is its city file's meta");
+        assert_eq!(c.pinned_spawn(), None);
+        assert_eq!(c.pinned_site(), Some(Site::SYDNEY));
+        assert_eq!(Site::SYDNEY, Site { latitude_deg: -33.866, longitude_deg: 151.2085, utc_offset_hours: 11.0 });
+        assert_eq!(c.rel_file("city.json.gz"), "public/data/sydney/sydney-city.json.gz");
+        // San Francisco's definition is what it was.
+        let sf = CityId::sf();
+        assert_eq!((sf.jurisdiction(), sf.pinned_site(), sf.sea_reach(), sf.packs()), (Some("california"), Some(Site::SF), SeaReach::SF, Pack::ALL));
     }
 
     #[test]
