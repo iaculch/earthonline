@@ -334,6 +334,55 @@ are described in [native/README.md](../../../native/README.md) ("Tracked
 shot lists", "Measuring Sydney"). No shot or timing here is a statement
 about visual quality.
 
+## The city as it runs today
+
+`eo-app --city sydney` and `eo-server --city sydney` start, run and end
+cleanly in every mode that ends by itself, on these files alone and with
+none of San Francisco's content. Each thing the city lacks is left out on
+purpose and said once in the log. The table of modes and exit codes, the
+tests that hold it and the hand check for the windows are in
+[native/README.md](../../../native/README.md) ("First boot"). No statement
+about visual quality is made for Sydney.
+
+What the first boot changed in these files and around them:
+
+- Canopies, ships and the Harbour Bridge's pylon outlines left
+  `detailBuildings` for `nonBuildingOutlines` (Buildings, above), so no
+  89 m block stands at each end of a bridge that is not there.
+- The game reads the detail extent the city file names
+  (`meta.detailBBox`), for the bench's view over the extent.
+- The spawn is the vertex nearest the projection centre among the vehicle
+  ways at grade (Pitt Street), never one on a bridge or in a tunnel.
+- The simulation runs no traffic on the 370 bridge and tunnel ways a
+  vehicle drives, which nothing draws.
+- The title's credit is this directory's NOTICE wording, and
+  `native/shots/sydney.json` is the tracked list of views.
+
+What a player still sees wrong, from the data's side:
+
+- The bridge and tunnel ways are in `roads` and are neither drawn nor
+  driven: the harbour crossing is open water and the expressways are gaps.
+- The separately mapped sidewalks and crossings, the street points and the
+  signal nodes wait for a drawn-street contract: the ground is plain, with
+  flat road ribbons.
+- `buildingParts`, `nonBuildingOutlines` and the piers of
+  `sydney-map-citywide.json.gz` are written and not drawn: towers cover
+  their podiums, the Opera House is a block of its outline, and there is no
+  quay wall or pier deck.
+- The greens are flat, with no tree.
+- The extent's straight edges are the end of the world: the land beyond is
+  bare ground, with no far shore.
+- The ground is an estimate, and the tower heights are OpenStreetMap
+  figures only.
+- Traffic keeps to the right, and the street values are California's under
+  one blanket record, until a New South Wales table exists.
+
+What later work needs from this directory is listed in the same section of
+native/README.md ("What the later stages need"): a drawn-street contract
+built from this file, a level table for the bridge and tunnel ways, the
+pylon and Opera House outlines for their generators, the pier outlines for
+decks, a loader for `buildingParts`, and a wider extent with far terrain.
+
 ## Checks
 
 The builder checks the rings against a mirror of the engine's land test
