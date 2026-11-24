@@ -285,21 +285,66 @@ pub(crate) fn spawn_heading(world: &World) -> Vec3 {
 /// The budget check enforces the first two (`CITY_STANDARD_SEGMENTS`). San
 /// Francisco's named paths (Folsom, Castro, Geary, the waterfront, the
 /// bridges) are skipped; `run` says so once (`no_named_paths_line`) when the
-/// paths are what the run is for.
-fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
+/// paths are what the run is for. Beside the paths: one line for each
+/// data-found path the city's data does not give (`city_paths::shore_segment`),
+/// not printed here, since a list is built whatever the run is for; `run`
+/// says them once (`path_run_lines`).
+fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> (Vec<Segment>, Vec<String>) {
+    let mut segs = city_standard_segments(world, args, aspect, far);
     let frames = args.frames;
     let heading = spawn_heading(world);
     let start = Vec3::new(spawn()[0], 0.0, spawn()[1]);
-    let walk_ground: Vec<f32> = (0..=1024)
+    let walk_ground = city_walk_ground(world, start, heading);
+    let base_yaw = yaw_of(heading);
+    // the walk again under the night (`sky_shots::look_of`); like the other night, rain and
+    // fog paths it is left out of the occlusion check, which runs without the sky.
+    if !args.perf.occlusion_check {
+        let ground = walk_ground;
+        segs.push(Segment {
+            name: city_paths::NIGHT_STREET_WALK,
+            description: format!("(sky) 21 h, clear -- eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), the street_walk path's cameras under the night", spawn()[0], spawn()[1]),
+            camera: Box::new(move |i, n| {
+                let p = start + heading * WALK_M_PER_FRAME * i as f32;
+                let eye = Vec3::new(p.x, ground[i.min(1024)] + EYE_HEIGHT_M, p.z);
+                let yaw = base_yaw + std::f32::consts::TAU * i as f32 / n as f32;
+                Camera { far, ..Camera::new(eye, yaw, 0.0, aspect) }
+            }),
+            frames,
+            paced: false,
+            streams: false,
+        });
+    }
+    segs.extend(city_paths::overview_segment(world, frames, aspect));
+    let mut left_out = Vec::new();
+    match city_paths::shore_segment(world, spawn(), frames, aspect, far) {
+        Ok(seg) => segs.push(seg),
+        Err(line) => left_out.push(line),
+    }
+    (segs, left_out)
+}
+
+/// Ground heights under the walk at the spawn, one a frame's step.
+fn city_walk_ground(world: &World, start: Vec3, heading: Vec3) -> Vec<f32> {
+    (0..=1024)
         .map(|i| {
             let p = start + heading * WALK_M_PER_FRAME * i as f32;
             world.elevation.ground(p.x as f64, p.z as f64) as f32
         })
-        .collect();
+        .collect()
+}
+
+/// The two standard paths of a city with no named places, `street_walk` and
+/// `elevated_sweep` at its spawn: the head of `city_segments`, and on their
+/// own the cameras its rain and fog paths take (`sky_shots::extra_segments`),
+/// so that those need no second search of the city's data.
+fn city_standard_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
+    let frames = args.frames;
+    let heading = spawn_heading(world);
+    let start = Vec3::new(spawn()[0], 0.0, spawn()[1]);
+    let ground = city_walk_ground(world, start, heading);
     let base_yaw = yaw_of(heading);
     let (center, radius, altitude) = (start, 1800.0f32 * gsf(), 350.0f32);
-    let ground = walk_ground.clone();
-    let mut segs = vec![
+    vec![
         Segment {
             name: "street_walk",
             description: format!("eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), walking 1.4 m/s (per frame at a nominal 60 fps) along the nearest road while the view turns one full 360 degrees over the segment", spawn()[0], spawn()[1]),
@@ -328,28 +373,20 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segme
             paced: false,
             streams: true,
         },
-    ];
-    // the walk again under the night (`sky_shots::look_of`); like the other night, rain and
-    // fog paths it is left out of the occlusion check, which runs without the sky.
-    if !args.perf.occlusion_check {
-        let ground = walk_ground.clone();
-        segs.push(Segment {
-            name: city_paths::NIGHT_STREET_WALK,
-            description: format!("(sky) 21 h, clear -- eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), the street_walk path's cameras under the night", spawn()[0], spawn()[1]),
-            camera: Box::new(move |i, n| {
-                let p = start + heading * WALK_M_PER_FRAME * i as f32;
-                let eye = Vec3::new(p.x, ground[i.min(1024)] + EYE_HEIGHT_M, p.z);
-                let yaw = base_yaw + std::f32::consts::TAU * i as f32 / n as f32;
-                Camera { far, ..Camera::new(eye, yaw, 0.0, aspect) }
-            }),
-            frames,
-            paced: false,
-            streams: false,
-        });
+    ]
+}
+
+/// What a run says about its paths, each line once: nothing when the run
+/// draws no path (a shots file, a clip or a pose file) or the city has its
+/// named places; else that the city runs its own paths
+/// (`no_named_paths_line`), then one line for each data-found path left out
+/// (`city_segments`). `run` prints what this returns and nothing else of
+/// the kind, so a line is said once however often a path list is built.
+fn path_run_lines(city: &eo_data::CityId, spawn: [f32; 2], left_out: &[String], path_run: bool) -> Vec<String> {
+    if !path_run {
+        return Vec::new();
     }
-    segs.extend(city_paths::overview_segment(world, frames, aspect));
-    segs.extend(city_paths::shore_segment(world, spawn(), frames, aspect, far));
-    segs
+    no_named_paths_line(city, spawn).into_iter().chain(left_out.iter().cloned()).collect()
 }
 
 /// What a path run says once on a city with no named places: which paths
@@ -422,7 +459,7 @@ fn no_such_segments(city: &eo_data::CityId, asked: &[String], have: &[&str]) -> 
 fn segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
     // San Francisco's paths are named places (`Pack::NamedPlaces`); another city runs its own two.
     if !world.paths.city.has(eo_data::city::Pack::NamedPlaces) {
-        return city_segments(world, args, aspect, far);
+        return city_segments(world, args, aspect, far).0;
     }
     let frames = args.frames;
     let heading = folsom_heading(world);
@@ -841,10 +878,14 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
     };
     let aspect = w as f32 / h as f32;
     let t_s = Instant::now();
-    let mut segs = segments(&world, args, aspect, args.far);
+    // a city with no named places: its own list, built once, and the lines for the paths
+    // its data does not give (said below, once, on a path run).
+    let named_places = world.paths.city.has(eo_data::city::Pack::NamedPlaces);
+    let (mut segs, left_out) = if named_places { (segments(&world, args, aspect, args.far), Vec::new()) } else { city_segments(&world, args, aspect, args.far) };
     // the night, rain and fog paths (the same cameras under another hour or weather).
     if !args.perf.occlusion_check {
-        segs.extend(sky_shots::extra_segments(segments(&world, args, aspect, args.far)));
+        let again = if named_places { segments(&world, args, aspect, args.far) } else { city_standard_segments(&world, args, aspect, args.far) };
+        segs.extend(sky_shots::extra_segments(again));
     }
     eprintln!("startup: segments {:.0} ms", t_s.elapsed().as_secs_f64() * 1e3);
     let have: Vec<&'static str> = segs.iter().map(|s| s.name).collect();
@@ -868,12 +909,10 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         // no path of that name here (another city's, or a misspelt one): an error, not a panic.
         (None, None) => anyhow::bail!("{}", no_such_segments(&world.paths.city, args.segments.as_deref().unwrap_or(&[]), &have)),
     };
-    // a city with no named places runs its own two paths: said once, when a path run is
-    // what was asked for (a shots file, a clip or a pose file draws no path).
-    if shots::requested().is_none()
-        && !pose_file
-        && let Some(line) = no_named_paths_line(&world.paths.city, spawn())
-    {
+    // a city with no named places runs its own paths, and may lack one its data does not
+    // give: each said once, when a path run is what was asked for (a shots file, a clip or
+    // a pose file draws no path).
+    for line in path_run_lines(&world.paths.city, spawn(), &left_out, shots::requested().is_none() && !pose_file) {
         eprintln!("{line}");
     }
     let mut models = ModelRuntime::start(&mut world, args, bases, first_cam.eye, process_start);
@@ -2759,6 +2798,27 @@ mod named_place_gate_tests {
             // and names the paths found from the city's own data, on the same line.
             assert!(line.ends_with("; then the city's own night_street_walk, extent_overview, shore_walk where its data gives them") && line.lines().count() == 1, "{line}");
         }
+    }
+
+    /// A path left out for want of data is said once on a path run, after
+    /// the city's own-paths line, and not at all on a run that draws no
+    /// path (a shots file, a clip, a pose file). San Francisco says nothing.
+    #[test]
+    fn a_path_left_out_is_said_once_and_only_on_a_path_run() {
+        let city = CityId::parse(eo_data::fixture::CITY_ID).unwrap();
+        let left_out = [city_paths::no_shore_line(&city, "no water data is loaded")];
+        let lines = path_run_lines(&city, [15.4, -3.2], &left_out, true);
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert_eq!(lines[0], no_named_paths_line(&city, [15.4, -3.2]).unwrap());
+        assert_eq!(lines[1], "bench: city fixture has no shore_walk path: no water data is loaded");
+        assert_eq!(lines.iter().filter(|l| l.contains("has no shore_walk path")).count(), 1);
+        assert_eq!(lines.iter().filter(|l| l.contains("has no named bench paths")).count(), 1);
+        // every path found: the one line.
+        assert_eq!(path_run_lines(&city, [15.4, -3.2], &[], true).len(), 1);
+        // not a path run: nothing, whatever was left out.
+        assert!(path_run_lines(&city, [15.4, -3.2], &left_out, false).is_empty());
+        assert!(path_run_lines(&CityId::sf(), [0.0, 0.0], &[], true).is_empty());
+        assert!(path_run_lines(&CityId::sf(), [0.0, 0.0], &[], false).is_empty());
     }
 
     /// `--segments` naming no path of the city: the error names the city,

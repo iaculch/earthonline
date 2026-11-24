@@ -10,7 +10,8 @@
 //!   none), high enough to hold the extent in the frame, turning once;
 //! * `shore_walk`: along the shore nearest the spawn, read from the shore
 //!   field (eo-water), looking out over the water. A city with no water
-//!   data, or no shore within the field, has no such path and says so once.
+//!   data, or no shore within the field, has no such path: `shore_segment`
+//!   returns the line that says why and `super::run` says it once.
 //!
 //! San Francisco never reaches this file: its paths are its named places
 //! (`super::segments`), under their own names, budgets and thresholds.
@@ -178,25 +179,24 @@ pub fn no_shore_line(city: &eo_data::CityId, why: &str) -> String {
 
 /// `shore_walk`: `SHORE_WALK_M` along the shore nearest the spawn,
 /// `SHORE_INLAND_M` inland of the shoreline, eye height over the ground,
-/// looking out over the water with a +-55 degree sweep. None, with one line
-/// said, for a city with no water data or no shore within the field.
-pub fn shore_segment(world: &World, spawn: [f32; 2], frames: usize, aspect: f32, far: f32) -> Option<Segment> {
+/// looking out over the water with a +-55 degree sweep. For a city with no
+/// water data or no shore within the field: the line that says why
+/// (`no_shore_line`), returned and not printed, so that building the path
+/// list says nothing and the run says it once (`super::path_run_lines`).
+pub fn shore_segment(world: &World, spawn: [f32; 2], frames: usize, aspect: f32, far: f32) -> Result<Segment, String> {
     let city = &world.paths.city;
     let Some(water) = world.water.as_ref() else {
-        eprintln!("{}", no_shore_line(city, "no water data is loaded (--no-water, or the city has no shore field)"));
-        return None;
+        return Err(no_shore_line(city, "no water data is loaded (the city's water files did not load)"));
     };
     let field = &water.field;
     let signed = |x: f64, z: f64| field.signed_at(x, z);
     let reach = field.size[0].hypot(field.size[1]);
     let from = [spawn[0] as f64, spawn[1] as f64];
     let Some(shore) = nearest_shore(&signed, from, reach) else {
-        eprintln!("{}", no_shore_line(city, &format!("the shore field has no shoreline within {reach:.0} m of the spawn ({:.0}, {:.0})", from[0], from[1])));
-        return None;
+        return Err(no_shore_line(city, &format!("the shore field has no shoreline within {reach:.0} m of the spawn ({:.0}, {:.0})", from[0], from[1])));
     };
     let Some(track) = shore_track(&signed, shore, SHORE_INLAND_M, SHORE_WALK_M, SHORE_SAMPLES) else {
-        eprintln!("{}", no_shore_line(city, &format!("the shore field is flat at the shoreline nearest the spawn ({:.0}, {:.0})", shore[0], shore[1])));
-        return None;
+        return Err(no_shore_line(city, &format!("the shore field is flat at the shoreline nearest the spawn ({:.0}, {:.0})", shore[0], shore[1])));
     };
     let eyes: Vec<Vec3> = track.iter().map(|(p, _)| Vec3::new(p[0] as f32, world.elevation.ground(p[0], p[1]) as f32 + EYE_HEIGHT_M, p[1] as f32)).collect();
     let looks: Vec<Vec3> = track.iter().map(|(_, g)| Vec3::new(g[0] as f32, 0.0, g[1] as f32)).collect();
@@ -209,7 +209,7 @@ pub fn shore_segment(world: &World, spawn: [f32; 2], frames: usize, aspect: f32,
         .collect();
     let (start, end) = (eyes[0], eyes[SHORE_SAMPLES]);
     let away = DVec2::from(shore).distance(DVec2::from(from));
-    Some(Segment {
+    Ok(Segment {
         name: SHORE_WALK,
         description: format!(
             "eye {EYE_HEIGHT_M} m above the ground, {SHORE_INLAND_M} m inland of the shoreline (shore field) nearest the city's spawn ({:.0}, {:.0}), which is {away:.0} m away at ({:.0}, {:.0}); {SHORE_WALK_M} m along the shore ({:.0}, {:.0}) -> ({:.0}, {:.0}), looking out over the water with a +-55 degree sweep, one and a half times over the segment",
