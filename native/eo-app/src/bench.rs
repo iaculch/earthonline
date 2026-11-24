@@ -252,7 +252,7 @@ const NAMED_PLACE_SEGMENTS: &str = "city_overview, authored_street, kit_street, 
 
 /// Direction of the road segment nearest the spawn, whatever its name,
 /// oriented east (`folsom_heading` for a city without that street).
-fn spawn_heading(world: &World) -> Vec3 {
+pub(crate) fn spawn_heading(world: &World) -> Vec3 {
     let s = glam::Vec2::from(spawn());
     let mut best = (f32::MAX, glam::Vec2::new(1.0, -1.0));
     for r in world.city.roads.iter().filter(|r| eo_data::standards::is_vehicle_way(&r.highway)) {
@@ -278,11 +278,9 @@ fn spawn_heading(world: &World) -> Vec3 {
 /// only a spawn, at the city's own (`spawn()`: the road vertex nearest its
 /// map origin), the walk along the nearest road and the orbit round the
 /// spawn at San Francisco's radius and altitude. San Francisco's named paths
-/// (Folsom, Castro, Geary, the waterfront, the bridges) are skipped, with a
-/// line saying so.
+/// (Folsom, Castro, Geary, the waterfront, the bridges) are skipped; `run`
+/// says so once (`no_named_paths_line`) when the paths are what the run is for.
 fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| eprintln!("bench: city {} has no named bench paths: running street_walk and elevated_sweep at its spawn ({:.0}, {:.0}); skipping San Francisco's {NAMED_PLACE_SEGMENTS}", world.paths.city, spawn()[0], spawn()[1]));
     let frames = args.frames;
     let heading = spawn_heading(world);
     let start = Vec3::new(spawn()[0], 0.0, spawn()[1]);
@@ -324,6 +322,66 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segme
             streams: true,
         },
     ]
+}
+
+/// What a path run says once on a city with no named places: which paths
+/// run instead, and where. None for a city that has them (San Francisco).
+fn no_named_paths_line(city: &eo_data::CityId, spawn: [f32; 2]) -> Option<String> {
+    (!city.has(eo_data::city::Pack::NamedPlaces)).then(|| format!("bench: city {city} has no named bench paths: running street_walk and elevated_sweep at its spawn ({:.0}, {:.0}); skipping San Francisco's {NAMED_PLACE_SEGMENTS}", spawn[0], spawn[1]))
+}
+
+/// What a card set says on a city with no named places
+/// (`eo_data::city::Pack::NamedPlaces`): every card of the sets `run` gates
+/// with it stands at a San Francisco street, landmark or stretch of shore
+/// named or placed in code, or is framed by one of San Francisco's named
+/// bench paths, so the city has none of them and nothing is written. None
+/// for a city that has the pack: its sets run as they always did.
+fn no_named_cards_line(city: &eo_data::CityId, set: &str) -> Option<String> {
+    (!city.has(eo_data::city::Pack::NamedPlaces)).then(|| format!("{set}: city {city} has none of these cards (their poses are San Francisco's named places); none written"))
+}
+
+/// Whether `city` has the cards of `set`; when it has not, says so (one
+/// line, `no_named_cards_line`) and the caller writes none of them.
+fn named_cards_or_say(city: &eo_data::CityId, set: &str) -> bool {
+    match no_named_cards_line(city, set) {
+        Some(line) => {
+            eprintln!("{line}");
+            false
+        }
+        None => true,
+    }
+}
+
+/// The card set the command line asks for, by its switch, in the order `run`
+/// dispatches them (the first one asked for is the one that runs): the sets
+/// whose every card is a San Francisco named place or one of its named paths.
+/// `--shots FILE.json`, `--clip` and `EO_CAPTURE_POSES` carry their own poses
+/// and are not card sets.
+fn card_set_requested(args: &Args) -> Option<&'static str> {
+    [
+        (args.props2.capture, "--capture-props2"),
+        (cc0_shots::requested(), "--cc0-shots"),
+        (clutter_shots::requested(), "--clutter-shots"),
+        (sky_shots::requested(), "--sky-shots"),
+        (structures_shots::requested(), "--structures-shots"),
+        (light_shots::requested(), "--light-shots"),
+        (light_shots::strip_requested(), "--dusk-strip"),
+        (so_shots::requested(), "--so-shots"),
+        (gs_shots::requested(), "--gs-shots"),
+        (far_shots::requested(), "--far-shots"),
+        (hlod_shots::requested(), "--hlod-shots"),
+        (matches!(shots::requested(), Some(shots::Mode::SceneCards)), "--scene-cards"),
+    ]
+    .into_iter()
+    .find(|s| s.0)
+    .map(|s| s.1)
+}
+
+/// The error of a `--segments` list that names no path of this city (the
+/// run has no first camera to stream in at): the city, the names asked for
+/// and the names it has.
+fn no_such_segments(city: &eo_data::CityId, asked: &[String], have: &[&str]) -> String {
+    format!("bench: city {city} has no bench path named {} (--segments); its paths are {}", asked.join(", "), if have.is_empty() { "none".to_string() } else { have.join(", ") })
 }
 
 fn segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
@@ -684,6 +742,15 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         args
     };
     eprintln!("hitch: render thread priority {} (raised: {raised}); thread cycles per ms {:.0}", hitch::thread_priority(), hitch::cycles_per_ms());
+    // a card set of San Francisco's named places on a city without them: said once, nothing
+    // loaded, drawn or written (a pose file, `EO_CAPTURE_POSES`, is the caller's own and runs).
+    let pose_file = std::env::var_os("EO_CAPTURE_POSES").is_some();
+    if !pose_file
+        && let Some(set) = card_set_requested(args)
+        && !named_cards_or_say(&eo_data::DataPaths::discover()?.city, set)
+    {
+        return Ok(());
+    }
     let mut world = load_world(args)?;
     if let Some(s) = &world.street {
         let _ = CAPTURE_BUILDINGS.set(s.world.clone()); // say when a camera stands inside a building
@@ -727,6 +794,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         segs.extend(sky_shots::extra_segments(segments(&world, args, aspect, args.far)));
     }
     eprintln!("startup: segments {:.0} ms", t_s.elapsed().as_secs_f64() * 1e3);
+    let have: Vec<&'static str> = segs.iter().map(|s| s.name).collect();
     if let Some(only) = &args.segments {
         segs.retain(|s| only.iter().any(|o| o == s.name));
     }
@@ -741,7 +809,20 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         std::fs::create_dir(dir)?;
     }
     // `--shots` / `--scene-cards`: stream in at the first shot, not at the first path.
-    let first_cam = shots::first_camera(&world, args, aspect)?.unwrap_or_else(|| (segs[0].camera)(0, args.warmup + segs[0].frames));
+    let first_cam = match (shots::first_camera(&world, args, aspect)?, segs.first()) {
+        (Some(cam), _) => cam,
+        (None, Some(s)) => (s.camera)(0, args.warmup + s.frames),
+        // no path of that name here (another city's, or a misspelt one): an error, not a panic.
+        (None, None) => anyhow::bail!("{}", no_such_segments(&world.paths.city, args.segments.as_deref().unwrap_or(&[]), &have)),
+    };
+    // a city with no named places runs its own two paths: said once, when a path run is
+    // what was asked for (a shots file, a clip or a pose file draws no path).
+    if shots::requested().is_none()
+        && !pose_file
+        && let Some(line) = no_named_paths_line(&world.paths.city, spawn())
+    {
+        eprintln!("{line}");
+    }
     let mut models = ModelRuntime::start(&mut world, args, bases, first_cam.eye, process_start);
     // the simulation, feed and agent library, live while the paths run.
     let mut agents = crate::agents::AgentRuntime::start(&world, args, crate::agents::AgentRuntime::focus_of(first_cam.eye, first_cam.forward()));
@@ -2196,6 +2277,10 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         budget_failures.push(format!("upload {} B in one frame over the {} B budget", ms.max_pump_bytes, args.upload_budget));
     }
     if args.capture {
+        // The fixed views below stand at San Francisco's named places (its landmarks and
+        // shore, Castro Street, the surveyed street and prop spots, the finish walls): a city
+        // without them writes its own path frames alone, and says so once.
+        let named = named_cards_or_say(&world.paths.city, "--capture's landmark, water, kit-street, facade, street, prop and finish views");
         // the promenade, a pier, the skyline across the bay, the bay from the air, Ocean Beach
         // (EO_CAPTURE_ONLY=water: only these).
         if let Some(w) = renderer.water.get() {
@@ -2205,7 +2290,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         // the bridges, the shore edges, the open spaces (EO_CAPTURE_ONLY=landmarks: only these).
         let only = std::env::var("EO_CAPTURE_ONLY").ok();
         if only.as_deref().is_none_or(|v| v == "landmarks") {
-            for (name, cam, what) in landmarks_bench::capture_cameras(&world, aspect, args.far) {
+            for (name, cam, what) in named.then(|| landmarks_bench::capture_cameras(&world, aspect, args.far)).into_iter().flatten() {
                 settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
                 crate::props::sync_parked(&ctx, &renderer, &mut props, &mut agents, &cam);
                 let p = dir.join(format!("capture-landmarks-{label}-{name}.png"));
@@ -2219,7 +2304,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         if only.as_deref() == Some("water") {
             renderer.look.sky.set_clock(args.look.sky.world_time_s, 0.0);
         }
-        for (name, cam, what) in water_bench::capture_cameras(&world, aspect, args.far) {
+        for (name, cam, what) in named.then(|| water_bench::capture_cameras(&world, aspect, args.far)).into_iter().flatten() {
             settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
             crate::props::sync_parked(&ctx, &renderer, &mut props, &mut agents, &cam);
             let p = dir.join(format!("capture-water-{label}-{name}.png"));
@@ -2270,7 +2355,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         let mid_pt = ks + kdir * 75.0 * gsf();
         let g = world.elevation.ground(mid_pt.x as f64, mid_pt.z as f64) as f32;
         let side = Vec3::new(-kdir.z, 0.0, kdir.x);
-        for (name, back, up) in [("near", 0.0f32, EYE_HEIGHT_M), ("mid", 260.0, 60.0), ("far", 900.0, 160.0)] {
+        for (name, back, up) in [("near", 0.0f32, EYE_HEIGHT_M), ("mid", 260.0, 60.0), ("far", 900.0, 160.0)].into_iter().filter(|_| named) {
             let eye = if back == 0.0 {
                 // On the street 40 m along, looking along it at eye height.
                 let p = ks + kdir * 40.0;
@@ -2287,21 +2372,21 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
         }
         // close views of walls, windows and a shopfront (kit and
         // Blender-built), for matched before/after captures of the facade pass.
-        for (name, cam) in facade_cameras(&segs, &world, args.far) {
+        for (name, cam) in named.then(|| facade_cameras(&segs, &world, args.far)).into_iter().flatten() {
             settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
             let p = dir.join(format!("capture-{label}-facade-{name}.png"));
             capture(&ctx, &renderer, &color, attach, resolve, &targets.depth, &cam, &p)?;
             println!("wrote {} (eye {:.1} {:.2} {:.1})", p.display(), cam.eye.x, cam.eye.y, cam.eye.z);
         }
         // Slice 4: the street and grounding views.
-        for (name, cam, what) in street_bench::s4_cameras(&world, aspect, args.far) {
+        for (name, cam, what) in named.then(|| street_bench::s4_cameras(&world, aspect, args.far)).into_iter().flatten() {
             settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
             let p = dir.join(format!("capture-s4-{name}.png"));
             capture(&ctx, &renderer, &color, attach, resolve, &targets.depth, &cam, &p)?;
             println!("wrote {} (eye {:.1} {:.2} {:.1}: {what})", p.display(), cam.eye.x, cam.eye.y, cam.eye.z);
         }
         // a signalised junction, a tree-lined street, a kerb with parked cars.
-        for (name, cam, what) in crate::props::capture_cameras(&world, aspect, args.far) {
+        for (name, cam, what) in named.then(|| crate::props::capture_cameras(&world, aspect, args.far)).into_iter().flatten() {
             settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
             crate::props::sync_parked(&ctx, &renderer, &mut props, &mut agents, &cam);
             let p = dir.join(format!("capture-{label}-props-{name}.png"));
@@ -2309,7 +2394,7 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
             println!("wrote {} (eye {:.1} {:.2} {:.1}: {what})", p.display(), cam.eye.x, cam.eye.y, cam.eye.z);
         }
         // a wall per finish class, a shop pane, the bank step, the hill.
-        for (name, cam, what) in fix3_shots::cameras(&world, aspect, args.far) {
+        for (name, cam, what) in named.then(|| fix3_shots::cameras(&world, aspect, args.far)).into_iter().flatten() {
             settle_p(&ctx, &renderer, &world, &mut models, Some(&mut props), &cam, 600.0)?;
             crate::props::sync_parked(&ctx, &renderer, &mut props, &mut agents, &cam);
             let p = dir.join(format!("capture-{label}-fix3-{name}.png"));
@@ -2572,6 +2657,56 @@ mod city_gate_tests {
         assert_eq!((q, d), (Vec3::new(4.0, 0.0, 0.0), Vec3::X));
         let (q, d) = along(&[Vec3::ZERO, Vec3::new(10.0, 0.0, 0.0)], 40.0);
         assert_eq!((q, d), (Vec3::new(10.0, 0.0, 0.0), Vec3::X));
+    }
+}
+
+#[cfg(test)]
+mod named_place_gate_tests {
+    use super::*;
+    use eo_data::CityId;
+
+    /// The switches `card_set_requested` knows, as `run` dispatches them.
+    const SETS: [&str; 12] = ["--capture-props2", "--cc0-shots", "--clutter-shots", "--sky-shots", "--structures-shots", "--light-shots", "--dusk-strip", "--so-shots", "--gs-shots", "--far-shots", "--hlod-shots", "--scene-cards"];
+
+    /// San Francisco has every card set and its named paths: no line, the gate is open.
+    #[test]
+    fn san_francisco_keeps_every_card_set_and_its_named_paths() {
+        let sf = CityId::sf();
+        for set in SETS {
+            assert_eq!(no_named_cards_line(&sf, set), None, "{set}");
+            assert!(named_cards_or_say(&sf, set), "{set}");
+        }
+        assert_eq!(no_named_paths_line(&sf, [0.0, 0.0]), None);
+    }
+
+    /// A city without named places (Sydney, the generated fixture, any other)
+    /// has none of the sets: one line that names the set and the city.
+    #[test]
+    fn a_city_without_named_places_has_no_card_set_and_says_which() {
+        for id in [eo_data::city::SYDNEY, eo_data::fixture::CITY_ID, "testville"] {
+            let city = CityId::parse(id).unwrap();
+            for set in SETS {
+                let line = no_named_cards_line(&city, set).unwrap_or_else(|| panic!("{id} {set}"));
+                assert_eq!(line, format!("{set}: city {id} has none of these cards (their poses are San Francisco's named places); none written"));
+                assert_eq!(line.lines().count(), 1);
+                assert!(!named_cards_or_say(&city, set));
+            }
+            let line = no_named_paths_line(&city, [15.4, -3.2]).unwrap();
+            assert!(line.starts_with(&format!("bench: city {id} has no named bench paths: running street_walk and elevated_sweep at its spawn (15, -3); skipping San Francisco's ")), "{line}");
+        }
+    }
+
+    /// `--segments` naming no path of the city: the error names the city,
+    /// what was asked for and what the city has.
+    #[test]
+    fn a_segments_list_with_no_path_of_the_city_is_an_error_that_names_them() {
+        let asked = ["city_overview".to_string(), "drive".to_string()];
+        let sydney = CityId::parse(eo_data::city::SYDNEY).unwrap();
+        assert_eq!(
+            no_such_segments(&sydney, &asked, &["street_walk", "elevated_sweep"]),
+            "bench: city sydney has no bench path named city_overview, drive (--segments); its paths are street_walk, elevated_sweep"
+        );
+        assert_eq!(no_such_segments(&CityId::sf(), &["no_such_path".to_string()], &[]), "bench: city sf has no bench path named no_such_path (--segments); its paths are none");
     }
 }
 
