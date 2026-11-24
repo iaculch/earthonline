@@ -413,7 +413,7 @@ city) runs seven paths, none placed in code (`bench.rs` `city_segments`,
 | `street_walk`, `elevated_sweep` | The two standard paths, at the city's spawn; the budget check enforces them |
 | `night_street_walk` | `street_walk`'s cameras at 21 h under the clear preset |
 | `extent_overview` | Above the middle of the extent the city file names (`meta.detailBBox`; the bounds of its vehicle ways where it names none), almost straight down, turning once, at the height that holds the extent's diagonal in the frame's height (about 9.9 km for Sydney's first window) |
-| `shore_walk` | 160 m along the shoreline nearest the spawn, 6 m inland of it, read from the shore field, looking out over the water. Left out, with one line, where no water data is loaded or the field has no shoreline |
+| `shore_walk` | 160 m along the shoreline nearest the spawn, 6 m inland of it, read from the shore field, looking out over the water. Left out where no water data is loaded or the field has no shoreline; a path run says so in one line, once, after the line that names the city's own paths (a `--shots`, clip or pose-file run says neither) |
 | `rain_street_walk`, `fog_elevated_sweep` | The rain and fog variants every city's standard paths get |
 
 The last five are measured and reported, not enforced by `--check-budget`
