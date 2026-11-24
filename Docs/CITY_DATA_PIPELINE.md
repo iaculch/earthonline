@@ -254,7 +254,7 @@ One tracked input is made by hand, not built:
 
 | File | Contents | Source and status |
 | --- | --- | --- |
-| `scripts/world-data/cities/sydney.tall-buildings.json` | Heights of the completed buildings of 150 m and over in the extent, keyed by OpenStreetMap id; read before the OpenStreetMap height tags when `sydney-city.json.gz` is built | Published heights from Wikipedia's "List of tallest buildings in Sydney" (figures only; the article's text is CC BY-SA 4.0 and none is copied) and a few roof heights from OpenStreetMap height tags; each row names its source and the date checked. **NEEDS OWNER REVIEW** |
+| `scripts/world-data/cities/sydney.tall-buildings.json` | The tallest buildings of the extent matched to their OpenStreetMap outlines; a row's roof height, where it has one, is read before the OpenStreetMap height tags when `sydney-city.json.gz` is built | Hand-made. Its only figures are two roof heights from OpenStreetMap height tags (ODbL 1.0). No published height is in it: the rows were chosen with the help of Wikipedia's "List of tallest buildings in Sydney", which is not a cleared source, and the figures once read from that list were taken out. The builder refuses a row with a published height until the owner clears a source |
 
 A building's height comes from the table, then the outline's own height
 tag, then the height tag of a `building:part` within the outline; where

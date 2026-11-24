@@ -101,20 +101,18 @@ sources under `meta.sources`.
   split into land and water cells, and the building outlines its ground
   estimate allows for, from the same OpenStreetMap extract; to that extent
   it too contains information from OpenStreetMap under the ODbL.
-- **Sydney tall-building heights**
+- **Sydney tall-building table**
   (`scripts/world-data/cities/sydney.tall-buildings.json`, read into
-  `sydney/sydney-city.json.gz`): a hand-made table of the heights of the
-  buildings of 150 m and over in Sydney's extent, keyed by OpenStreetMap
-  id. The published figures were read from Wikipedia, "List of tallest
+  `sydney/sydney-city.json.gz`): a hand-made table that matches the tallest
+  buildings of Sydney's extent to their OpenStreetMap outlines. Its only
+  figures are two roof heights from OpenStreetMap height tags (ODbL 1.0, as
+  above). The rows were chosen with the help of Wikipedia, "List of tallest
   buildings in Sydney",
   https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Sydney
-  (retrieved 2026-11-23; the article's text is CC BY-SA 4.0), and a few
-  roof heights from OpenStreetMap height tags (ODbL 1.0, as above). Only
-  heights, which are facts, were taken; no text, table layout or image of
-  the article is copied. The table's status is NEEDS OWNER REVIEW: the use
-  of this source awaits the owner's decision. Each row names its source
-  and the date it was checked, and `sydney-city.NOTICE.txt` records the
-  table's SHA-256.
+  (consulted 2026-11-23), which is not a source the owner has cleared; the
+  heights once read from it were taken out of the table and of the built
+  file, and no figure, text, table layout or image of the article is in
+  either. `sydney-city.NOTICE.txt` records the table's SHA-256.
 - **DataSF**, City and County of San Francisco: Open Data Commons Public
   Domain Dedication and License (PDDL) 1.0. Building Footprints
   (`ynuv-fyni`), SF Shoreline and Islands, Stormwater inlets, drains and
