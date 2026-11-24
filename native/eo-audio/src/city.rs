@@ -13,7 +13,8 @@
 //! under Market Street, the foghorns of the Golden Gate Bridge, Alcatraz and
 //! Yerba Buena Island (often in fog, now and then near the bay), ships'
 //! horns on the bay, gulls at the waterfront, and US-pattern sirens in the
-//! distance (the simulation has no emergency vehicles).
+//! distance (the simulation has no emergency vehicles). A city without
+//! these places (`Places::none`) hears none of them, the siren included.
 
 use crate::bank::{Bank, ClipId};
 use crate::mixer::{Bus, Play, Source, Spatial};
@@ -235,6 +236,10 @@ pub struct Places {
     pub foghorns: Vec<(String, [f32; 2])>,
     pub bay_points: Vec<[f32; 2]>,
     pub market_subway: [f32; 4],
+    /// Whether the city has the distant siren (the United States pattern,
+    /// the bank's one siren set): San Francisco's. A city without it hears
+    /// none until it has a siren of its own.
+    pub sirens: bool,
 }
 
 impl Places {
@@ -250,10 +255,11 @@ impl Places {
 
     /// A city with no placed sounds: no cable, no streetcar track, no
     /// foghorn, no ship's horn on a bay, no subway under a street (its line
-    /// is NaN, so the listener is never near it). The beds, the traffic, the
+    /// is NaN, so the listener is never near it), and no distant siren (the
+    /// bank's is the United States pattern). The beds, the traffic, the
     /// weather and the footsteps do not depend on a place and play as ever.
     pub fn none() -> Places {
-        Places { cable: Lines::new(vec![], vec![]), streetcar: Lines::new(vec![], vec![]), foghorns: vec![], bay_points: vec![], market_subway: [f32::NAN; 4] }
+        Places { cable: Lines::new(vec![], vec![]), streetcar: Lines::new(vec![], vec![]), foghorns: vec![], bay_points: vec![], market_subway: [f32::NAN; 4], sirens: false }
     }
 
     /// San Francisco's places (`data/sf-sound-places.json`).
@@ -271,7 +277,7 @@ impl Places {
         let pts = |v: &[f32]| v.chunks_exact(2).map(|p| [p[0], p[1]]).collect::<Vec<_>>();
         let cable = Lines::new(j.cable.iter().map(|l| pts(l)).collect(), vec![String::new(); j.cable.len()]);
         let streetcar = Lines::new(j.streetcar.iter().map(|l| pts(&l.pts)).collect(), j.streetcar.iter().map(|l| l.line.clone()).collect());
-        Places { cable, streetcar, foghorns: j.foghorns.into_iter().map(|f| (f.name, f.at)).collect(), bay_points: j.bay_points, market_subway: j.market_subway }
+        Places { cable, streetcar, foghorns: j.foghorns.into_iter().map(|f| (f.name, f.at)).collect(), bay_points: j.bay_points, market_subway: j.market_subway, sirens: true }
     }
 }
 
@@ -1047,7 +1053,13 @@ impl Director {
                 self.one_shot(e, bank, role::SHIP_HORN, Bus::Ambience, 4, 0.8, 1.0, Some((pos, [0.0; 3], Falloff::new(300.0, 12_000.0, 0.9))), 20_000.0);
             }
         }
-        // A US siren somewhere in the city, crossing at a distance (more downtown).
+        // A US siren somewhere in the city, crossing at a distance (more downtown):
+        // only where the city has it (`Places::sirens`). A city without it never
+        // starts one, so `self.siren` stays None and nothing is drawn from the
+        // generator here; San Francisco's draws are in the order they always were.
+        if !self.places.sirens {
+            return;
+        }
         if let Some((hd, pos, vel, until)) = &mut self.siren {
             for i in 0..3 {
                 pos[i] += vel[i] * dt;
@@ -1103,6 +1115,7 @@ mod tests {
         assert_eq!(a.market_subway, b.market_subway);
         // another city: nothing placed, and nothing is ever near.
         let n = Places::none();
+        assert!(b.sirens && a.sirens && !n.sirens);
         assert!(n.cable.lines.is_empty() && n.streetcar.lines.is_empty() && n.foghorns.is_empty() && n.bay_points.is_empty());
         for (x, z) in [(0.0, 0.0), (1900.0, -1500.0), (-6000.0, -5000.0)] {
             assert!(n.cable.nearest(x, z, 45.0).is_none() && n.streetcar.nearest(x, z, 260.0).is_none());
@@ -1112,6 +1125,85 @@ mod tests {
             let t = (((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)).clamp(0.0, 1.0);
             assert!(!((x - (ax + dx * t)).hypot(z - (az + dz * t)) < 40.0));
         }
+    }
+
+    /// A bank with one short clip for every role the director plays.
+    fn every_role_bank() -> std::sync::Arc<Bank> {
+        let mut roles = vec![
+            role::BED_CITY, role::BED_QUIET, role::BED_WALLA, role::BED_RAIN, role::BED_WIND, role::BED_WATER, role::ENGINE_CAR, role::ENGINE_HEAVY,
+            role::ENGINE_PLAYER_LO, role::ENGINE_PLAYER_HI, role::TYRE_SQUEAL, role::BRAKE, role::HORN, role::SIREN, role::CAR_DOOR, role::GULL,
+            role::PIGEON, role::BIRD, role::THUNDER, role::FOGHORN, role::SHIP_HORN, role::CABLE_SLOT, role::STREETCAR, role::SUBWAY, role::FOOT_GENERIC, role::FOOT_WET,
+        ];
+        roles.extend(role::FOOT);
+        let rate = 8_000;
+        let clip = |r: &str| crate::bank::Clip { id: r.into(), role: r.into(), rate, frames: rate * 2, gain: 1.0, data: Some(vec![0i16; rate as usize * 2].into()), path: Default::default(), channels: 1, slices: vec![], loop_region: None, lufs: -20.0 };
+        std::sync::Arc::new(Bank::from_clips(roles.iter().map(|r| clip(r)).collect()))
+    }
+
+    /// Half an hour of a busy waterfront street on a fixed seed: the event
+    /// counts at the end and a digest of every frame's generator state,
+    /// counts and command count. One draw more or fewer on any frame moves
+    /// the generator, so equal digests are equal event streams.
+    fn event_stream(places: Places, seed: u64) -> (u64, DirectorStats) {
+        let (mut e, mut off) = Engine::offline(every_role_bank(), 8_000);
+        let mut d = Director::new(seed);
+        // the listener stands on the first cable track (the cable, a streetcar and the subway may be near).
+        let at = Places::san_francisco().cable.lines[0][0];
+        d.fog_t = (0..places.foghorns.len()).map(|i| 3.0 + 11.0 * i as f64).collect();
+        d.places = places;
+        let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut fold = |v: u64| {
+            for b in v.to_le_bytes() {
+                digest = (digest ^ b as u64).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        };
+        let mut sink = vec![];
+        for f in 0..54_000u32 {
+            let t = f as f32 / 30.0;
+            let listener = Listener { pos: [at[0] + (t * 0.01).sin() * 30.0, 12.0, at[1] + (t * 0.013).cos() * 30.0], ..Default::default() };
+            let weather = Weather { fog: if (600.0..900.0).contains(&t) { 0.6 } else { 0.0 }, rain_mm_h: if (1200.0..1300.0).contains(&t) { 4.0 } else { 0.0 }, ..Default::default() };
+            let inp = CityInput { dt: 1.0 / 30.0, listener, player: PlayerAudio::None, cars: &[], walkers_near: 0.3, weather, hour: 12.0, place: Place { density: 0.9, water: 0.8, green: 0.3 }, ui: 0, menu: Menu::None, volume: 1.0 };
+            let commands = d.frame(&mut e, &inp);
+            let s = d.stats;
+            for v in [d.rng.0, commands as u64, s.one_shots, s.sirens as u64, s.ships as u64, s.streetcars as u64, s.subway as u64, s.foghorns as u64, s.birds as u64, s.horns as u64, s.thunder as u64] {
+                fold(v);
+            }
+            // the mixer takes the frame's commands (the ring never fills).
+            sink.clear();
+            off.render(&mut sink, 16);
+        }
+        (digest, d.stats)
+    }
+
+    #[test]
+    fn san_franciscos_event_stream_is_the_one_before_the_siren_flag_and_a_city_without_sirens_has_none() {
+        // San Francisco: the digest this same run gave on the commit before
+        // `Places::sirens` existed (recorded there, on aarch64 macOS; the
+        // waits go through f32 `ln`). No draw was added, removed or moved.
+        const BEFORE: u64 = 0xbeba_cb1d_1c43_5665;
+        let (digest, stats) = event_stream(Places::san_francisco(), 0x5eed_a0d1);
+        eprintln!("san francisco event stream: digest {digest:#018x}, {stats:?}");
+        assert!(Places::san_francisco().sirens && stats.sirens > 0 && stats.ships > 0 && stats.birds > 0 && stats.foghorns > 0, "{stats:?}");
+        assert_eq!(digest, BEFORE, "San Francisco's sound events changed");
+        // the same half hour is the same stream again (the digest is of the director alone).
+        assert_eq!(event_stream(Places::san_francisco(), 0x5eed_a0d1).0, digest);
+
+        // a city with no placed sounds: no siren, and none of San Francisco's
+        // set; the birds, which need no place, still sing.
+        let none = Places::none();
+        assert!(!none.sirens);
+        let (_, quiet) = event_stream(none, 0x5eed_a0d1);
+        eprintln!("a city without placed sounds: {quiet:?}");
+        assert_eq!((quiet.sirens, quiet.ships, quiet.foghorns, quiet.streetcars, quiet.subway, quiet.cable_s), (0, 0, 0, 0, 0, 0.0), "{quiet:?}");
+        assert!(quiet.birds > 0, "{quiet:?}");
+
+        // San Francisco's places with the flag alone off: every other event as
+        // before, no siren (the flag gates the siren and nothing else).
+        let mut flag_off = Places::san_francisco();
+        flag_off.sirens = false;
+        let (_, s) = event_stream(flag_off, 0x5eed_a0d1);
+        assert_eq!(s.sirens, 0);
+        assert!(s.ships > 0 && s.foghorns > 0 && s.birds > 0, "{s:?}");
     }
 
     #[test]
