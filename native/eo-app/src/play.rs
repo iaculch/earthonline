@@ -484,7 +484,7 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
     eprintln!("hitch: main thread priority {} (raised: {raised}); thread cycles per ms {:.0}", eo_render::hitch::thread_priority(), eo_render::hitch::cycles_per_ms());
     let mut world = load_world(args)?;
     let t = Instant::now();
-    let walk = routes::walk_route(&world.city, &world.elevation);
+    let walk = routes::find_walk_route(&world.city, &world.elevation).ok_or_else(|| anyhow!("play bench: {}", routes::no_walk_route(&eo_data::city::name())))?;
     let routes_ms = t.elapsed().as_secs_f64() * 1e3;
     eprintln!("play bench: data at {:.0} ms, routes {:.0} ms", process_start.elapsed().as_secs_f64() * 1e3, routes_ms);
     let aspect = args.width as f32 / args.height as f32;

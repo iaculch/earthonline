@@ -1370,7 +1370,7 @@ fn bench(args: &Args, o: &NetOpts, process_start: Instant) -> Result<()> {
     eo_render::hitch::set_worker_priority_lowered(args.perf.thread_priority);
     let mut world = load_world(args)?;
     let game = game_world(&world, args.landmark_access)?;
-    let (route, spawn) = eo_server::predict::script_route(&game);
+    let (route, spawn) = eo_server::predict::find_script_route(&game).map_err(|e| anyhow!("net bench: {e}"))?;
     let spawn = o.spawn.unwrap_or(spawn);
     let (addr, local) = server_addr(&world, &game, o, [spawn[0], spawn[1]])?;
     let mut s = NetSession::connect(game.clone(), client_config(addr, &o.name, o, spawn, 1))?;

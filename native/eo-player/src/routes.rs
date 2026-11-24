@@ -319,10 +319,27 @@ pub struct Route {
 /// car or walker uses (SF's steepest drivable blocks are about 31.5 %).
 pub const MAX_PLAUSIBLE_GRADE: f64 = 0.42;
 
+/// The least a walk is: its length in metres and the intersections it passes (20 blocks).
+pub const WALK_ROUTE_MIN_M: f64 = 2000.0;
+pub const WALK_ROUTE_MIN_INTERSECTIONS: usize = 21;
+
 /// The walk: chained from the steepest plausible named street way, about
-/// 2.6 km long. Deterministic for the data.
+/// 2.6 km long. Deterministic for the data. Panics where the city has none
+/// (`find_walk_route`).
 pub fn walk_route(city: &eo_data::City, elevation: &eo_data::ElevationGrid) -> Route {
+    find_walk_route(city, elevation).expect("a steep street route")
+}
+
+/// The walk where the city's streets carry one: None where no named city
+/// street chains to `WALK_ROUTE_MIN_M` through `WALK_ROUTE_MIN_INTERSECTIONS`
+/// intersections (a city of a few blocks, as the generated test fixture).
+pub fn find_walk_route(city: &eo_data::City, elevation: &eo_data::ElevationGrid) -> Option<Route> {
     route_from_steepest(city, elevation, 3000.0)
+}
+
+/// Why a run that walks and drives the route cannot start on `city_id`: one line for its error.
+pub fn no_walk_route(city_id: &str) -> String {
+    format!("city {city_id} has no walk route: no named street of its data chains to {WALK_ROUTE_MIN_M:.0} m through {WALK_ROUTE_MIN_INTERSECTIONS} intersections, and this run walks and drives one")
 }
 
 /// The steepest plausible city street in the data, chained through the way
@@ -342,7 +359,7 @@ pub fn steepest_route(city: &eo_data::City, elevation: &eo_data::ElevationGrid) 
     panic!("no steep street route");
 }
 
-fn route_from_steepest(city: &eo_data::City, elevation: &eo_data::ElevationGrid, half: f64) -> Route {
+fn route_from_steepest(city: &eo_data::City, elevation: &eo_data::ElevationGrid, half: f64) -> Option<Route> {
     let ways = steep_ways(city, elevation, 20.0);
     let city_street = |h: &str| matches!(h, "residential" | "tertiary" | "secondary" | "primary" | "unclassified" | "living_street");
     // The steepest plausible city street whose way network carries a route of
@@ -353,12 +370,12 @@ fn route_from_steepest(city: &eo_data::City, elevation: &eo_data::ElevationGrid,
             continue;
         }
         let (path, inter) = chain_route(city, *i, half);
-        if polyline_length(&path) >= 2000.0 && inter.len() >= 21 {
+        if polyline_length(&path) >= WALK_ROUTE_MIN_M && inter.len() >= WALK_ROUTE_MIN_INTERSECTIONS {
             chosen = Some((*i, path, inter));
             break;
         }
     }
-    let (start, path, intersections) = chosen.expect("a steep street route");
+    let (start, path, intersections) = chosen?;
     let mut dense = vec![];
     for w in path.windows(2) {
         let l = (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]);
@@ -369,7 +386,7 @@ fn route_from_steepest(city: &eo_data::City, elevation: &eo_data::ElevationGrid,
         }
     }
     let (g, _) = steepest_grade(&dense, elevation, 20.0);
-    Route { path, intersections, steepest_grade: g, start_way: start }
+    Some(Route { path, intersections, steepest_grade: g, start_way: start })
 }
 
 /// Follows waypoints on foot: camera yaw toward the next one, stick forward, run.

@@ -142,16 +142,25 @@ impl Script {
 }
 
 /// The route the script follows, and where to stand at its start (a street, so the car beside fits).
+/// Panics where the city has no walk route (`find_script_route`).
 pub fn script_route(game: &GameWorld) -> (Vec<[f64; 2]>, [f64; 3]) {
-    let r = eo_player::routes::walk_route(&game.city, &game.elevation);
-    let p = r.path.clone();
+    find_script_route(game).expect("a steep street route")
+}
+
+/// `script_route`, or the one-line reason this city has none (a city of a
+/// few blocks: `eo_player::routes::find_walk_route`).
+pub fn find_script_route(game: &GameWorld) -> anyhow::Result<(Vec<[f64; 2]>, [f64; 3])> {
+    let r = eo_player::routes::find_walk_route(&game.city, &game.elevation).ok_or_else(|| anyhow::anyhow!(eo_player::routes::no_walk_route(&eo_data::city::name())))?;
+    let p = r.path;
     let yaw = (p[1][0] - p[0][0]).atan2(p[1][1] - p[0][1]);
-    (p.clone(), [p[0][0], p[0][1], yaw])
+    Ok((p.clone(), [p[0][0], p[0][1], yaw]))
 }
 
 
 /// One run: returns the measurements.
 pub fn run(game: &Arc<GameWorld>, source: &Arc<eo_sim::native::NativeSource>, cond: Conditions, seconds: f64, shove: bool) -> anyhow::Result<serde_json::Value> {
+    // before a server is started: a city without the route ends here with one line.
+    let (route, spawn) = find_script_route(game)?;
     let ctl = Arc::new(Mutex::new(Ctl::default()));
     let cfg = ServerConfig { bind: "127.0.0.1:0".into(), player_threads: 2, sim_threads: 2, structures: game.structures, ..Default::default() };
     let th = spawn_server(cfg.clone(), game.clone(), source.clone(), ctl.clone());
@@ -161,7 +170,6 @@ pub fn run(game: &Arc<GameWorld>, source: &Arc<eo_sim::native::NativeSource>, co
         }
         std::thread::sleep(Duration::from_millis(5));
     };
-    let (route, spawn) = script_route(game);
     let mut cc = ClientConfig::new(addr, "dev:predict");
     cc.conditions = cond;
     cc.structures = game.structures; // the world's own grade-separated roads
