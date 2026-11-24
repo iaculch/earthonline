@@ -304,6 +304,36 @@ boundary. Every area is cut at the extent.
 lines. The game's pier decks are built by the landmark set, which is San
 Francisco's content pack, so nothing draws these for Sydney yet.
 
+## Credit on screen
+
+The game's title shows the attributions the NOTICE files here require, in
+their wording (`CityId::map_credit` in `native/eo-data/src/city.rs`):
+"© OpenStreetMap contributors"; the Copernicus DEM notice ("produced using
+Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
+GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all
+rights reserved"); the seabed compilation's citation with its licence and
+the note that the data were changed (CC BY 3.0, resampled and cut); and ESA
+WorldCover's line (CC BY 4.0). A test in eo-data reads the NOTICE files and
+holds each part of the credit to them, so a rebuilt file whose attribution
+changes fails that test until the credit follows. The Copernicus DEM's
+second notice (no liability) and the full citations stay in the NOTICE
+files, which travel with the data.
+
+## Looking and measuring
+
+`native/shots/sydney.json` is the tracked list of views of this city for
+`eo-app --city sydney --shots`: the window from above, the spawn at noon,
+at night and in rain, Sydney Cove, Dawes Point, Hyde Park and the four
+edges of the extent. Its poses are latitude, longitude and metres above
+mean sea level, so they keep their place when the extent is widened; the
+edge views then show where the first window ended. The eye-level heights
+were set from this elevation grid, so check them after a terrain rebuild
+(the shot's manifest reports the ground under the camera). `eo-app --city
+sydney --bench` at its default frame counts is how the city is timed. Both
+are described in [native/README.md](../../../native/README.md) ("Tracked
+shot lists", "Measuring Sydney"). No shot or timing here is a statement
+about visual quality.
+
 ## Checks
 
 The builder checks the rings against a mirror of the engine's land test

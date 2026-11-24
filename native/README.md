@@ -394,6 +394,33 @@ Neither needs `--bench`. Every world switch and kill switch applies, and
 `--time-of-day` and `--weather` set the hour and weather of a shot that
 does not give its own.
 
+**The report's city and the budget's paths.** On a city other than the
+default the bench prints `city: <id> (<name>)` as the first line of its
+output and writes `"city": "<id>"` into `bench-<label>-<stamp>.json`. San
+Francisco's output and report carry neither, as before: a report with no
+`city` key is San Francisco's. The budget check enforces the standard
+paths the city has: San Francisco's five (`street_walk`, `elevated_sweep`,
+`authored_street`, `kit_street`, `sidewalk_walk`), and `street_walk` and
+`elevated_sweep` on a city without named places, whose budget line and
+`budget_check.enforced_on` then list those two alone.
+
+**Paths of a city without named places.** Such a city (Sydney, the fixture
+city) runs seven paths, none placed in code (`bench.rs` `city_segments`,
+`bench/city_paths.rs`):
+
+| Path | What |
+| --- | --- |
+| `street_walk`, `elevated_sweep` | The two standard paths, at the city's spawn; the budget check enforces them |
+| `night_street_walk` | `street_walk`'s cameras at 21 h under the clear preset |
+| `extent_overview` | Above the middle of the extent the city file names (`meta.detailBBox`; the bounds of its vehicle ways where it names none), almost straight down, turning once, at the height that holds the extent's diagonal in the frame's height (about 9.9 km for Sydney's first window) |
+| `shore_walk` | 160 m along the shoreline nearest the spawn, 6 m inland of it, read from the shore field, looking out over the water. Left out, with one line, where no water data is loaded or the field has no shoreline |
+| `rain_street_walk`, `fog_elevated_sweep` | The rain and fog variants every city's standard paths get |
+
+The last five are measured and reported, not enforced by `--check-budget`
+(`--check-max` reports every path). `--help` still lists San Francisco's
+path names under `--segments`; `--segments` with a name the city does not
+have is an error that lists the names it has.
+
 **Shots.** The file is a JSON array; each shot has a `name` (letters,
 digits, `-`, `_`, `.`; it names the files) and one pose:
 
@@ -449,7 +476,12 @@ metres per degree) times the ground-plan scale (below), and the height as
 height above the surveyed ground kept over the drawn ground (the elevation
 grid is NAVD88; mean sea level is game y -0.55; the drawn ground lifts
 heights above mean sea level by the height scale, and buildings and
-landmarks stand on it at their real size). Both the target and the camera
+landmarks stand on it at their real size). On another city the projection
+is that city's extract (`<id>-city.json`) and the datum is the one its
+elevation header names (`verticalDatum`, `mslAboveDatumM`: AHD and 0 for
+Sydney); the manifest's `frame.projection` and `frame.vertical` sentences
+are written from the loaded city, and San Francisco's read as they always
+did. Both the target and the camera
 are converted and the game camera looks at the target, so the bearing is
 kept and the tilt and distance change with the plan scale; the manifest
 records both.
@@ -492,7 +524,28 @@ optional people assets, so no pedestrians and no character; no traffic with
 ```sh
 EO_NATIVE_CACHE=... ./target/release/eo-app --shots views.json --out shots-out --width 1600 --height 900 --time-of-day 13 --weather clear
 EO_NATIVE_CACHE=... ./target/release/eo-app --scene-cards --out cards-out
+./target/release/eo-app --city sydney --shots shots/sydney.json --out bench-out/sydney-shots
 ```
+
+**Tracked shot lists.** `native/shots/` holds the shot files that are
+tracked, one per city that has one. Every pose in them is a `geo` pose
+(latitude, longitude, metres above mean sea level), so a list still stands
+where it stood after the city's extent or projection centre changes.
+[`shots/sydney.json`](shots/sydney.json) is Sydney's, thirteen views of
+the first window: the whole window from above; the spawn at eye level at
+noon, at 21 h and in rain; Sydney Cove from the air and from the quay;
+Dawes Point from the air and at eye level (the harbour crossing, where no
+bridge is built yet); Hyde Park; and each of the four edges of the window
+from inside, looking out across it. An eye-level pose's `alt` was set from
+the surveyed ground the manifest reports under the camera, so it moves with
+a rebuilt elevation grid: read `geo.camera.surveyed_ground_msl_m` in the
+manifest again after one. The test
+`the_tracked_sydney_shot_list_parses_and_stands_inside_sydneys_grid`
+(eo-app) holds the file to the parser and every target and camera to the
+grid. San Francisco has no tracked list. The shots are a record of what
+the build draws, taken the same way each time; they are not a statement
+about how it looks ([the visual gate](../Docs/VISUAL_QUALITY_GATE.md)
+decides that, and its verdict is REJECT).
 
 ### Kill switches
 
@@ -955,7 +1008,8 @@ definition in `native/eo-data/src/city.rs`:
 | --- | --- |
 | Projection | Its city file's `meta`: centre 33.866 S, 151.2085 E, equirectangular, x east, z south, metres |
 | Ground plan | The surveyed one, 1.0 (no ground-plan deviation) |
-| Site and clock | The projection centre on a fixed UTC+11 all year (`Site::SYDNEY`). The light rig is a table by clock hour solved for San Francisco on UTC-7; on the start day UTC+11 keeps Sydney's sun within 3.5 degrees RMS of the table's (largest 6.4), UTC+10 within 12.0 (largest 16.2). Daylight-saving switching is not modelled |
+| Site and clock | The projection centre on a fixed UTC+11 all year (`Site::SYDNEY`). The light rig is a table by clock hour solved for San Francisco on UTC-7; on the start day UTC+11 keeps Sydney's sun within 3.5 degrees RMS of the table's (largest 6.4), UTC+10 within 12.0 (largest 16.2). Daylight-saving switching is not modelled. The clock is therefore an hour ahead of Sydney's civil time on the start date (22 September, standard time), and the start line says so: `clock UTC+11 (pinned to the light table's clock; civil time on the start date is UTC+10)` |
+| Credit | The title's credit line names the sources Sydney's NOTICE files require (`CityId::map_credit`): OpenStreetMap contributors, the Copernicus DEM notice, the Sydney Harbour seabed compilation (Wilson and Power, 2018, CC BY 3.0, resampled and cut) and ESA WorldCover (CC BY 4.0), then the avatars, walks and sounds every city shows. It is longer than a screen is wide, so it is broken between credits over a few lines at the foot of the title |
 | Sea reach | None on any side (`SeaReach::SYDNEY`): the window's water is enclosed harbour, and the open sea is east of the Heads, outside it |
 | Jurisdiction | `nsw`, reading California's table under the blanket record above |
 | Content packs | None (`SYDNEY_PACKS`): every pack below is San Francisco's content |
@@ -967,8 +1021,21 @@ the Harbour Bridge's pylon outlines are not building records, so nothing
 stands at the pylon sites until the bridge is built), no landmark set, no
 pier decks, no street survey, no far shore, and a spawn found on its own
 roads. Its ground is an estimate, not a survey. The named bench paths are
-San Francisco's; `--bench` runs `street_walk` and `elevated_sweep` at the
-spawn. The tests that hold this are
+San Francisco's; `--bench` runs Sydney's own set (see "Paths of a city
+without named places" under [Bench](#bench)): `street_walk` and
+`elevated_sweep` at the spawn, `night_street_walk`, `extent_overview`,
+`shore_walk`, `rain_street_walk` and `fog_elevated_sweep`.
+
+**Measuring Sydney.** Time it with the defaults and nothing else, so two
+runs compare: `./target/release/eo-app --city sydney --bench --check-max
+--label <name> --out <dir>` (1920 x 1080, `--frames 720`, `--warmup 60`,
+the `medium` tier). The report names the city, and the budget line lists
+`street_walk` and `elevated_sweep`. Look at it with the tracked shot list:
+`./target/release/eo-app --city sydney --shots shots/sydney.json --out
+<dir>` (see "Tracked shot lists"). A timing from a machine that is doing
+anything else is one measurement, not a frame-budget result; Sydney has no
+recorded baseline yet, and no visual-quality claim is made for it. The
+tests that hold this are
 `cargo test --release -p eo-data --test sydney_real_data` (the files
 through the loaders, with no San Francisco file in reach) and
 `cargo test --release -p eo-app --test sydney_city` (the simulation
@@ -996,7 +1063,7 @@ city prints the packs it lacks on one line at start.
 | `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn) and no distant siren, whose one recording is the United States pattern; beds, traffic, weather and footsteps play |
 | `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window. `sim_bench` says one line, skips its window comparison and goes on to its RESULT line; `compare_js` stops with that error |
 | `Viewpoints` | No fast-travel viewpoint |
-| `NamedPlaces` | The spawn is the vertex nearest the map origin among the vehicle ways at grade (no bridge or tunnel way: `eo_data::spawn_at_grade`), found when the city is loaded; a server puts a client that names no spawn there (`eo_server::city_spawn`, read at the join); the bench runs `street_walk` and `elevated_sweep` there and skips the named paths with one line; no dive site; no card set, fixed capture view or offline audio scene (see "Modes on a city without a pack") |
+| `NamedPlaces` | The spawn is the vertex nearest the map origin among the vehicle ways at grade (no bridge or tunnel way: `eo_data::spawn_at_grade`), found when the city is loaded; a server puts a client that names no spawn there (`eo_server::city_spawn`, read at the join); the bench runs `street_walk` and `elevated_sweep` there, then the paths found from the city's data (`night_street_walk`, `extent_overview`, `shore_walk`), and skips the named paths with one line; the budget check lists those two standard paths alone; no dive site; no card set, fixed capture view or offline audio scene (see "Modes on a city without a pack") |
 | `RoofSurvey` | No measured roof colour and no ground-green table (`EO_ROOF_COLOURS=<path>` still names one) |
 | `FarShore` | No far terrain and no outer ring (as `--no-farshore`); no survey relief patch |
 | `Lithology` | Every rock is the default type (sandstone) |
@@ -1006,7 +1073,14 @@ city prints the packs it lacks on one line at start.
 | `Climatology` | Every clear day is cloudless, and a held cirrus sky without its own amount takes the least |
 
 The title, the Start tile, the HUD objective and the pause map's plate name
-the city (`eo_data::city::display_name`).
+the city (`eo_data::city::display_name`). The title's credit line starts
+with the city's own map-data credit (`eo_data::CityId::map_credit`): San
+Francisco's is the line it always was (OpenStreetMap contributors and
+DataSF), Sydney's names the sources its NOTICE files require, and a city
+this build holds no credit for shows the OpenStreetMap attribution alone.
+The avatars, walks and sounds follow on every city
+(`eo_ui::screens::SHARED_CREDIT`). A bench report and a shot manifest name
+the city too (see [Bench](#bench)).
 
 **Modes on a city without a pack.** A mode whose content is San
 Francisco's does not run on another city with San Francisco's poses or
