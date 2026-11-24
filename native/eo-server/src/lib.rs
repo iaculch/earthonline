@@ -79,8 +79,12 @@ pub struct ServerConfig {
     pub player_threads: usize,
     pub sim_threads: usize,
     pub tile_threads: usize,
-    /// Where a player spawns when it gives no hint (the bench spawn on Folsom).
-    pub default_spawn: [f64; 3],
+    /// Where a player spawns when it gives no hint (x, z, yaw on the scaled
+    /// plan). None: the city's own spawn (`city_spawn`), read when a player
+    /// joins and so after the world is loaded: a city without a named spawn
+    /// finds its own on its roads at load, and a value read before that
+    /// would be the map origin. San Francisco's is named, the same either way.
+    pub default_spawn: Option<[f64; 3]>,
     /// The sky clock at start: hour of the day, game hours per real hour,
     /// weather (`presence::weather_code`) and the weather schedule's seed.
     pub hour: f64,
@@ -110,12 +114,8 @@ impl Default for ServerConfig {
             player_threads: (n / 2).max(1),
             sim_threads: (n / 2).max(1),
             tile_threads: 4,
-            // eo-app's bench spawn on Folsom near 4th (on the scaled plan, as eo-app's `bench::spawn()`):
-            // the city's own spawn (`eo_data::city::spawn_surveyed`: San Francisco's is that point).
-            default_spawn: {
-                let p = eo_data::groundscale::plan(eo_data::city::spawn_surveyed());
-                [p[0], p[1], 0.0]
-            },
+            // the city's own spawn, at the join (`city_spawn`).
+            default_spawn: None,
             // The game's default hour (eo-render's `DEFAULT_HOUR`), the real day's pace, clear.
             hour: 12.0,
             day_rate: 1.0,
@@ -124,6 +124,73 @@ impl Default for ServerConfig {
             travel_cooldown_s: 5.0,
         }
     }
+}
+
+/// The city's own spawn on the scaled plan (x, z, yaw 0), as eo-app's
+/// `bench::spawn()`: `eo_data::city::spawn_surveyed`, which is San
+/// Francisco's named point near Folsom and 4th, and for a city without one
+/// the point found on its roads once the world is loaded (the map origin
+/// before that).
+pub fn city_spawn() -> [f64; 3] {
+    let p = eo_data::groundscale::plan(eo_data::city::spawn_surveyed());
+    [p[0], p[1], 0.0]
+}
+
+/// What a `Deny` says, for the one line a refused bot or client prints:
+/// `reason` is its reason byte, `rest` reads what follows it (the server's
+/// own city or structures), `city` and `structures` are what the refused
+/// side claimed. The wording of eo-net's own client for the same reasons.
+pub fn deny_text(reason: u8, rest: &mut ByteReader, city: &str, structures: Option<eo_structures::StructureOptions>) -> String {
+    const VERSION: u8 = DenyReason::Version as u8;
+    const TOKEN: u8 = DenyReason::Token as u8;
+    const FULL: u8 = DenyReason::Full as u8;
+    const BANNED: u8 = DenyReason::Banned as u8;
+    const WORLD: u8 = DenyReason::World as u8;
+    const STRUCTURES: u8 = DenyReason::Structures as u8;
+    const CITY: u8 = DenyReason::City as u8;
+    match reason {
+        CITY => {
+            let theirs = proto::read_deny_city(rest).map_or_else(|| "another city".to_string(), |c| format!("city \"{c}\""));
+            format!("its world is {theirs}, this client's city \"{city}\" (start both with the same --city)")
+        }
+        WORLD => format!("its ground plan (street size) is not x{} (start both with the same --ground-scale)", eo_data::groundscale::scale()),
+        STRUCTURES => {
+            let theirs = rest.u8().map(proto::structures_switches).unwrap_or("other structures");
+            format!("its world runs with {theirs}, this client with {} (start both with the same --structures and --tunnels)", proto::structures_switches(proto::structures_code(structures)))
+        }
+        VERSION => "its protocol version is not this client's (build both from the same source)".to_string(),
+        TOKEN => "it does not accept this client's token".to_string(),
+        FULL => "it is full".to_string(),
+        BANNED => "this account is banned".to_string(),
+        other => format!("reason code {other}"),
+    }
+}
+
+/// A `Deny`'s reason byte in a word or two (`deny_text` says the whole of it).
+pub fn deny_label(reason: u8) -> &'static str {
+    const VERSION: u8 = DenyReason::Version as u8;
+    const TOKEN: u8 = DenyReason::Token as u8;
+    const FULL: u8 = DenyReason::Full as u8;
+    const BANNED: u8 = DenyReason::Banned as u8;
+    const WORLD: u8 = DenyReason::World as u8;
+    const STRUCTURES: u8 = DenyReason::Structures as u8;
+    const CITY: u8 = DenyReason::City as u8;
+    match reason {
+        VERSION => "another protocol version",
+        TOKEN => "token not accepted",
+        FULL => "server full",
+        BANNED => "account banned",
+        WORLD => "another ground plan",
+        STRUCTURES => "other structures",
+        CITY => "another city",
+        _ => "unknown reason",
+    }
+}
+
+/// A refusal no retry of the same process can change: the two sides hold
+/// other worlds or speak other protocols (`deny_text`).
+pub fn deny_is_final(reason: u8) -> bool {
+    [DenyReason::Version as u8, DenyReason::World as u8, DenyReason::Structures as u8, DenyReason::City as u8].contains(&reason)
 }
 
 #[derive(Clone, Debug, Default)]
@@ -357,6 +424,8 @@ pub struct ServerStats {
     pub resumed: u64,
     pub left: u64,
     pub denied: u64,
+    /// Of `denied`, the requests of another city's clients (the first is logged, once).
+    pub denied_city: u64,
     pub packets_in: u64,
     pub bad_packets: u64,
 }
@@ -703,6 +772,11 @@ impl Server {
                     // a client built for another city holds another world.
                     proto::write_deny_city(h.client_salt, proto::city_code(), &mut out);
                     self.stats.denied += 1;
+                    self.stats.denied_city += 1;
+                    if self.stats.denied_city == 1 {
+                        // once: a refused client asks again four times a second until it gives up.
+                        eprintln!("eo-server: refused a client of city {:?} from {addr}: this server's world is city \"{}\" (start both with the same --city); later ones are counted, not printed", h.city, proto::city_code());
+                    }
                 } else if h.ground != proto::ground_scale_ppm() {
                     // a client on another ground plan would desync.
                     proto::write_deny(h.client_salt, DenyReason::World, &mut out);
@@ -762,7 +836,7 @@ impl Server {
                 }
                 let (spawn, driving) = match h.spawn {
                     Some(s) if s.x.is_finite() && s.z.is_finite() && s.x.abs() < 20_000.0 && s.z.abs() < 20_000.0 => ([s.x as f64, s.z as f64, s.yaw as f64], s.driving),
-                    _ => (self.cfg.default_spawn, false),
+                    _ => (self.cfg.default_spawn.unwrap_or_else(city_spawn), false),
                 };
                 let mut cw = CollisionWorld::fed(self.game.ground.clone(), self.game.buildings.clone(), self.tiles.clone());
                 cw.insert_per_pump = 4;

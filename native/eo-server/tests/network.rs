@@ -364,6 +364,62 @@ fn a_client_built_for_another_city_is_refused() {
     h.stop();
 }
 
+/// The bot process (`eo-server bots`) against this San Francisco server:
+/// bots of another city are refused, say why in one line, stop at once and
+/// exit non-zero; bots of the server's own city are admitted, receive
+/// snapshots and exit zero; bots with no server answering exit non-zero.
+#[test]
+fn bots_of_another_city_say_so_once_and_fail_and_matched_bots_play() {
+    use eo_net::proto;
+    use std::process::{Command, Stdio};
+    let h = Harness::start();
+    assert_eq!(proto::city_code(), "sf", "the harness world is San Francisco's");
+    // stdin stays open (the bots stop when it closes): each run ends on its own.
+    let bots = |city: &str, addr: String, seconds: &str| {
+        let t = Instant::now();
+        let mut child = Command::new(env!("CARGO_BIN_EXE_eo-server"))
+            .args(["bots", "--connect", &addr, "--count", "6", "--threads", "2", "--seconds", seconds, "--city", city])
+            .env_remove("EO_CITY")
+            .env_remove("EO_GROUND_SCALE")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("run eo-server bots");
+        let stdin = child.stdin.take();
+        let o = child.wait_with_output().unwrap();
+        drop(stdin);
+        (o.status.success(), String::from_utf8_lossy(&o.stdout).into_owned(), String::from_utf8_lossy(&o.stderr).into_owned(), t.elapsed().as_secs_f64())
+    };
+    let stats = |out: &str| -> serde_json::Value { serde_json::from_str(out.lines().last().expect("the stats line")).expect("JSON") };
+
+    // Sydney's bots (ground plan x1, as its record says; San Francisco's is the deviation's): the city is what is named.
+    let (ok, out, err, took) = bots("sydney", h.addr.to_string(), "60");
+    assert!(!ok, "bots of another city exited zero: {err}");
+    let said: Vec<&str> = err.lines().filter(|l| l.contains("refused a bot")).collect();
+    assert_eq!(said.len(), 1, "one refusal line: {err}");
+    assert!(said[0].contains("its world is city \"sf\"") && said[0].contains("this client's city \"sydney\"") && said[0].contains("--city"), "{}", said[0]);
+    assert!(err.contains("no bot was admitted") && err.contains("6 of 6 refused"), "{err}");
+    assert!(took < 20.0, "the refused bots ran {took:.1} s of their 60");
+    let st = stats(&out);
+    assert_eq!((st["admitted"].as_u64(), st["refused"].as_u64(), st["snapshots"].as_u64()), (Some(0), Some(6), Some(0)), "{out}");
+
+    // the server's own city: as before, and now counted.
+    let (ok, out, err, _) = bots("sf", h.addr.to_string(), "6");
+    assert!(ok, "matched bots failed: {err}");
+    assert!(!err.contains("refused"), "{err}");
+    let st = stats(&out);
+    assert_eq!((st["admitted"].as_u64(), st["refused"].as_u64()), (Some(6), Some(0)), "{out}");
+    assert!(st["snapshots"].as_u64().unwrap() > 100, "{out}");
+
+    // nobody there: a closed port answers nothing.
+    let dead = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
+    let (ok, _, err, _) = bots("sf", dead.to_string(), "1");
+    assert!(!ok, "bots with no server exited zero");
+    assert!(err.contains("no bot was admitted") && err.contains("none of 6 got an answer"), "{err}");
+    h.stop();
+}
+
 /// a client whose grade-separated roads (`--structures`, `--tunnels`) are not
 /// the server's world's is refused at its request, the same way as another
 /// ground plan, and told the server's own; one with the server's own (here

@@ -9,6 +9,10 @@
 //!
 //! Every form takes `--city ID` (the city; default `sf`, as `EO_CITY`; an
 //! unknown city with no `public/data/<id>/` folder is refused at start).
+//! A client or bot of another city is refused at the handshake: the server
+//! logs the first such refusal once, and `bots` prints the reason once,
+//! stops at once and exits non-zero (as it does whenever no bot was ever
+//! admitted: another ground plan or structures, or no server answering).
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
@@ -24,7 +28,7 @@
 //! Everything binds 127.0.0.1 unless told otherwise; nothing here opens a
 //! firewall port or changes a system setting.
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
 use eo_net::link::Conditions;
 use eo_server::bots::{BotConfig, BotRun, RoadGraph, Spawn, bot_roads};
 use eo_server::{Server, ServerConfig, load_with, sys};
@@ -223,12 +227,28 @@ fn bots_main(f: &Flags) -> Result<()> {
             s.store(true, Ordering::Relaxed);
         });
     }
+    let bots = run.stats.lock().unwrap().positions.len();
     while t.elapsed().as_secs_f64() < secs && !stdin_closed.load(Ordering::Relaxed) {
         std::thread::sleep(Duration::from_millis(100));
+        // a server of another city, ground plan, structures or protocol refuses every bot,
+        // and asking again changes nothing: once each has its answer, stop instead of
+        // running the time out.
+        let st = run.stats.lock().unwrap();
+        if st.admitted == 0 && st.refused >= bots && st.refusal.as_ref().is_some_and(|r| r.fixed) {
+            break;
+        }
     }
     let st = run.stop();
     let kbps: Vec<f64> = st.bytes_per_s.iter().map(|b| *b as f64 / 1000.0).collect();
-    println!("{}", json!({ "snapshots": st.snapshots, "decode_misses": st.decode_misses, "client_kBps": summary(&kbps) }));
+    println!("{}", json!({ "snapshots": st.snapshots, "decode_misses": st.decode_misses, "admitted": st.admitted, "refused": st.refused, "client_kBps": summary(&kbps) }));
+    if st.admitted == 0 && bots > 0 {
+        // the line above stays for a parent that reads it; the exit code says no bot ever played.
+        // (the refusal itself was printed when it came, once.)
+        match &st.refusal {
+            Some(_) => bail!("no bot was admitted by the server at {server}: {} of {bots} refused", st.refused),
+            None => bail!("no bot was admitted by the server at {server}: none of {bots} got an answer in {:.1} s", t.elapsed().as_secs_f64()),
+        }
+    }
     Ok(())
 }
 

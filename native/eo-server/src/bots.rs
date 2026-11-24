@@ -167,6 +167,11 @@ pub struct BotConfig {
 #[derive(Clone, Debug, Default)]
 pub struct BotStats {
     pub connected: usize,
+    /// Bots the server ever admitted (an `Accept` each), over the run.
+    pub admitted: usize,
+    /// Bots the server refused (a `Deny` each; one count a bot), and what the first was told.
+    pub refused: usize,
+    pub refusal: Option<Refusal>,
     pub snapshots: u64,
     pub decode_misses: u64,
     /// Bytes received per bot per whole second (client side, UDP/IP headers included).
@@ -176,10 +181,21 @@ pub struct BotStats {
     pub speeds: Vec<f64>,
 }
 
+/// The first `Deny` of a run: its reason byte (`DenyReason`), whether a
+/// retry could change it (`deny_is_final`), and the line printed for it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    pub reason: u8,
+    pub fixed: bool,
+    pub text: String,
+}
+
 #[derive(PartialEq)]
 enum Phase {
     Hello,
     Connected,
+    /// Refused for good (another city, ground plan, structures or protocol): it asks no more.
+    Refused,
 }
 
 struct Bot {
@@ -220,6 +236,8 @@ struct Bot {
     emoted: bool,
     toured_at: f64,
     emote_at: f64,
+    /// The server answered a request of this bot with a `Deny` (counted once).
+    denied: bool,
 }
 
 fn bot_salt(seed: u64, i: usize) -> u64 {
@@ -330,6 +348,7 @@ impl BotRun {
                         emoted: false,
                         toured_at: 0.0,
                         emote_at: 0.0,
+                        denied: false,
                     }
                 })
                 .collect();
@@ -377,6 +396,30 @@ fn drive_bots(mut bots: Vec<Bot>, base: usize, link: Link, cfg: BotConfig, graph
                         }
                     }
                 }
+                Kind::Deny => {
+                    let (Ok(salt), Ok(reason)) = (r.u64(), r.u8()) else { continue };
+                    let Some(&i) = by_salt.get(&salt) else { continue };
+                    let b = &mut bots[i];
+                    if b.phase != Phase::Hello {
+                        continue;
+                    }
+                    let fixed = crate::deny_is_final(reason);
+                    let first_of_bot = !std::mem::replace(&mut b.denied, true);
+                    if fixed {
+                        // the same request gets the same answer: ask no more.
+                        b.phase = Phase::Refused;
+                    }
+                    if first_of_bot {
+                        let mut st = stats.lock().unwrap();
+                        st.refused += 1;
+                        if st.refusal.is_none() {
+                            // once a run, whichever thread is told first.
+                            let text = crate::deny_text(reason, &mut r, proto::city_code(), cfg.structures);
+                            eprintln!("bots: the server at {} refused a bot: {text}", cfg.server);
+                            st.refusal = Some(Refusal { reason, fixed, text });
+                        }
+                    }
+                }
                 Kind::Accept => {
                     if let Ok(a) = Accept::read(&mut r) {
                         if let Some(i) = bots.iter().position(|b| b.phase == Phase::Hello && b.challenge.as_ref().is_some_and(|c| c.client_salt ^ c.server_salt == a.connection)) {
@@ -388,6 +431,7 @@ fn drive_bots(mut bots: Vec<Bot>, base: usize, link: Link, cfg: BotConfig, graph
                             b.ack_input = a.input_seq;
                             by_conn.insert(a.connection, i);
                             by_salt.remove(&b.salt);
+                            stats.lock().unwrap().admitted += 1;
                         }
                     }
                 }
