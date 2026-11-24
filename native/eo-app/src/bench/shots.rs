@@ -1343,6 +1343,41 @@ mod tests {
         eo_data::ElevationGrid::decode(&eo_data::read_maybe_gzip(&path).unwrap()).unwrap()
     }
 
+    /// The tracked Sydney shot list (`native/shots/sydney.json`) parses, every
+    /// shot is a latitude and longitude pose, and every target and camera
+    /// stands inside Sydney's elevation grid; the views the list is for are there.
+    #[test]
+    fn the_tracked_sydney_shot_list_parses_and_stands_inside_sydneys_grid() {
+        let root = repo_root();
+        let text = std::fs::read_to_string(root.join("native/shots/sydney.json")).expect("native/shots/sydney.json");
+        let specs = parse_specs(&serde_json::from_str(&text).unwrap()).unwrap();
+        let grid = sydney_grid();
+        let raw: Value = serde_json::from_slice(&eo_data::read_maybe_gzip(&root.join("public/data/sydney/sydney-city.json.gz")).unwrap()).unwrap();
+        let meta: eo_data::CityMeta = serde_json::from_value(raw["meta"].clone()).unwrap();
+        let gf = GeoFrame::new(eo_data::roof_colours::PlanFrame::from_meta(&meta), 1.0, 1.0);
+        let bbox = meta.detail_bbox.unwrap();
+        for s in &specs {
+            let Pose::Geo { lat, lon, alt, range, heading, tilt } = s.pose else { panic!("{}: not a latitude and longitude pose", s.name) };
+            let (clat, clon, calt) = look_at_camera(lat, lon, alt, range, heading, tilt);
+            for (what, lat, lon, alt) in [("target", lat, lon, alt), ("camera", clat, clon, calt)] {
+                assert!(gf.to_game(lat, lon, alt, Some(&grid)).ground_msl.is_some(), "{}: the {what} ({lat}, {lon}) is outside Sydney's elevation grid", s.name);
+            }
+            // the camera is inside the extent itself (an edge shot looks out from inside).
+            assert!((bbox.min_lat..=bbox.max_lat).contains(&clat) && (bbox.min_lon..=bbox.max_lon).contains(&clon), "{}: the camera ({clat}, {clon}) is outside the extent", s.name);
+            assert!(s.hour.is_some() && s.weather.is_some() && s.what.as_deref().is_some_and(|w| !w.is_empty()), "{}: a tracked shot names its hour, weather and view", s.name);
+        }
+        let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
+        for part in ["spawn-day", "spawn-night", "spawn-rain", "harbour", "dawes-point", "park", "edge-north", "edge-south", "edge-east", "edge-west"] {
+            assert!(names.iter().any(|n| n.contains(part)), "no {part} shot in {names:?}");
+        }
+        let of = |part: &str| specs.iter().find(|s| s.name.contains(part)).unwrap();
+        assert_eq!((of("spawn-night").hour, of("spawn-rain").weather), (Some(21.0), Some(Kind::Rain)));
+        // each edge shot's target is on that edge of the extent.
+        for (part, at) in [("edge-north", bbox.max_lat), ("edge-south", bbox.min_lat), ("edge-east", bbox.max_lon), ("edge-west", bbox.min_lon)] {
+            let Pose::Geo { lat, lon, .. } = of(part).pose else { unreachable!() };
+            assert!(lat == at || lon == at, "{part}: ({lat}, {lon}) is not on the edge at {at}");
+        }
+    }
     use eo_data::groundscale;
     use eo_data::roof_colours::PlanFrame;
     use eo_landmarks::data::LandmarksJs;

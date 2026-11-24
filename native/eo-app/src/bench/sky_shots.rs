@@ -46,8 +46,16 @@ fn look_of(name: &str) -> Option<(f64, WeatherMode)> {
         "rain_street_walk" => (12.0, WeatherMode::Preset(Kind::Rain)),
         "fog_elevated_sweep" => (17.0, WeatherMode::Preset(Kind::Fog)),
         "night_waterfront" => (21.0, WeatherMode::Preset(Kind::Clear)),
+        // a city without named places: its walk at the spawn under the same night (`city_segments`).
+        super::city_paths::NIGHT_STREET_WALK => (21.0, WeatherMode::Preset(Kind::Clear)),
         _ => return None,
     })
+}
+
+/// Whether `name` is a path that runs under its own hour and weather.
+#[cfg(test)]
+pub fn is_sky_path(name: &str) -> bool {
+    look_of(name).is_some()
 }
 
 /// Put a sky path's hour and weather in force; returns what to restore.

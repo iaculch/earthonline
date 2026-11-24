@@ -123,6 +123,7 @@ fn yaw_of(dir: Vec3) -> f32 {
 }
 
 mod cc0_shots; // cc0
+mod city_paths; // the data-found paths of a city without named places
 mod clutter_shots; // the facade clutter's capture card (`--clutter-shots`)
 mod fix3_shots;
 mod gs_shots;
@@ -277,14 +278,19 @@ pub(crate) fn spawn_heading(world: &World) -> Vec3 {
 /// (`eo_data::city::Pack::NamedPlaces`): the two standard paths that need
 /// only a spawn, at the city's own (`spawn()`: the road vertex nearest its
 /// map origin), the walk along the nearest road and the orbit round the
-/// spawn at San Francisco's radius and altitude. San Francisco's named paths
-/// (Folsom, Castro, Geary, the waterfront, the bridges) are skipped; `run`
-/// says so once (`no_named_paths_line`) when the paths are what the run is for.
+/// spawn at San Francisco's radius and altitude; then the paths found from
+/// the city's data, under names San Francisco has none of (`city_paths`):
+/// the walk again at night, the view from above the file's extent, and the
+/// walk along the shore nearest the spawn where the shore field has one.
+/// The budget check enforces the first two (`CITY_STANDARD_SEGMENTS`). San
+/// Francisco's named paths (Folsom, Castro, Geary, the waterfront, the
+/// bridges) are skipped; `run` says so once (`no_named_paths_line`) when the
+/// paths are what the run is for.
 fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segment> {
     let frames = args.frames;
     let heading = spawn_heading(world);
     let start = Vec3::new(spawn()[0], 0.0, spawn()[1]);
-    let ground: Vec<f32> = (0..=1024)
+    let walk_ground: Vec<f32> = (0..=1024)
         .map(|i| {
             let p = start + heading * WALK_M_PER_FRAME * i as f32;
             world.elevation.ground(p.x as f64, p.z as f64) as f32
@@ -292,7 +298,8 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segme
         .collect();
     let base_yaw = yaw_of(heading);
     let (center, radius, altitude) = (start, 1800.0f32 * gsf(), 350.0f32);
-    vec![
+    let ground = walk_ground.clone();
+    let mut segs = vec![
         Segment {
             name: "street_walk",
             description: format!("eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), walking 1.4 m/s (per frame at a nominal 60 fps) along the nearest road while the view turns one full 360 degrees over the segment", spawn()[0], spawn()[1]),
@@ -321,13 +328,41 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> Vec<Segme
             paced: false,
             streams: true,
         },
-    ]
+    ];
+    // the walk again under the night (`sky_shots::look_of`); like the other night, rain and
+    // fog paths it is left out of the occlusion check, which runs without the sky.
+    if !args.perf.occlusion_check {
+        let ground = walk_ground.clone();
+        segs.push(Segment {
+            name: city_paths::NIGHT_STREET_WALK,
+            description: format!("(sky) 21 h, clear -- eye {EYE_HEIGHT_M} m above ground at the city's spawn ({}, {}), the street_walk path's cameras under the night", spawn()[0], spawn()[1]),
+            camera: Box::new(move |i, n| {
+                let p = start + heading * WALK_M_PER_FRAME * i as f32;
+                let eye = Vec3::new(p.x, ground[i.min(1024)] + EYE_HEIGHT_M, p.z);
+                let yaw = base_yaw + std::f32::consts::TAU * i as f32 / n as f32;
+                Camera { far, ..Camera::new(eye, yaw, 0.0, aspect) }
+            }),
+            frames,
+            paced: false,
+            streams: false,
+        });
+    }
+    segs.extend(city_paths::overview_segment(world, frames, aspect));
+    segs.extend(city_paths::shore_segment(world, spawn(), frames, aspect, far));
+    segs
 }
 
 /// What a path run says once on a city with no named places: which paths
 /// run instead, and where. None for a city that has them (San Francisco).
 fn no_named_paths_line(city: &eo_data::CityId, spawn: [f32; 2]) -> Option<String> {
-    (!city.has(eo_data::city::Pack::NamedPlaces)).then(|| format!("bench: city {city} has no named bench paths: running street_walk and elevated_sweep at its spawn ({:.0}, {:.0}); skipping San Francisco's {NAMED_PLACE_SEGMENTS}", spawn[0], spawn[1]))
+    (!city.has(eo_data::city::Pack::NamedPlaces)).then(|| {
+        format!(
+            "bench: city {city} has no named bench paths: running street_walk and elevated_sweep at its spawn ({:.0}, {:.0}); skipping San Francisco's {NAMED_PLACE_SEGMENTS}; then the city's own {} where its data gives them",
+            spawn[0],
+            spawn[1],
+            city_paths::NAMES.join(", ")
+        )
+    })
 }
 
 /// What a card set says on a city with no named places
@@ -652,7 +687,8 @@ static DEVICE_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// Segments the budget check enforces (median frame total).
 const STANDARD_SEGMENTS: &[&str] = &["street_walk", "elevated_sweep", "authored_street", "kit_street", "sidewalk_walk"];
 /// The same for a city with no named places (`city_segments`): the standard
-/// paths it has.
+/// paths it has. Its other paths (`city_paths`) are measured, not enforced,
+/// as San Francisco's overview, drive and water paths are.
 const CITY_STANDARD_SEGMENTS: &[&str] = &["street_walk", "elevated_sweep"];
 
 /// The paths the budget check enforces on `city`: San Francisco's list for
@@ -668,7 +704,6 @@ fn standard_segments(city: &eo_data::CityId) -> &'static [&'static str] {
 fn report_city(city: &eo_data::CityId) -> Option<&str> {
     (city.as_str() != eo_data::city::DEFAULT).then_some(city.as_str())
 }
-
 
 /// The budget check's verdict: "not run" when none of `STANDARD_SEGMENTS` ran,
 /// else PASS or FAIL over the ones that did.
@@ -2721,6 +2756,8 @@ mod named_place_gate_tests {
             }
             let line = no_named_paths_line(&city, [15.4, -3.2]).unwrap();
             assert!(line.starts_with(&format!("bench: city {id} has no named bench paths: running street_walk and elevated_sweep at its spawn (15, -3); skipping San Francisco's ")), "{line}");
+            // and names the paths found from the city's own data, on the same line.
+            assert!(line.ends_with("; then the city's own night_street_walk, extent_overview, shore_walk where its data gives them") && line.lines().count() == 1, "{line}");
         }
     }
 
@@ -2755,6 +2792,24 @@ mod city_measure_tests {
             assert_eq!(own, ["street_walk", "elevated_sweep"], "{id}");
             assert!(own.iter().all(|n| STANDARD_SEGMENTS.contains(n)), "{id}: a standard path is one of the budget's");
         }
+    }
+
+    /// The paths found from a city's data have names of their own: none is
+    /// a San Francisco path, a standard path or one of the sky variants San
+    /// Francisco's paths get, and the night walk has the night's hour.
+    #[test]
+    fn the_data_found_paths_have_names_san_francisco_has_none_of() {
+        assert_eq!(city_paths::NAMES, ["night_street_walk", "extent_overview", "shore_walk"]);
+        for name in city_paths::NAMES {
+            assert!(!STANDARD_SEGMENTS.contains(&name) && !NAMED_PLACE_SEGMENTS.split(", ").any(|n| n == name), "{name}");
+            assert!(!["night_kit_street", "rain_street_walk", "fog_elevated_sweep", "night_waterfront", "waterfront", "bay", "city_overview"].contains(&name), "{name}");
+        }
+        assert!(sky_shots::is_sky_path(city_paths::NIGHT_STREET_WALK) && !sky_shots::is_sky_path(city_paths::EXTENT_OVERVIEW) && !sky_shots::is_sky_path(city_paths::SHORE_WALK));
+        // San Francisco's sky variants are the four they were.
+        for name in ["night_kit_street", "rain_street_walk", "fog_elevated_sweep", "night_waterfront"] {
+            assert!(sky_shots::is_sky_path(name), "{name}");
+        }
+        assert!(!sky_shots::is_sky_path("street_walk"));
     }
 
     /// The report carries the city for any but the default: San Francisco's

@@ -457,3 +457,44 @@ fn another_citys_bench_paths_are_an_error_and_the_structures_are_said_to_be_off(
     assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new());
     let _ = std::fs::remove_dir_all(&out_dir);
 }
+
+/// The fixture city's bench paths, from the binary: the two standard paths, the
+/// paths found from its data under names of their own (the night walk, the
+/// view over its extent, the walk along the shore nearest its spawn), then
+/// the rain and fog variants; a run of the data-found paths draws its
+/// frames, names the city first on its output and in its report, and its
+/// budget line lists the city's own standard paths and none of San
+/// Francisco's. Needs a GPU, as the crate's other bench tests do. It checks
+/// that the paths exist and run, not what they cost or how they look.
+#[test]
+fn the_citys_own_bench_paths_run_and_the_report_names_the_city() {
+    let out_dir = std::env::temp_dir().join(format!("eo-fixture-city-paths-{}", std::process::id()));
+    let out = out_dir.to_str().unwrap();
+    let (code, o, e) = run_app(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "no_such_path", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out", out]);
+    assert_eq!(code, Some(1), "{o}\n{e}");
+    assert!(
+        e.lines().any(|l| l == format!("Error: bench: city {ID} has no bench path named no_such_path (--segments); its paths are street_walk, elevated_sweep, night_street_walk, extent_overview, shore_walk, rain_street_walk, fog_elevated_sweep")),
+        "{e}"
+    );
+    assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new());
+
+    let (code, o, e) = run_app(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "night_street_walk,extent_overview,shore_walk", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out", out]);
+    assert_eq!(code, Some(0), "{o}\n{e}");
+    assert_eq!(o.lines().next(), Some(format!("city: {ID} (Fixture)").as_str()), "{o}");
+    for path in ["night_street_walk", "extent_overview", "shore_walk"] {
+        assert!(o.contains(&format!("[{path}] 8 frames after 2 warm-up")), "{path}:\n{o}\n{e}");
+    }
+    assert!(!e.contains("has no shore_walk path"), "{e}");
+    assert!(e.contains("; then the city's own night_street_walk, extent_overview, shore_walk where its data gives them"), "{e}");
+    assert!(o.contains("budget check: not run (none of [\"street_walk\", \"elevated_sweep\"] ran)"), "{o}");
+    assert!(!o.contains("authored_street") && !o.contains("kit_street") && !o.contains("sidewalk_walk"), "a San Francisco path is named:\n{o}");
+    let reports: Vec<PathBuf> = files_under(&out_dir).into_iter().filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+    assert_eq!(reports.len(), 1, "{reports:?}");
+    let report: serde_json::Value = serde_json::from_slice(&std::fs::read(&reports[0]).unwrap()).unwrap();
+    assert_eq!(report["city"], ID);
+    assert_eq!(report["budget_check"]["enforced_on"], serde_json::json!(["street_walk", "elevated_sweep"]));
+    assert_eq!(report["budget_check"]["verdict"], "not run");
+    let ran: Vec<&str> = report["segments"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+    assert_eq!(ran, ["night_street_walk", "extent_overview", "shore_walk"]);
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
