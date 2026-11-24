@@ -370,3 +370,83 @@ fn the_bench_reaches_its_frames_on_sydney() {
     assert!(!text.contains("public/data/sf") && !text.contains("sf-city"), "{text}");
     let _ = std::fs::remove_dir_all(&out_dir);
 }
+
+/// The binary on Sydney with `args`: (exit code, stdout, stderr).
+fn run_app(args: &[&str]) -> (Option<i32>, String, String) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_eo-app"))
+        .args(args)
+        .env("EO_REPO_ROOT", root())
+        .env("EO_CITY", ID)
+        .env_remove("EO_GROUND_SCALE")
+        .env_remove("EO_HEIGHT_SCALE")
+        .env_remove("EO_CAPTURE_POSES")
+        .output()
+        .expect("run eo-app");
+    (out.status.code(), String::from_utf8_lossy(&out.stdout).into_owned(), String::from_utf8_lossy(&out.stderr).into_owned())
+}
+
+/// Files under `dir`, at any depth (none when it was never made).
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if e.path().is_dir() { out.extend(files_under(&e.path())) } else { out.push(e.path()) }
+    }
+    out
+}
+
+/// The modes whose content is San Francisco's are refused by name on Sydney,
+/// before a frame is drawn: a card set and the offline audio scenes say one
+/// line and end with exit 0, writing nothing; the dive sites and the
+/// furnished house stop with one line that names the city and the pack
+/// (exit 1, never a panic). Needs no GPU.
+#[test]
+fn san_franciscos_card_sets_scenes_dives_and_house_are_refused_by_name() {
+    let out_dir = std::env::temp_dir().join(format!("eo-sydney-city-gates-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let out = out_dir.to_str().unwrap();
+    for set in ["--cc0-shots", "--clutter-shots", "--sky-shots", "--structures-shots", "--light-shots", "--dusk-strip", "--so-shots", "--gs-shots", "--far-shots", "--hlod-shots", "--capture-props2", "--scene-cards"] {
+        let (code, o, e) = run_app(&["--bench", set, "--no-external", "--no-cache", "--out", out]);
+        let line = format!("{set}: city {ID} has none of these cards (their poses are San Francisco's named places); none written");
+        assert_eq!(code, Some(0), "{set}:\n{o}\n{e}");
+        assert_eq!(e.matches(&line).count(), 1, "{set}:\n{e}");
+        assert!(!e.contains("has no named bench paths"), "{set} runs no path:\n{e}");
+        assert!(!o.contains("wrote ") && !e.contains("panicked"), "{set}:\n{o}\n{e}");
+    }
+    let (code, o, e) = run_app(&["--audio-render", "all", "--out", out]);
+    assert_eq!(code, Some(0), "{o}\n{e}");
+    assert_eq!(e.matches(&format!("audio-render: city {ID} has none of these scenes (their streets and anchors are San Francisco's named places); none written")).count(), 1, "{e}");
+    for (args, what, pack) in [
+        (&["--bench", "--dive-site", "bay"][..], "has no dive site", "Pack::NamedPlaces"),
+        (&["--bench", "--start-underwater"], "has no dive site", "Pack::NamedPlaces"),
+        (&["--dive-site", "pacific"], "has no dive site", "Pack::NamedPlaces"),
+        (&["--bench", "--beaver-house"], "has no furnished house", "Pack::HandBuiltBuildings"),
+        (&["--house-furniture"], "has no furnished house", "Pack::HandBuiltBuildings"),
+    ] {
+        let (code, o, e) = run_app(args);
+        assert_eq!(code, Some(1), "{args:?}:\n{o}\n{e}");
+        let error: Vec<&str> = e.lines().filter(|l| l.starts_with("Error: ")).collect();
+        assert_eq!(error.len(), 1, "{args:?}:\n{e}");
+        assert!(error[0].starts_with(&format!("Error: city {ID} {what}")) && error[0].contains(pack), "{args:?}: {}", error[0]);
+        assert!(!e.contains("panicked"), "{args:?}:\n{e}");
+    }
+    assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new(), "a refused mode wrote a file");
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
+
+/// `--segments` naming only San Francisco's paths on Sydney: an error that
+/// names the city, the paths asked for and the paths it has (exit 1), where
+/// the run used to index an empty list and panic; and `--structures
+/// --tunnels`, which need a street world, are said once to be off. Needs a
+/// GPU, as the crate's other bench tests do.
+#[test]
+fn another_citys_bench_paths_are_an_error_and_the_structures_are_said_to_be_off() {
+    let out_dir = std::env::temp_dir().join(format!("eo-sydney-city-segments-{}", std::process::id()));
+    let (code, o, e) = run_app(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "city_overview,drive,golden_gate", "--structures", "--tunnels", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out", out_dir.to_str().unwrap()]);
+    assert_eq!(code, Some(1), "{o}\n{e}");
+    assert!(!e.contains("panicked"), "{e}");
+    assert!(e.contains(&format!("Error: bench: city {ID} has no bench path named city_overview, drive, golden_gate (--segments); its paths are street_walk, elevated_sweep")), "{e}");
+    assert!(!e.contains("has no named bench paths"), "no path ran:\n{e}");
+    assert_eq!(e.matches(&format!("city: {ID} has no street world: --structures and --tunnels are off")).count(), 1, "{e}");
+    assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new());
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
