@@ -36,8 +36,8 @@ Attribution:   © ESA WorldCover project 2021 / Contains modified Copernicus Sen
                Role: tree cover, for the ground estimate only.
 
 Produced by:   scripts/world-data/build-terrain.py (terrain-v1, container eo-elevation-grid-v2), from the lock scripts/world-data/cities/sydney.sources.lock.json
-Output sha256: 4dad0fe2c248b36c2e4db1c4935e615581b02896a80071c4da6234013b5232b3 (sydney-elevation.bin.gz, 994281 bytes)
-Inside sha256: c89359b28e3cd2148d6f86fe8f12ef53f69d6f058d0c6379c0a753f7a4db960d (the container inside the gzip, 3817948 bytes)
+Output sha256: a8d883a94f205e6b60d0f28f20c76c7f775ae42297e4358bcd4efe7a9702777e (sydney-elevation.bin.gz, 994292 bytes)
+Inside sha256: ef8d720e94c5f959e5d4fba0b083aeb77c880debb49d1f0ebeec35d79808f27b (the container inside the gzip, 3817948 bytes)
 
 Grid: 918 x 1038 cells of 8 m from x -3672, z -4152 in the city frame (x east, z south, metres
 about lat -33.866, lon 151.2085): the extent lat -33.89..-33.842, lon 151.185..151.232 plus
@@ -54,7 +54,7 @@ Vertical datum: Australian Height Datum (AHD): its zero is mean sea level for 19
 Land or water: A cell is land where the engine's shoreline rule
 (native/eo-water/src/shoreline.rs, mirrored in scripts/world-data/eo_citydata/shoreline.py)
 calls its centre land on the boundary rings of the city file; every other cell is water
-(sydney-city.json.gz, sha256 368ee526f0a351131dd389fe46c4d1d7a3fe7d3672b216c8e8d4108f41098623).
+(sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a).
 The rings and the building outlines are OpenStreetMap's: to that extent this file contains
 information from OpenStreetMap, made available under the ODbL 1.0, and is offered as a
 Derivative Database of it.

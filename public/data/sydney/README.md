@@ -36,8 +36,10 @@ python3 -I scripts/world-data/build-city.py --city sydney      # the three .json
 python3 -I scripts/world-data/build-terrain.py --city sydney   # elevation and land cover, each with its NOTICE
 ```
 
-`build-terrain.py` reads the land rings from the built `sydney-city.json.gz`,
-so it runs second, and again whenever the city file changes.
+`build-terrain.py` reads the land rings from the built `sydney-city.json.gz`
+and records that file's digest in the elevation header and NOTICE, so it
+runs second, and again whenever the city file changes (even where the
+heights come out the same).
 
 Besides the raw inputs, `build-city.py` reads two tracked files: the
 tall-building table (below) and `native/eo-street/data/street-options.json`,
@@ -181,11 +183,15 @@ recorded in the file's `meta`:
   pedestrian squares mapped as areas; shop and cafe tenancy inside
   footprints. Wharves and piers are over water in the land rings: their
   outlines are in `sydney-map-citywide.json.gz`, and no deck is land here.
+  Canopies, ships and the Harbour Bridge's pylons are not buildings: their
+  outlines are in `nonBuildingOutlines` and nothing draws them (see
+  Buildings).
 
 ## Buildings
 
 `detailBuildings` holds every OpenStreetMap building with a point inside its
-outline inside the extent, whole (a building is never cut). The fields are
+outline inside the extent, whole (a building is never cut), less the
+outlines that are not buildings (below). The fields are
 the ones San Francisco's records carry (`id`, `name`, `addr`, `building`,
 `amenity`, `area`, `centroid`, `points`, and `levels`, `height`, `layer`,
 `location` where they apply). A way keeps its OpenStreetMap way id; a
@@ -224,6 +230,32 @@ draw it at full height over the whole site. The loader's default by
 footprint area applies. `meta.buildings.underConstruction` lists each such
 record with what was withheld. A building finished since the extract was
 made stays low until the extract is moved forward.
+
+**A canopy, a ship or a bridge pylon is not a building.** Some outlines
+tagged `building=*` are not buildings the game should draw as a storeyed
+block, and the builder keeps them out of `detailBuildings`:
+
+- by tag: `building=roof` (292: canopies, awnings, platform and wharf
+  shelters, which are a cover with open air under it) and `building=ship`
+  (4: museum vessels at their berths);
+- by id: the outlines listed under `structuresNotBuildings` in
+  `scripts/world-data/cities/sydney.json`, for structures no tag tells from
+  a building. Two today: the Harbour Bridge's south and north pylon outlines
+  (OpenStreetMap ways 382401361 and 156584774, each `building=yes` with a
+  height tag). The builder refuses a row whose id or name the extract does
+  not have.
+
+Each is written, with a building record's fields and a `why` (`tag` or
+`listed`, with the row's `reason`), to `nonBuildingOutlines`, which no
+loader reads. Its `height` and `levels` are what the tags state; a
+`building:part` within it keeps it as `of`. **Nothing draws them yet:** the
+pylon sites at Dawes Point and Milsons Point are bare ground until a bridge
+generator builds the bridge, the canopies are absent, and the ships' berths
+are open water. `meta.buildings.notBuildings` has the rule and the counts.
+The Opera House, the stadium, the grandstands and the construction sites
+are buildings and stay records. The ground estimate (Elevation above) still
+takes every one of these outlines off the radar surface as a roof: it reads
+the extract, not this list.
 
 **Parts are not drawn.** The game draws one volume per record, the outline
 extruded, so a tower that stands on a podium is drawn over the whole podium
