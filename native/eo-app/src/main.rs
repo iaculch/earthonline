@@ -1496,15 +1496,18 @@ fn city_flag(a: &[String]) -> Result<()> {
         unsafe { std::env::set_var(eo_data::city::ENV, v) };
     }
     let city = eo_data::city::check_at_start()?;
+    // A city whose projection is its city file's (every city but San
+    // Francisco) has it read here once, so a city file that is missing or
+    // has no projection stops the run at start, whether or not its site is pinned.
+    if city.pinned_frame().is_none() {
+        eo_data::Frame::try_city()?;
+    }
     // Where the sun, the moon and the stars are seen from: the city's own
-    // (San Francisco's definition holds the numbers the sun always used, and
-    // needs no file; another city's follow its projection, read here once).
+    // (San Francisco's and Sydney's definitions pin theirs and need no file;
+    // another city's follows its projection).
     let site = match city.pinned_site() {
         Some(s) => s,
-        None => {
-            eo_data::Frame::try_city()?;
-            eo_data::city::Site::load(&DataPaths::discover()?)?
-        }
+        None => eo_data::city::Site::load(&DataPaths::discover()?)?,
     };
     if !eo_look::sun::set_site(eo_look::sun::Site { latitude_deg: site.latitude_deg, longitude_deg: site.longitude_deg, utc_offset_hours: site.utc_offset_hours }) {
         anyhow::bail!("city {city}: {site:?} is not a site for the sun");
