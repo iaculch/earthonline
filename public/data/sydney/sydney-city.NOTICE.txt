@@ -10,8 +10,8 @@ Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/cop
                Open Database License (ODbL) 1.0.
 
 Produced by:   scripts/world-data/build-city.py (city-file-v2), from the lock scripts/world-data/cities/sydney.sources.lock.json
-Output sha256: 0f5bcdfbd6b05c59eb00a5beef4dc4dfb150c3ac5cbc7a1ca669a18f6ed6391c (sydney-city.json.gz, 2563815 bytes)
-JSON sha256:   043c96f437dee0cd81040bb13c0427ad2e63e7c4c655c79bbc93c16ab106db74 (the JSON inside, 14059315 bytes)
+Output sha256: 368ee526f0a351131dd389fe46c4d1d7a3fe7d3672b216c8e8d4108f41098623 (sydney-city.json.gz, 2563506 bytes)
+JSON sha256:   5f6b4fd3a9ef0962a27c906465965057cc901b3a7323a2e552f6e0a91ee0a64a (the JSON inside, 14059788 bytes)
 
 This file is a Derivative Database of OpenStreetMap: its roads, rail, street points, shore and buildings, re-projected to local
 metres (x east, z south, sydney-frame-south-v1) for the extent lat -33.89..-33.842,
@@ -25,10 +25,10 @@ Kept: 19796 road records (386 ways cut at the extent), 2522 sidewalk ways,
 
 Buildings: every OpenStreetMap building with a point inside its outline inside the extent, never cut.
 A height is written only where something states it, and `heightSource` on the record says what:
-  override             39  the tall-building table (below)
-  osm:height           72  the outline's own height tag
-  osm:part-height      59  the height tag of a building:part within the outline
-  (no height)       10907  7429 with building:levels, 3478 with neither; the game's loader applies
+  override              2  a roof height in the tall-building table (below)
+  osm:height           81  the outline's own height tag
+  osm:part-height      70  the height tag of a building:part within the outline
+  (no height)       10924  7437 with building:levels, 3487 with neither; the game's loader applies
                            its own fallback. No storey height is in this file or its builder.
 A part's height counts only where the parts reaching 0.9 of it cover at least 0.1 of the
 outline (13 part heights refused, listed in meta.buildings.partHeightsRefused). The game
@@ -36,14 +36,17 @@ draws one volume per record, so a tower on a podium is drawn over the whole outl
 (meta.buildings.heightOverASmallPart); the parts themselves are kept in buildingParts, undrawn.
 
 Tall-building table: scripts/world-data/cities/sydney.tall-buildings.json
-Table sha256:  67aa8790be4eee99c24b791e263e27c99cc9fef24eea359983fa774373fb7cf0
-Status:        NEEDS OWNER REVIEW
-A hand-made list of 39 buildings of 150 m and over, keyed by OpenStreetMap id. Only heights
-(facts) were read from its sources; no text is copied:
+Table sha256:  bcfd6005d41c3ca5ef738312e84f2a34735a42c8e3e5aa79f006c1e5a8f1b348
+Status:        OPENSTREETMAP FIGURES ONLY
+A hand-made list that matches 39 of the tallest buildings to their OpenStreetMap outlines.
+2 of its rows set a height, each an OpenStreetMap height tag the row names; the others
+change nothing. No published height is read: the table's figures are from
   - OpenStreetMap height tag, as the pinned extract carries it, https://www.openstreetmap.org/copyright, retrieved 2026-11-23.
     ODbL 1.0, (c) OpenStreetMap contributors.
-  - Wikipedia, 'List of tallest buildings in Sydney', https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Sydney, retrieved 2026-11-23.
-    The article's text is CC BY-SA 4.0; only heights (facts) were read from it.
+
+Under construction: 14 outlines tagged building=construction are kept with no height and no
+levels, whatever is tagged on them or on their parts (the tags describe the planned
+building); meta.buildings.underConstruction lists each with what was withheld.
 
 Land boundary: the extent grown by 1500 m, minus the union of the OpenStreetMap open-water
 polygons listed in the file's meta.shoreline.features (natural=water with water=harbour, river

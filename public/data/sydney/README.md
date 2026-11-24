@@ -39,6 +39,11 @@ python3 -I scripts/world-data/build-terrain.py --city sydney   # elevation and l
 `build-terrain.py` reads the land rings from the built `sydney-city.json.gz`,
 so it runs second, and again whenever the city file changes.
 
+Besides the raw inputs, `build-city.py` reads two tracked files: the
+tall-building table (below) and `native/eo-street/data/street-options.json`,
+for the one value `meta.streetDesign.roadSurfaceLift`. The city file's
+NOTICE records the digest of each, so a change to either changes the file.
+
 `fetch-sources.py` downloads each raw input named in
 `scripts/world-data/cities/sydney.sources.lock.json` and checks its size and
 SHA-256 against the lock. Each builder checks them again before it reads
@@ -189,7 +194,8 @@ multipolygon's outline is `r<relation id>`.
 **A height is written only where something states it**, and `heightSource`
 on the record says what:
 
-1. `override`: the tall-building table (below).
+1. `override`: a roof height in the tall-building table (below), which is
+   itself an OpenStreetMap height tag.
 2. `osm:height`: the outline's own `height` tag. `osm:part-height`: the
    `height` of a `building:part` within the outline, where that is greater.
    Mappers put a tower's height on the part and the podium's on the
@@ -204,6 +210,20 @@ on the record says what:
 
 `levels` is the greatest `building:levels` of the outline and of the parts
 within it, absent where none is tagged.
+
+**No published height is read.** No published source of building heights is
+cleared, so every height in the file is an OpenStreetMap tag. A tower with
+no height tag stands at the loader's fallback from its `levels`, which can
+be tens of metres off either way (`meta.buildings.tallBuildingTable.rows`
+shows what each named tower got).
+
+**A site is not a tower.** An outline tagged `building=construction` is kept
+as a record with no `height` and no `levels`, whatever is tagged on it or on
+its parts: those tags describe the planned building, and the loader would
+draw it at full height over the whole site. The loader's default by
+footprint area applies. `meta.buildings.underConstruction` lists each such
+record with what was withheld. A building finished since the extract was
+made stays low until the extract is moved forward.
 
 **Parts are not drawn.** The game draws one volume per record, the outline
 extruded, so a tower that stands on a podium is drawn over the whole podium
@@ -221,12 +241,17 @@ the land rings read as water (wharf and pier buildings).
 ### The tall-building table
 
 `scripts/world-data/cities/sydney.tall-buildings.json` is a small hand-made
-list: the completed buildings of 150 m and over inside the extent, each with
-its OpenStreetMap id, the published height, a roof height where the source
-gives one, the source and the date it was checked. Its `status` is
-**NEEDS OWNER REVIEW**. Heights are facts; no text of a source is in it.
+list that matches the tallest buildings of the extent to their OpenStreetMap
+outlines. A row with a `roofHeightM` sets that record's height; the figure
+is an OpenStreetMap height tag the row's note names (two rows, where the
+builder's part rule would otherwise give a lower figure or the same one). A
+row without one changes nothing and only keeps the match. Its `status` is
+**OPENSTREETMAP FIGURES ONLY**: the table once carried published heights
+from a list the owner has not cleared (its `history` says which); they were
+taken out, and the builder refuses a row with a `publishedHeightM`. They may
+come back, with their source, once the owner clears one in writing.
 
-To change a height, edit the row and rebuild; the NOTICE records the
+To change a roof height, edit the row and rebuild; the NOTICE records the
 table's SHA-256. The builder refuses a row whose id is not a building of
 the extent, so after a move to a newer extract a row may need its id
 looked up again (the outline that holds the building in the new extract).

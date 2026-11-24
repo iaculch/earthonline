@@ -8,9 +8,12 @@ HEIGHTS
 A record's `height` is written only where something says what it is, and
 `heightSource` says which rule gave it:
 
-1. `override`: the city's tall-building table
-   (scripts/world-data/cities/<id>.tall-buildings.json), a small
-   hand-checked list keyed by OpenStreetMap id.
+1. `override`: a roof height in the city's tall-building table
+   (scripts/world-data/cities/<id>.tall-buildings.json), a small hand-made
+   list keyed by OpenStreetMap id. A row with no roof height changes
+   nothing; it only keeps the match of a named tower to its outline. The
+   table holds OpenStreetMap figures alone: a row with a `publishedHeightM`
+   is refused, because no published source of heights is cleared.
 2. `osm:height`: the outline's own `height` tag.
    `osm:part-height`: the `height` of a `building:part` that lies within the
    outline, where that is the greater. Mappers put a tower's height on the
@@ -27,6 +30,14 @@ A record's `height` is written only where something says what it is, and
 `levels` is the greatest `building:levels` of the outline and of the parts
 within it, under the same guard (`levelsSource` is `osm:part-levels` where a
 part gave it); absent where none is tagged.
+
+UNDER CONSTRUCTION
+------------------
+An outline tagged `building=construction` gets no `height` and no `levels`,
+from its own tags, from its parts or from the table: what is tagged on a
+site is the planned building, and the loader would draw it at full height.
+The loader's default by footprint area applies. `underConstruction` in the
+build information lists each such record with what was withheld.
 
 PARTS
 -----
@@ -107,16 +118,15 @@ def load_overrides(city):
     rows = {}
     for row in doc.get("buildings", []):
         name = row.get("name")
-        for key in ("name", "publishedHeightM", "source", "checked"):
+        for key in ("name", "checked"):
             if not row.get(key):
                 raise BuildError(f"{rel(path)}: row {name!r} has no {key}")
-        for key in ("publishedHeightM", "roofHeightM"):
-            v = row.get(key)
-            if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 3 <= v <= 1000):
-                raise BuildError(f"{rel(path)}: row {name!r}: {key} is not a height in metres")
-        if row["source"] not in doc.get("sources", {}):
-            raise BuildError(f"{rel(path)}: row {name!r} names a source the table does not define")
-        if row.get("roofHeightM") is not None and row.get("roofSource") not in doc.get("sources", {}):
+        if "publishedHeightM" in row:
+            raise BuildError(f"{rel(path)}: row {name!r} has a publishedHeightM; no published source of heights is cleared, so the table holds OpenStreetMap figures only")
+        v = row.get("roofHeightM")
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 3 <= v <= 1000):
+            raise BuildError(f"{rel(path)}: row {name!r}: roofHeightM is not a height in metres")
+        if v is not None and row.get("roofSource") not in doc.get("sources", {}):
             raise BuildError(f"{rel(path)}: row {name!r} has a roof height and no roofSource the table defines")
         ref = row.get("osm")
         if ref is None:
@@ -144,10 +154,8 @@ def governing(values, outline_area):
     return None, refused
 
 
-def override_height(row):
-    """The height a table row gives the massing: the roof where the row has
-    one, else the published figure."""
-    return row["roofHeightM"] if row.get("roofHeightM") is not None else row["publishedHeightM"]
+def is_construction(tags):
+    return tags.get("building") == "construction"
 
 
 def _levels(tags):
@@ -242,13 +250,14 @@ def build(city, region):
     records = []
     seen_overrides = set()
     counts = {"records": 0, "degenerate": 0, "withHoles": 0, "heightBySource": {"override": 0, "osm:height": 0, "osm:part-height": 0},
-              "heightOnly": 0, "levelsOnly": 0, "both": 0, "neither": 0, "levelsFromPart": 0, "singleStorey": 0, "fromPart": 0, "byBuilding": {},
+              "heightOnly": 0, "levelsOnly": 0, "both": 0, "neither": 0, "underConstruction": 0, "levelsFromPart": 0, "singleStorey": 0, "fromPart": 0, "byBuilding": {},
               "underground": 0, "area": {"all": 0.0, "withHeight": 0.0, "withLevelsOnly": 0.0, "neither": 0.0}}
     neither = []
     tallest = []
     podium = []
     refused = []
     single = []
+    construction = []
     for e in entries:
         f = e["feature"]
         tags = f.tags
@@ -280,12 +289,21 @@ def build(city, region):
             if f.osm in seen_overrides:
                 raise BuildError(f"{rel(override_path)}: {f.osm} ({row['name']}) is a relation with several outlines; the table needs one footprint per row")
             seen_overrides.add(f.osm)
-            height, source = float(override_height(row)), "override"
+            if row.get("roofHeightM") is not None:
+                height, source = float(row["roofHeightM"]), "override"
 
         levels = own_l
         levels_source = None
         if best_l is not None and (levels is None or best_l > levels):
             levels, levels_source = best_l, "osm:part-levels"
+
+        if is_construction(tags):
+            # a site: nothing tagged on it is a built height (module doc)
+            counts["underConstruction"] += 1
+            construction.append({"id": rid, "osm": f.osm, "name": tags.get("name", ""), "footprintM2": int(round(e["area"])),
+                                 "withheldHeight": None if height is None else num(height, 2), "withheldHeightSource": source,
+                                 "withheldLevels": None if levels is None else num(levels, 2), "table": None if row is None else row["name"]})
+            height = source = levels = levels_source = None
 
         cx, cz = areas.centroid(e["outer"])
         area = e["area"] - sum(areas.area_of(h) for h in e["holes"])
@@ -306,8 +324,6 @@ def build(city, region):
             rec["heightSource"] = source
         if levels_source:
             rec["levelsSource"] = levels_source
-        if row is not None and row.get("roofHeightM") is not None and row["publishedHeightM"] != row["roofHeightM"]:
-            rec["architecturalHeight"] = num(row["publishedHeightM"], 2)
         for key in ("layer", "location"):
             if key in tags:
                 rec[key] = tags[key]
@@ -346,7 +362,7 @@ def build(city, region):
             counts["levelsFromPart"] += 1
         tallest.append({"id": rid, "osm": f.osm, "name": tags.get("name", ""), "height": rec.get("height"), "heightSource": rec.get("heightSource"),
                         "levels": rec.get("levels"), "osmHeight": None if osm_height is None else num(osm_height, 2), "osmHeightSource": osm_source,
-                        "published": None if row is None else row["publishedHeightM"], "table": None if row is None else row["name"]})
+                        "table": None if row is None else row["name"]})
         if height is not None and source != "osm:height" and (part_h or part_l):
             # how much of the outline its tallest parts cover: the footprint is
             # drawn to `height` over all of it
@@ -413,10 +429,10 @@ def build(city, region):
     table_rows = []
     for row in override_doc.get("buildings", []):
         ref = row.get("osm")
-        entry = {"name": row["name"], "osm": ref, "publishedHeightM": row["publishedHeightM"], "roofHeightM": row.get("roofHeightM")}
+        entry = {"name": row["name"], "osm": ref, "roofHeightM": row.get("roofHeightM")}
         if ref is not None:
             t = next(t for t in tallest if t["osm"] == ref)
-            entry.update({"emitted": t["height"], "osmHeight": t["osmHeight"], "osmHeightSource": t["osmHeightSource"], "osmName": t["name"], "levels": t["levels"]})
+            entry.update({"emitted": t["height"], "emittedSource": t["heightSource"], "osmHeight": t["osmHeight"], "osmHeightSource": t["osmHeightSource"], "osmName": t["name"], "levels": t["levels"]})
         table_rows.append(entry)
     info = {
         "counts": counts,
@@ -433,7 +449,8 @@ def build(city, region):
         "partRule": {"shareMin": PART_SHARE_MIN, "near": PART_NEAR, "orphanOverlapMax": ORPHAN_OVERLAP_MAX},
         "partsInNoOutline": from_part,
         "singleStoreyByArea": single_by_class,
+        "underConstruction": sorted(construction, key=lambda c: str(c["id"])),
         "overrides": {"path": rel(override_path), "sha256": sha256_file(override_path), "status": override_doc.get("status", ""), "rows": table_rows,
-                      "applied": len(seen_overrides), "sources": override_doc.get("sources", {})},
+                      "matched": len(seen_overrides), "applied": counts["heightBySource"]["override"], "sources": override_doc.get("sources", {})},
     }
     return records, part_records, info
