@@ -486,8 +486,8 @@ pub fn title_credit() -> &'static str {
 
 /// The city's credit line broken for a content width (`credit_lines`), kept
 /// from frame to frame: it is broken again only when the width changes (a
-/// resized window), so a frame of the title measures and allocates nothing
-/// for it.
+/// resized window), so a frame of the title does not break it again. The
+/// caller still measures each kept line every frame to place it.
 fn title_credit_lines(max_w: f32, measure: &mut dyn FnMut(&str) -> f32) -> std::sync::Arc<Vec<String>> {
     static KEPT: std::sync::Mutex<Option<(u32, std::sync::Arc<Vec<String>>)>> = std::sync::Mutex::new(None);
     let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
