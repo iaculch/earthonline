@@ -1551,7 +1551,7 @@ fn city_flag(a: &[String]) -> Result<()> {
     // The clear-day sky's climatology is an airport's record (eo-sky reads no city itself).
     eo_sky::clouds::set_climatology(city.has(eo_data::city::Pack::Climatology));
     if city.as_str() != eo_data::city::DEFAULT {
-        eprintln!("city: {city} (EO_CITY / --city): {} N {} E, clock UTC{:+}", site.latitude_deg, site.longitude_deg, site.utc_offset_hours);
+        eprintln!("{}", city_start_line(&city, &site));
         // what this build holds for the city: content it lacks is absent, never San Francisco's.
         let missing: Vec<String> = eo_data::city::Pack::ALL.iter().filter(|p| !city.has(**p)).map(|p| format!("{p:?}")).collect();
         if !missing.is_empty() {
@@ -1623,8 +1623,42 @@ mod city_pack_gate_tests {
     }
 }
 
+/// The start line of a city other than the default: where it stands and its
+/// clock. A clock this build pins away from the city's civil time says so,
+/// and why, on the same line ([`pinned_clock_note`]).
+fn city_start_line(city: &eo_data::CityId, site: &eo_data::city::Site) -> String {
+    let note = pinned_clock_note(city).map(|n| format!(" ({n})")).unwrap_or_default();
+    format!("city: {city} (EO_CITY / --city): {} N {} E, clock UTC{:+}{note}", site.latitude_deg, site.longitude_deg, site.utc_offset_hours)
+}
+
+/// Why a city's clock is not its civil time, where this build pins it so:
+/// Sydney's fixed UTC+11 is the offset that keeps each clock hour's row of
+/// the light table near the sun that is drawn (`eo_data::city::Site::SYDNEY`
+/// has the figures; the test `sydneys_clock_is_the_one_nearest_the_rig_table`
+/// holds the choice), while New South Wales is on standard time, UTC+10, on
+/// the engine's start date (22 September; daylight saving begins in October).
+/// None for a city whose clock needs no note.
+fn pinned_clock_note(city: &eo_data::CityId) -> Option<&'static str> {
+    (city.as_str() == eo_data::city::SYDNEY).then_some("pinned to the light table's clock; civil time on the start date is UTC+10")
+}
+
 #[cfg(test)]
 mod city_site_tests {
+    /// Sydney's start line says its clock is pinned and why; a city whose
+    /// clock is not pinned away from its own time says the clock alone.
+    #[test]
+    fn the_start_line_says_a_pinned_clock_is_pinned_and_why() {
+        let sydney = eo_data::CityId::parse(eo_data::city::SYDNEY).unwrap();
+        assert_eq!(
+            super::city_start_line(&sydney, &eo_data::city::Site::SYDNEY),
+            "city: sydney (EO_CITY / --city): -33.866 N 151.2085 E, clock UTC+11 (pinned to the light table's clock; civil time on the start date is UTC+10)"
+        );
+        let fixture = eo_data::CityId::parse(eo_data::fixture::CITY_ID).unwrap();
+        let site = eo_data::city::Site { latitude_deg: -33.87, longitude_deg: 151.21, utc_offset_hours: 10.0 };
+        assert_eq!(super::city_start_line(&fixture, &site), "city: fixture (EO_CITY / --city): -33.87 N 151.21 E, clock UTC+10");
+        assert_eq!(super::pinned_clock_note(&eo_data::CityId::sf()), None);
+    }
+
     /// San Francisco's definition installs the site the sun had as constants.
     #[test]
     fn san_franciscos_site_is_the_suns_default() {
