@@ -175,6 +175,7 @@ impl Flags {
                 "--no-props" => args.props = false, // props in the UI's street
                 "--no-landmark-access" => args.landmark_access = false, // the landmark decks
                 "--no-audio" | "--audio-null" => {} // read by audio::AudioRuntime::start
+                "--no-agent-ribbon" => {} // read by agents::ribbon_switch
                 "--no-photo-mode" | "--no-dof" => {} // read by photo.rs
                 s if args.props2.parse_flag(s) => {}
                 // read by main's `groundscale_flags` (`--city`: its `city_flag`).

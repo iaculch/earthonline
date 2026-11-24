@@ -282,6 +282,7 @@ fn parse(raw: &[String]) -> Result<(Args, PlayOpts)> {
             "--no-models" => a.models = false,
             "--no-streets" => a.streets = false,
             "--no-agents" => a.agents = false, // agents
+            "--no-agent-ribbon" => {} // read by agents::ribbon_switch
             "--no-audio" | "--audio-null" => {} // read by audio::AudioRuntime::start
             "--no-photo-mode" | "--no-dof" => {} // read by photo.rs
             "--no-rocketbox" => a.rocketbox = false, // people

@@ -398,6 +398,32 @@ fn the_simulation_runs_no_traffic_on_sydneys_unbuilt_structures() {
     }
 }
 
+/// What the simulated agents stand on: with no drawn streets and no contract,
+/// the terrain with its road ribbons, the lift the city file's own (the
+/// ribbons' in eo-render `scene`), so a car is on the ribbon and not under it.
+#[test]
+fn sydneys_cars_stand_on_the_road_ribbon() {
+    use eo_agents::feed::{Ground, car_ground};
+    let p = paths();
+    let lift = city().meta.street_design.as_ref().and_then(|d| d.road_surface_lift).expect("meta.streetDesign.roadSurfaceLift");
+    assert!(lift > 0.0);
+    let grid = std::sync::Arc::new(eo_data::ElevationGrid::load(&p).unwrap());
+    let ground = Ground::of_city(&p.city, None, grid.clone(), Some(lift), true);
+    assert!(matches!(&ground, Ground::Ribbon { lift: l, .. } if *l == lift));
+    // `--no-agent-ribbon`: the terrain, as before.
+    let off = Ground::of_city(&p.city, None, grid.clone(), Some(lift), false);
+    assert!(matches!(off, Ground::Elevation(_)));
+    let spawn = eo_data::groundscale::plan(eo_data::city::spawn_surveyed());
+    for (x, z) in [(spawn[0], spawn[1]), (spawn[0] + 140.0, spawn[1] - 260.0), (spawn[0] - 300.0, spawn[1] + 450.0)] {
+        let t = grid.ground(x, z);
+        assert_eq!((ground.road_y(x, z), ground.y(x, z)), (t + lift, t));
+        assert_eq!((off.road_y(x, z), off.y(x, z)), (t, t));
+        let (on_ribbon, _) = car_ground(&ground, None, 0, x, z, [0.0, 1.0], 1.4);
+        let (on_terrain, _) = car_ground(&off, None, 0, x, z, [0.0, 1.0], 1.4);
+        assert!((on_ribbon - on_terrain - lift).abs() < 1e-9, "{on_ribbon} against {on_terrain}");
+    }
+}
+
 /// The shoreline through the engine's own loader and oracle, with this
 /// process running Sydney: the probes of the builder's config (typed before
 /// any ring was built) are land or water as the config records, and the

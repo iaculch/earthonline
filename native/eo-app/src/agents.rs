@@ -7,6 +7,12 @@
 //! `--no-agents` turns all of it off; `--agent-density N` multiplies the
 //! default population (42 moving cars, People `medium`) N times in one region.
 //!
+//! A city without the drawn-street contract (Sydney today) runs no traffic on
+//! its bridge and tunnel ways, which nothing draws or builds
+//! (`NativeSource::without_unbuilt_structures`), and stands its cars and its
+//! crossing walkers on the plain road ribbons (`Ground::Ribbon`;
+//! `--no-agent-ribbon` puts them back on the terrain under the ribbon).
+//!
 //! The corridor layer (`corridor`, eo-sim `corridor`) adds the long roads'
 //! through traffic and the bridge's walkers on the same clock;
 //! `--no-corridor-traffic` leaves it out.
@@ -108,6 +114,14 @@ pub struct AgentRuntime {
     pub remap_people: Vec<(u32, u32)>,
 }
 
+/// `--no-agent-ribbon` absent: on a city without drawn streets the simulated
+/// cars and the walkers crossing stand on the road ribbon (`Ground::Ribbon`);
+/// with it, on the terrain under the ribbon as before. Read from the command
+/// line, so every mode (fly, `--play`, `--ui`, `--connect`) takes it.
+pub fn ribbon_switch() -> bool {
+    !std::env::args().any(|a| a == "--no-agent-ribbon")
+}
+
 /// One region around `focus` at `density` times the default population.
 fn region_config(density: u32) -> RegionConfig {
     let mut cfg = RegionConfig::game_default(SEED_INT);
@@ -132,10 +146,11 @@ impl AgentRuntime {
 
     fn start_mode(world: &World, args: &Args, focus: [f64; 3], remote_mode: bool) -> Self {
         let opts = AgentOpts { on: args.agents, density: args.agent_density, car_detail: args.car_detail };
-        let ground = match &world.street {
-            Some(s) => Ground::Street(s.world.clone()),
-            None => Ground::Elevation(Arc::new(world.elevation.clone())),
-        };
+        // the drawn streets; without them the terrain, and on a city with no
+        // drawn-street contract the terrain's road ribbons (`--no-agent-ribbon`:
+        // the terrain alone). The lift is the city file's, as the ribbons'.
+        let ribbon_lift = world.city.meta.street_design.as_ref().and_then(|d| d.road_surface_lift);
+        let ground = Ground::of_city(&world.paths.city, world.street.as_ref().map(|s| s.world.clone()), Arc::new(world.elevation.clone()), ribbon_lift, ribbon_switch());
         let mut rt = AgentRuntime {
             opts,
             lib: None,

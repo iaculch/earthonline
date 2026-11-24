@@ -28,15 +28,48 @@ pub enum Ground {
     /// The street surface the renderer draws (`drawnSurfaceAt`), else the ground carpet.
     Street(Arc<eo_street::StreetWorld>),
     Elevation(Arc<eo_data::ElevationGrid>),
+    /// The terrain with the plain road ribbons a city without drawn streets
+    /// is given (eo-render `scene`: each vehicle way at grade a ribbon `lift`
+    /// over the terrain, the city file's `meta.streetDesign.roadSurfaceLift`).
+    /// A car, and a walker while crossing, stands on the ribbon (`road_y`);
+    /// everything else on the terrain beside it (`y`).
+    Ribbon { grid: Arc<eo_data::ElevationGrid>, lift: f64 },
     Flat,
 }
 
 impl Ground {
+    /// The ground off the carriageway (a walker on a footway, the corridor
+    /// layer's carpet).
     pub fn y(&self, x: f64, z: f64) -> f64 {
         match self {
             Ground::Street(w) => w.surface_at(x, z, None),
             Ground::Elevation(g) => g.ground(x, z),
+            Ground::Ribbon { grid, .. } => grid.ground(x, z),
             Ground::Flat => 0.0,
+        }
+    }
+
+    /// The carriageway's surface under a point on it: `y`, and over `Ribbon`
+    /// the ribbon's lift above the terrain.
+    pub fn road_y(&self, x: f64, z: f64) -> f64 {
+        match self {
+            Ground::Ribbon { grid, lift } => grid.ground(x, z) + lift,
+            _ => self.y(x, z),
+        }
+    }
+
+    /// What a city's agents stand on: its drawn streets where it has them;
+    /// else the terrain, and for a city that has no drawn-street contract at
+    /// all (`Pack::StreetContract`) the terrain with its road ribbons
+    /// (`Ribbon`, when the city file gives the ribbons' lift and `ribbon` is
+    /// on: eo-app's `--no-agent-ribbon` turns it off). A city that has the
+    /// contract and runs without its streets (San Francisco under
+    /// `--no-streets`) stays on `Elevation`, as before.
+    pub fn of_city(city: &eo_data::city::CityId, street: Option<Arc<eo_street::StreetWorld>>, elevation: Arc<eo_data::ElevationGrid>, ribbon_lift: Option<f64>, ribbon: bool) -> Ground {
+        match (street, ribbon_lift) {
+            (Some(w), _) => Ground::Street(w),
+            (None, Some(lift)) if ribbon && !city.has(eo_data::city::Pack::StreetContract) => Ground::Ribbon { grid: elevation, lift },
+            (None, _) => Ground::Elevation(elevation),
         }
     }
 }
@@ -113,7 +146,8 @@ impl Carriageways {
 /// (`deck_top`: the profile, and the street's crown blended in toward a
 /// paved end), an axle past that deck on the level's deck under it, else
 /// on the ground as before; at grade both on `ground`, so a car under a deck
-/// is never lifted onto it.
+/// is never lifted onto it. The ground under an axle is the carriageway's
+/// (`Ground::road_y`: the road ribbon over `Ground::Ribbon`).
 #[allow(clippy::too_many_arguments)]
 pub fn car_ground(ground: &Ground, structures: Option<&eo_structures::StructureWorld>, level: i8, x: f64, z: f64, f: [f64; 2], half_base: f64) -> (f64, f32) {
     let (xf, zf, xb, zb) = (x + f[0] * half_base, z + f[1] * half_base, x - f[0] * half_base, z - f[1] * half_base);
@@ -122,13 +156,13 @@ pub fn car_ground(ground: &Ground, structures: Option<&eo_structures::StructureW
     // car's road), on the deck as drawn (`StructureWorld::deck_top`).
     let deck = structures.filter(|_| level != 0).and_then(|s| s.deck_at(x, z, level).map(|d| (s, d.chain)));
     let at = |px: f64, pz: f64| -> f64 {
-        let Some((s, own)) = deck else { return ground.y(px, pz) };
+        let Some((s, own)) = deck else { return ground.road_y(px, pz) };
         if let Some(y) = s.deck_top(own, px, pz) {
             return y;
         }
         match s.deck_at(px, pz, level) {
             Some(d) => s.deck_top(d.chain, px, pz).unwrap_or(d.y),
-            None => ground.y(px, pz),
+            None => ground.road_y(px, pz),
         }
     };
     let (yf, yb) = (at(xf, zf), at(xb, zb));
@@ -428,7 +462,9 @@ impl Feeder {
                         self.moved_to_footway += 1;
                     }
                 }
-                let y = self.ground.y(x, z);
+                // a walker crossing is on the carriageway (the road ribbon of a
+                // city without drawn streets); any other on the ground beside it.
+                let y = if a.flags & FLAG_CROSSING != 0 { self.ground.road_y(x, z) } else { self.ground.y(x, z) };
                 let activity = a.kind.saturating_sub(KIND_WALKER_BASE);
                 let clip = match activity {
                     2 => CLIP_TALK,
@@ -621,4 +657,43 @@ pub fn player_car(lib: &Library, body: &str, datum: [f64; 3], rot: [f64; 4], spi
         clip_phase: 0.0,
         clip: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eo_data::city::CityId;
+
+    /// San Francisco's own elevation grid (this process's city).
+    fn grid() -> Arc<eo_data::ElevationGrid> {
+        Arc::new(eo_data::ElevationGrid::load(&eo_data::DataPaths::discover().expect("repository")).expect("elevation grid"))
+    }
+
+    #[test]
+    fn a_city_without_the_street_contract_stands_its_cars_on_the_ribbon_and_san_francisco_does_not() {
+        let g = grid();
+        let (sf, sydney) = (CityId::sf(), CityId::parse(eo_data::city::SYDNEY).unwrap());
+        let lift = 0.45; // any lift: the value a city runs with is its file's
+        // San Francisco without its streets (`--no-streets`): the terrain, as before, whatever the lift.
+        assert!(matches!(Ground::of_city(&sf, None, g.clone(), Some(lift), true), Ground::Elevation(_)));
+        // a city without the contract: the ribbon, unless switched off or the file gives no lift.
+        let ribbon = Ground::of_city(&sydney, None, g.clone(), Some(lift), true);
+        assert!(matches!(ribbon, Ground::Ribbon { .. }));
+        assert!(matches!(Ground::of_city(&sydney, None, g.clone(), Some(lift), false), Ground::Elevation(_)));
+        assert!(matches!(Ground::of_city(&sydney, None, g.clone(), None, true), Ground::Elevation(_)));
+
+        let plain = Ground::Elevation(g.clone());
+        let spawn = eo_data::groundscale::plan(eo_data::city::SF_SPAWN_SURVEYED);
+        for (x, z) in [(spawn[0], spawn[1]), (spawn[0] + 212.5, spawn[1] - 97.0), (spawn[0] - 480.0, spawn[1] + 319.0)] {
+            let t = g.ground(x, z);
+            // off the carriageway both are the terrain; on it the ribbon is the lift higher.
+            assert_eq!(ribbon.y(x, z), t);
+            assert_eq!(ribbon.road_y(x, z), t + lift);
+            assert_eq!((plain.y(x, z), plain.road_y(x, z)), (t, t));
+        }
+        // a car at grade: both axles on the ribbon, so the same pitch and the lift higher.
+        let (y0, p0) = car_ground(&plain, None, 0, spawn[0], spawn[1], [1.0, 0.0], 1.4);
+        let (y1, p1) = car_ground(&ribbon, None, 0, spawn[0], spawn[1], [1.0, 0.0], 1.4);
+        assert!((y1 - y0 - lift).abs() < 1e-9 && (p0 - p1).abs() < 1e-6, "{y0} {y1} {p0} {p1}");
+    }
 }

@@ -289,6 +289,7 @@ fn parse(raw: &[String]) -> Result<(Args, NetOpts)> {
             "--no-props" => a.props = false,
             "--no-landmark-access" => a.landmark_access = false, // the landmark decks and lifts (a local server follows)
             "--no-agents" => a.agents = false,
+            "--no-agent-ribbon" => {} // read by agents::ribbon_switch
             "--no-rocketbox" => a.rocketbox = false, // people
             "--no-thread-priority" => a.perf.thread_priority = false,
             "--no-submit-pacing" => a.perf.submit_pacing = false,
