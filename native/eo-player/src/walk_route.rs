@@ -14,6 +14,12 @@
 //! and everything that walks keeps the route found from the data
 //! (`routes::find_walk_route`).
 //!
+//! The route is a built file derived from OpenStreetMap, so it has a NOTICE
+//! beside it (`native/shots/<city>-walk.NOTICE.txt`, `notice`): the source,
+//! licence and attribution of the extract the city file was built from, the
+//! digest of every tracked file the route was built from, and its own. The
+//! same command writes both and the same test holds both.
+//!
 //! `SurfaceKinds` says what a body stands on at a step, from the street
 //! world's own surface query. It says nothing about how a street looks.
 
@@ -111,6 +117,121 @@ pub struct WalkRouteFile {
 /// Where a city's tracked route is, in a checkout and in a packaged build.
 pub fn tracked_file(city: &str) -> PathBuf {
     eo_data::native_dir().join("shots").join(format!("{city}-walk.json"))
+}
+
+/// Where the NOTICE of a city's tracked route is: beside the route.
+pub fn notice_file(city: &str) -> PathBuf {
+    eo_data::native_dir().join("shots").join(format!("{city}-walk.NOTICE.txt"))
+}
+
+/// The OpenStreetMap extract a city file was built from, as the city file's
+/// own `meta.sources` records it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Extract {
+    pub name: String,
+    pub url: String,
+    pub retrieved: String,
+    pub sha256: String,
+    pub bytes: u64,
+    pub licence: String,
+    pub licence_url: String,
+    pub attribution: String,
+}
+
+/// What a route's NOTICE records besides the route's own digest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Provenance {
+    pub extract: Extract,
+    /// Every tracked file the route is built from: (path from the repository's root, SHA-256, what it is read for).
+    pub inputs: Vec<(String, String, &'static str)>,
+}
+
+impl Provenance {
+    /// Read from the files themselves: the extract from the city file's
+    /// `meta.sources`, each input's digest from its bytes. `contract` is the
+    /// drawn-street contract the plan was built from.
+    pub fn read(paths: &eo_data::DataPaths, contract: &std::path::Path) -> Result<Self> {
+        let city_file = paths.city.file(&paths.repo_root, "city.json.gz");
+        let raw: serde_json::Value = serde_json::from_slice(&eo_data::read_maybe_gzip(&city_file)?).with_context(|| format!("parsing {}", city_file.display()))?;
+        let text = |v: &serde_json::Value, k: &str| v[k].as_str().map(str::to_string);
+        let extract = raw["meta"]["sources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|v| {
+                Some(Extract {
+                    name: text(v, "name")?,
+                    url: text(v, "url")?,
+                    retrieved: text(v, "retrieved")?,
+                    sha256: text(v, "sha256")?,
+                    bytes: v["bytes"].as_u64()?,
+                    licence: text(v, "license")?,
+                    licence_url: text(v, "licenseUrl")?,
+                    attribution: text(v, "attribution")?,
+                })
+            })
+            .ok_or_else(|| anyhow!("{}: meta.sources names no extract with a url, a digest, a licence and an attribution", city_file.display()))?;
+        let rel = |p: &std::path::Path| p.strip_prefix(&paths.repo_root).unwrap_or(p).to_string_lossy().replace('\\', "/");
+        let mut inputs = vec![];
+        for (path, what) in [
+            (city_file.clone(), "the street's records: its ways, their classes and vertices"),
+            (contract.to_path_buf(), "the drawn streets: which ways are drawn, and the footway beside each vertex"),
+            (paths.repo_root.join("native/eo-street/data/street-options.json"), "the street plan's options: the kerb top and the narrowest footway drawn"),
+            (paths.repo_root.join(format!("scripts/world-data/cities/{}.json", paths.city)), "the walk corridor (streets.walkCorridor)"),
+        ] {
+            inputs.push((rel(&path), crate::sha256::hex(&std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?), what));
+        }
+        Ok(Provenance { extract, inputs })
+    }
+}
+
+/// The NOTICE of a tracked route whose bytes are `route_bytes`, in the form
+/// of the NOTICE files beside the city's data
+/// (scripts/world-data/eo_citydata/common.py `notice_text`), so
+/// scripts/verify/verify-city-data.py checks its digests the same way.
+pub fn notice(route: &WalkRouteFile, route_bytes: &[u8], p: &Provenance) -> String {
+    let x = &p.extract;
+    let file = format!("{}-walk.json", route.city);
+    let mut out = vec![
+        format!("{file} - the tracked walk route of {}: {} through the walk corridor \"{}\", a waypoint at every vertex of the street's records", route.city, route.street, route.name),
+        String::new(),
+        format!("Source:        {}", x.name),
+        format!("Source file:   {}", x.url),
+        format!("Retrieved:     {}", x.retrieved),
+        format!("Source sha256: {} ({} bytes)", x.sha256, x.bytes),
+        format!("Licence:       {}, {}", x.licence, x.licence_url),
+        format!("Attribution:   {}", x.attribution),
+        "               Contains information from OpenStreetMap, which is made available here under the".to_string(),
+        "               Open Database License (ODbL) 1.0.".to_string(),
+        String::new(),
+        format!("Produced by:   native/eo-player/examples/walk_route.rs ({VERSION}), from the tracked files below"),
+        format!("Output sha256: {} ({file}, {} bytes)", crate::sha256::hex(route_bytes), route_bytes.len()),
+        String::new(),
+        "This file is a Derivative Database of OpenStreetMap: the vertices of one".to_string(),
+        "named street, in the city's local metres, each moved onto the footway the".to_string(),
+        "drawn-street plan has beside it where it has one. It is offered under the".to_string(),
+        "ODbL 1.0. Any public use must keep the attribution above and share".to_string(),
+        "derivative databases under the ODbL. The extract above is read only through".to_string(),
+        "the city file built from it.".to_string(),
+        String::new(),
+        "Inputs, all tracked:".to_string(),
+    ];
+    for (path, digest, what) in &p.inputs {
+        out.push(format!("  ({path}, sha256 {digest})"));
+        out.push(format!("      {what}"));
+    }
+    out.extend([
+        String::new(),
+        "A footway waypoint follows the contract's estimated cross-section: it is".to_string(),
+        "where the plan draws a footway, not where a surveyed footway is. A".to_string(),
+        "connector joins two records that share no vertex and is inferred.".to_string(),
+        String::new(),
+        format!("Rebuild: EO_CITY={} cargo run --release -p eo-player --example walk_route -- --street \"{}\" --heading {} --write", route.city, route.street, route.heading_deg),
+        "         (from native/; the same inputs give the same bytes, and the NOTICE with them)".to_string(),
+        "Check:   cargo test --release -p eo-player --test sydney_first_walk".to_string(),
+        format!("         python3 -I scripts/verify/verify-city-data.py --city {}", route.city),
+    ]);
+    out.join("\n") + "\n"
 }
 
 /// The city's tracked route; None where the city has no such file.

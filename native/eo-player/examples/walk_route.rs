@@ -2,11 +2,14 @@
 //! one named street of the city file chained through the walk corridor of
 //! `scripts/world-data/cities/<city>.json`, a waypoint at every vertex, on
 //! the footway the drawn-street plan has beside it where it has one
-//! (`eo_player::walk_route`). The city is the process's (`EO_CITY`).
+//! (`eo_player::walk_route`), and its NOTICE beside it
+//! (`native/shots/<city>-walk.NOTICE.txt`: source, licence, attribution and
+//! the digests of the inputs and of the route). The city is the process's
+//! (`EO_CITY`).
 //!
 //!   EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0            # print the route
-//!   EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file
-//!   EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --out DIR  # write into a scratch folder
+//!   EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file and its NOTICE
+//!   EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --out DIR  # write both into a scratch folder
 
 use anyhow::{Context, Result, anyhow};
 use eo_player::walk_route::{self, Claim, Corridor, Text};
@@ -61,14 +64,16 @@ fn main() -> Result<()> {
     let worst = route.waypoints.iter().filter_map(|w| walk_route::claim_distance(&route, w, &plan, &sc, &options)).map(|d| d.0).fold(0.0, f64::max);
     println!("  path {:.1} m; the furthest a waypoint lies from the line it claims: {worst:.2} m", eo_player::routes::polyline_length(&route.path()));
     let bytes = route.to_bytes()?;
+    let notice = walk_route::notice(&route, &bytes, &walk_route::Provenance::read(&paths, &contract_path)?);
     let out = if args.iter().any(|a| a == "--write") {
-        Some(walk_route::tracked_file(&id))
+        Some((walk_route::tracked_file(&id), walk_route::notice_file(&id)))
     } else {
-        value("--out").map(|d| std::path::Path::new(&d).join(format!("{id}-walk.json")))
+        value("--out").map(|d| (std::path::Path::new(&d).join(format!("{id}-walk.json")), std::path::Path::new(&d).join(format!("{id}-walk.NOTICE.txt"))))
     };
-    if let Some(out) = out {
+    if let Some((out, notice_out)) = out {
         std::fs::write(&out, &bytes).with_context(|| out.display().to_string())?;
-        println!("wrote {} ({} bytes)", out.display(), bytes.len());
+        std::fs::write(&notice_out, notice.as_bytes()).with_context(|| notice_out.display().to_string())?;
+        println!("wrote {} ({} bytes, sha256 {}) and {}", out.display(), bytes.len(), eo_player::sha256::hex(&bytes), notice_out.display());
     }
     Ok(())
 }
