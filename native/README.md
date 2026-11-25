@@ -2072,6 +2072,18 @@ it settled for the steps that build:
   from `StructureWorld::way_levels`, and the deck's ends are closed by
   the barrier. The cause is the estimated ground: a drawn street is
   crossed 27.6 m from a touch-down.
+- **The deck's `surfaceStrip` stretches are not on the ground.** They are
+  the 193 m at the two ends where the deck top is less than one deck
+  depth above ground + road lift, so the data has no soffit and no pier
+  there (4 piers dropped). Measured on the tracked file, the deck top is
+  up to 4.08 m (south, mean 2.06 m) and 4.93 m (north, mean 2.34 m) above
+  ground + lift inside them. The landmarks NOTICE and the rules table
+  call this "the deck lies on the ground as a strip"; that wording is
+  wrong and is corrected only by the builder at the next rebuild of the
+  two files. Required of the bridge generator: fill or a closed side
+  under the deck over these stretches, or the deck left out there and
+  the length logged and counted; and a test that no deck surface of a
+  strip stretch is drawn with open air under it.
 - **A clearance floor under the Circular Quay station** cannot be asked
   of the solver today: its floors are the ground, the drawn streets and
   the lower chains, and the list is closed inside `solve::build`. One
