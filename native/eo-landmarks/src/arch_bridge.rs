@@ -26,9 +26,30 @@
 //!   strips `arch.memberWidth` wide. No bracing and no laced member: the
 //!   file has none.
 //!
-//! No dimension is typed in this file (`tests/city_bridge_source.rs`).
-//! The colours are typed, as hex: no cleared source gives a paint or a
-//! stone tone, and they are neutral greys, not a record of the real ones.
+//! Every figure of the bridge itself (a level, a width, a depth, a
+//! position) is the file's or the table's. What IS typed here, each a
+//! rule of this file's author and from no source, each a named constant
+//! that `tests/city_bridge_source.rs` lists and holds the file to:
+//!
+//! * `CM`: a centimetre, the precision the file's plan figures are written
+//!   to (a tolerance when matching a pier to a mapped vertex and when
+//!   stepping either side of a ring crossing);
+//! * `PAINT_LIFT`: the lines lie two centimetres over the deck top;
+//! * `FAR_STEPS`: the far model's sections are ten lanes apart;
+//! * `MIN_DECK_BARRIERS`: a section narrower than four barrier widths
+//!   gets no barrier;
+//! * `MS_A_SECOND`: a unit, for the build time.
+//!
+//! Further rules are written with one, two and a half and so are not
+//! constants: a rib's line is inside the main span outline's narrower
+//! side by a barrier width and one and a half member widths; a pier is
+//! one barrier width thick; a span is closed where its soffit would be
+//! under the ground. The test reads tokens: it cannot see a ratio made of
+//! structural integers in an expression, so such a ratio is to be a named
+//! constant listed there.
+//!
+//! The colours are typed too, as hex: no cleared source gives a paint or
+//! a stone tone, and they are neutral greys, not a record of the real ones.
 
 use crate::city_set::{Bridge, BridgeStandards};
 use crate::geometry::{MeshArrays, Rgb, V3, pairs, srgb_hex};
@@ -42,12 +63,19 @@ const ONE: f64 = 1 as f64;
 #[allow(clippy::unnecessary_cast)]
 const TWO: f64 = 2 as f64;
 const HALF: f64 = ONE / TWO;
-/// A centimetre: the file's plan figures are written to it.
+/// TYPED RULE. A centimetre: the file's plan figures are written to it.
 #[allow(clippy::unnecessary_cast)]
 const CM: f64 = ONE / (100 as f64);
-/// The far model's cross-sections and chord segments are ten lanes apart.
+/// TYPED RULE. The lines lie this far over the deck top (two centimetres).
+const PAINT_LIFT: f64 = TWO * CM;
+/// TYPED RULE. The far model's cross-sections and chord segments are ten lanes apart.
 #[allow(clippy::unnecessary_cast)]
 const FAR_STEPS: f64 = 10 as f64;
+/// TYPED RULE. A section gets a barrier only if it is wider than this many barrier widths (four).
+const MIN_DECK_BARRIERS: f64 = TWO * TWO;
+/// A unit: milliseconds in a second (the build time).
+#[allow(clippy::unnecessary_cast)]
+const MS_A_SECOND: f64 = 1000 as f64;
 
 type P2 = [f64; 2];
 
@@ -539,7 +567,7 @@ impl Parts {
                 let (ia, id) = (add2(pa, na, -side * bw), add2(pd, nd, -side * bw));
                 // nor where a carriageway leaves the deck through its edge.
                 let clear = ![pa, pd, ia, id].iter().any(|p| lanes.iter().any(|(w, pl)| pl.windows(2).any(|e| to_segment(*p, e[0], e[1]) < w * HALF)));
-                if detail && along_the_deck && clear && len2(sub2(a.right, a.left)) > TWO * TWO * bw && len2(sub2(d.right, d.left)) > TWO * TWO * bw {
+                if detail && along_the_deck && clear && len2(sub2(a.right, a.left)) > MIN_DECK_BARRIERS * bw && len2(sub2(d.right, d.left)) > MIN_DECK_BARRIERS * bw {
                     // the barrier, standing on the deck's edge: its outer face, its top, its inner face.
                     quad_facing(&mut out.barriers, &[at_y(pa, a.top), at_y(pd, d.top), at_y(pd, d.top + bh), at_y(pa, a.top + bh)], c.concrete, flat(na, side));
                     quad_facing(&mut out.barriers, &[at_y(pa, a.top + bh), at_y(pd, d.top + bh), at_y(id, d.top + bh), at_y(ia, a.top + bh)], c.concrete, UP);
@@ -648,8 +676,7 @@ impl Parts {
                         let q = [add2(line.point(sa), na, o - lw * HALF), add2(line.point(sa), na, o + lw * HALF), add2(line.point(sb), nb, o + lw * HALF), add2(line.point(sb), nb, o - lw * HALF)];
                         let ys: Vec<f64> = q.iter().filter_map(|p| plan.surface_at(*p)).collect();
                         if ys.len() == q.len() {
-                            // two centimetres over the deck top.
-                            quad_facing(&mut self.paint, &[at_y(q[0], ys[0] + TWO * CM), at_y(q[1], ys[1] + TWO * CM), at_y(q[2], ys[2] + TWO * CM), at_y(q[3], ys[3] + TWO * CM)], colour, UP);
+                            quad_facing(&mut self.paint, &[at_y(q[0], ys[0] + PAINT_LIFT), at_y(q[1], ys[1] + PAINT_LIFT), at_y(q[2], ys[2] + PAINT_LIFT), at_y(q[3], ys[3] + PAINT_LIFT)], colour, UP);
                         }
                     }
                 }
@@ -662,8 +689,8 @@ impl Parts {
         }
     }
 
-    fn all(&self) -> [&MeshArrays; 10] {
-        [&self.deck_top, &self.soffit, &self.sides, &self.fill, &self.barriers, &self.paint, &self.piers, &self.towers, &self.bases, &self.arch]
+    fn all(&self) -> Vec<&MeshArrays> {
+        vec![&self.deck_top, &self.soffit, &self.sides, &self.fill, &self.barriers, &self.paint, &self.piers, &self.towers, &self.bases, &self.arch]
     }
 
     pub fn triangles(&self) -> usize {
@@ -815,7 +842,7 @@ pub fn landmark(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &Br
         draws,
         colliders: vec![],
         stats: serde_json::to_value(&report)?,
-        build_ms: t0.elapsed().as_secs_f64() * f64::from(1000u16),
+        build_ms: t0.elapsed().as_secs_f64() * MS_A_SECOND,
     };
     Ok((landmark, report))
 }

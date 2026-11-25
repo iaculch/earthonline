@@ -5,9 +5,15 @@
 //!
 //! Every bar prints its denominator. A bar that is not met is printed as
 //! `NOT MET` with what was found, and the test fails at its end listing all
-//! of them. One bar is NOT MET today and is held to exactly what it is
-//! instead (`BUILDINGS_IN_THE_BRIDGE`: four building records intersect the
-//! deck), so the test fails if that list changes either way.
+//! of them. One bar is NOT MET today (`BUILDINGS_IN_THE_BRIDGE`: four
+//! building records intersect the deck). This test holds that list to
+//! exactly what it is, so a change either way is seen; it is not the bar.
+//! The bar itself, and the others the bridge does not meet (the soffit
+//! over the drawn streets' width, the north touch-down as written, the
+//! clearance over the carried ways' whole width), are held by a test that
+//! FAILS today: `eo-net/tests/city_bridge_not_met_sydney_process.rs`.
+//!
+//! Bar (4) here samples the carried ways' centrelines only.
 //!
 //! What this says nothing about: how the bridge looks. Its levels are
 //! inferred on an estimated ground, its members are strips one barrier wide
@@ -237,7 +243,9 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
         not_met.push(format!("the arch is not symmetric about the axis: {unmatched} of {} vertices", verts.len()));
     }
 
-    // (4) nothing stands in the way over any carried way, between the deck top and the table's clearance.
+    // (4) nothing stands in the way over any carried way's centreline, between the deck top and the
+    // table's clearance. Over the ways' whole width the bar is NOT MET for three footways and a
+    // cycleway (eo-net's city_bridge_not_met_sydney_process holds that, failing).
     let obstacles: Vec<Tri> = [&parts.soffit, &parts.sides, &parts.fill, &parts.barriers, &parts.piers, &parts.towers, &parts.bases, &parts.arch].iter().flat_map(|m| tris(m)).collect();
     let pylon_rings: Vec<Vec<P2>> = b.pylons.bases.iter().map(|x| pairs(&x.mapped_ring)).collect();
     let mut by_kind: BTreeMap<String, [usize; 5]> = BTreeMap::new(); // ways, samples on the deck, of them inside a pylon outline, between the pylons, off the deck
@@ -278,7 +286,7 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
             }
         }
     }
-    println!("(4) clearance {clearance} m over the deck top, {} obstacle triangles; by kind [ways, samples on the deck, inside a pylon outline, between the pylons, samples off the drawn deck]: {by_kind:?}", obstacles.len());
+    println!("(4) clearance {clearance} m over the deck top along the carried ways' centrelines, {} obstacle triangles; by kind [ways, samples on the deck, inside a pylon outline, between the pylons, samples off the drawn deck]: {by_kind:?}", obstacles.len());
     println!("    the named ways [on the deck, inside a pylon outline, between the pylons, off the deck]: {named_rows:?}; not carried by the file: {:?}", named.iter().filter(|i| !b.carried.iter().any(|w| w.id == **i)).collect::<Vec<_>>());
     println!("    {} samples with something in the way", hits.len());
     if !hits.is_empty() {
@@ -440,7 +448,8 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
     // Three stand beside the Bradfield Highway in the northern closed stretch, where no outline
     // gives the deck a width and the fill goes down to the ground; the fourth (152762463, in
     // The Rocks) is taller on the estimated ground than the inferred soffit over it.
-    println!("NOT MET (held to this list): {} buildings stand in the bridge: {:?}", struck.len(), struck.keys().collect::<Vec<_>>());
+    // The bar itself fails in eo-net's city_bridge_not_met_sydney_process.
+    println!("NOT MET (held to this list here; the bar fails in eo-net's city_bridge_not_met_sydney_process): {} buildings stand in the bridge: {:?}", struck.len(), struck.keys().collect::<Vec<_>>());
     assert_eq!(struck.keys().map(String::as_str).collect::<Vec<_>>(), BUILDINGS_IN_THE_BRIDGE, "the buildings that stand in the bridge are not the recorded four");
     println!("(8) piers: {} walls, {} over a building's outline {pier_struck:?}", parts.pier_walls.len(), pier_struck.len());
     if !pier_struck.is_empty() {

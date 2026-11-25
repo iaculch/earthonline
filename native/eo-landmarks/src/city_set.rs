@@ -15,11 +15,13 @@
 //! `bridge` alone. The viaducts, the Opera House and the quay edge are not
 //! built yet; their parts of the file are kept as read.
 //!
-//! No dimension is typed here or in `arch_bridge.rs`: every length is a
-//! figure of the file, a value of the street-standards table read through
-//! `eo_data::CaStandards`, or the ground the caller hands in. A test
-//! (`tests/city_bridge_source.rs`) holds both files to that: no float
-//! literal, and no integer but a structural one.
+//! Every figure of a landmark itself is a figure of the file, a value of
+//! the street-standards table read through `eo_data::CaStandards`, or the
+//! ground the caller hands in. Typed here, as named constants a test
+//! lists (`tests/city_bridge_source.rs`: no float literal, no integer but
+//! none, one, a pair or three outside those constants): `CM_A_METRE`, the
+//! centimetre within which the file's ground samples must agree with the
+//! ground, and `MS_A_SECOND`, a unit. `arch_bridge.rs` lists its own.
 
 use crate::LandmarkSet;
 use crate::features::{self, CityFeature};
@@ -30,6 +32,13 @@ use std::io::Read;
 
 /// The version of the landmarks file this reader takes.
 pub const VERSION: &str = "eo-city-landmarks-v1";
+/// TYPED RULE. The file's ground samples must agree with the ground to a
+/// centimetre, the precision they are written to ([`CityLandmarks::datum_shift`]).
+#[allow(clippy::unnecessary_cast)]
+const CM_A_METRE: f64 = 100 as f64;
+/// A unit: milliseconds in a second (the build time).
+#[allow(clippy::unnecessary_cast)]
+const MS_A_SECOND: f64 = 1000 as f64;
 
 /// A city's landmarks file. Its heights are metres above the elevation
 /// grid's datum, not the game's y ([`CityLandmarks::datum_shift`]).
@@ -156,6 +165,24 @@ pub struct Deck {
     pub length_m: f64,
     pub profile_ways: Vec<String>,
     pub over_the_grade_limit: bool,
+    /// The drawn streets the deck's centreline crosses. The file's profile
+    /// gives each its `clearance` at the crossing point only, not over the
+    /// street's width under the deck's width (`eo-net`'s
+    /// `tests/city_bridge_not_met_sydney_process.rs` measures that).
+    #[serde(default)]
+    pub crossings: Vec<Crossing>,
+}
+
+/// One drawn street under the deck, where the deck's centreline crosses it.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Crossing {
+    pub at: [f64; 2],
+    /// Station along the deck's centreline.
+    pub s: f64,
+    /// Metres the file's profile leaves between the street and the soffit at `at`.
+    pub clearance: f64,
+    pub street: String,
+    pub segment: String,
 }
 
 #[derive(Deserialize, Debug, Clone, Copy)]
@@ -245,7 +272,7 @@ impl CityLandmarks {
             let Some(g) = height_at(p[0], p[1]) else { bail!("the landmarks file's sample point ({}, {}) is off the ground it is built on", p[0], p[1]) };
             let d = g - p[2];
             let first = *shift.get_or_insert(d);
-            if (d - first).abs() * f64::from(100u8) > f64::from(1u8) {
+            if (d - first).abs() * CM_A_METRE > f64::from(1u8) {
                 bail!("the ground at ({}, {}) is {d:.3} m over the landmarks file's sample, {first:.3} m at its first: not the grid the file was built on", p[0], p[1]);
             }
         }
@@ -326,7 +353,7 @@ pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option
     let (landmark, report) = crate::arch_bridge::landmark(&bridge, height_at, &std)?;
     eprintln!("landmarks: {}: {}", bridge.name, report.line());
     set.landmarks.push(landmark);
-    set.build_ms = t0.elapsed().as_secs_f64() * f64::from(1000u16);
+    set.build_ms = t0.elapsed().as_secs_f64() * MS_A_SECOND;
     Ok(set)
 }
 
