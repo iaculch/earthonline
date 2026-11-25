@@ -1932,8 +1932,11 @@ How it is wired, so the next step only fills it:
 
 - `eo_data::CityId::landmarks_file()` and `structures_file()` are `Some`
   for Sydney alone (`sydney-landmarks.json.gz`,
-  `sydney-structures.json.gz`). Neither file exists yet and nothing reads
-  them. `structures_built()` and `SYDNEY_PACKS` are unchanged, so
+  `sydney-structures.json.gz`). Both files are built and tracked
+  (`scripts/world-data/build-landmarks.py`;
+  [public/data/sydney/README.md](../public/data/sydney/README.md),
+  "Landmarks and structures") and nothing reads them yet.
+  `structures_built()` and `SYDNEY_PACKS` are unchanged, so
   `--structures` and `--tunnels` keep their Sydney behaviour and line.
 - `eo_landmarks::features` holds the opt-in and the four parts
   (`city_landmarks_in`, `city_feature_in`, and the process-wide forms):
@@ -2013,6 +2016,133 @@ construction and held so by tests. The runs agree with it:
   that load. Sydney's frame time is still not shown under 10 ms.
 
 
+**The landmark and structure data.** The two files the opt-in will read
+are built and tracked, and nothing reads them yet:
+`public/data/sydney/sydney-structures.json.gz` and
+`sydney-landmarks.json.gz`, written with their NOTICEs by
+`python3 -I scripts/world-data/build-landmarks.py --city sydney --write`
+([public/data/sydney/README.md](../public/data/sydney/README.md),
+"Landmarks and structures", has the rules, the counts and what is wrong
+in them). No engine source changed for them and no cache key of either
+city moved.
+
+*The engine gate.* Before the files were written, the structures census
+(`cargo run --release -p eo-structures --example census`) was run in
+scratch on the builder's segments, with an uncommitted edit that loaded
+them onto Sydney's at-grade contract (`eo_structures::contract::load`,
+then `StreetCity::load_gz` of the structures file and its segments
+appended) and an uncommitted landmark deck in
+`eo-structures/src/landmark.rs` fed the builder's deck table. Both edits
+were reverted; San Francisco's census was byte-identical before and
+after. The record is `gate` of
+`scripts/world-data/eo_citydata/landmark-rules.json`, printed in the
+structures NOTICE; scratch is under `bench-out/sydney-landmarks/s2/gate/`
+(`DECISIONS.txt`, the census outputs, the reverted edits as a diff). What
+it settled for the steps that build:
+
+- **The loader works as it is.** A structures file in the contract's
+  layout loads with `StreetCity::load_gz`; all 683 segments join a road of
+  the city file (none unjoined, none degenerate). Segment ids are
+  `sydney-structure-<n>`, apart from the contract's.
+- **What the engine builds of it** (one run, with the bridge as a
+  landmark deck): 91 chains, 48 built (7.48 km), 6 landmark decks
+  (5.43 km), 37 held (5.34 km: end too low for clearance 16, grade 15,
+  unknown crossing 5, no bent room 1). The Cahill Expressway viaduct and
+  ramps: 8 chains built (1.52 km), 3 held (0.56 km). The Western
+  Distributor: 20 built (4.59 km), 11 held (3.17 km). Street bridges: 9
+  built, 9 held. A held chain stays unbuilt and unlevelled; nothing is
+  rescued.
+- **The at-grade pieces** of the street contract's `structure-only` rule
+  (30 kept) are separated segments whose road is neither bridge nor
+  tunnel: `chains.rs` `level_of` makes each a deck on layer 1 that
+  follows the ground and is held at a paved end.
+- **The harbour bridge can be a landmark chain.** `landmark.rs` `specs`
+  is the seam: a spec with the carried ways, a chainage along the deck
+  table's centreline and the table's top turned all 28 carried
+  carriageways into landmark chains (collision, no mesh of their own) and
+  let five more neighbouring chains build. It needs a `LandmarkDeck`
+  variant and a spec for a city without the pack; neither file is hashed
+  into a San Francisco cache key. Their segments are in the structures
+  file for that, and **must never be solved as ordinary decks**: without
+  the spec the engine built two of their chains on bents and held four
+  for want of a navigation clearance.
+- **No traffic on the bridge deck.** The deck table's steepest grade is
+  0.3657 against the table's 0.06 at most (`bridge.deck.overTheGradeLimit`
+  in the landmarks file), so no way the bridge carries is to get a level
+  from `StructureWorld::way_levels`, and the deck's ends are closed by
+  the barrier. The cause is the estimated ground: a drawn street is
+  crossed 27.6 m from a touch-down.
+- **A clearance floor under the Circular Quay station** cannot be asked
+  of the solver today: its floors are the ground, the drawn streets and
+  the lower chains, and the list is closed inside `solve::build`. One
+  more list of obstacles, empty for a city with none, would not move San
+  Francisco's census; that edit is in `eo-structures/src/solve.rs`. The
+  landmarks file hands the record over as `stationFloor`.
+- **Dead ends.** A kept way's end whose continuation is left out (22
+  ends) is closed by the deck's barrier, and the simulation ends the lane
+  there as it ends one where a drawn street meets an undrawn way today: a
+  way without a level carries no lane (`without_unbuilt_structures`).
+- **Tunnels stay out** (162 ways, 23.777 km), by the builder's rule.
+
+*What the generators get, and what they do not.* The bridge's outlines,
+axis, four tower prisms and two corridor-cut bases, 46 carried ways with
+widths, a deck top of four rows, two chords of three points each, three
+panel members and 25 approach piers; the Opera House podium top and 86
+rings with a base and a rise (4 left out); one shore run with a crest and
+a foot at each sample and 14 piers, 5 with a deck height; the station
+floor. Every height that is not an OpenStreetMap tag is INFERRED on the
+estimated ground. Not in the data, because no cleared source has it: a
+deck level, the arch's real crown and chord depths, a panel count, any
+bracing, a pylon's taper, a shell's profile or ridge height, a wharf's
+deck level. The data README names the public source that would give each;
+none is cleared.
+
+*What was run when the data went in* (2026-11-26, one machine, not idle;
+scratch under `bench-out/sydney-landmarks/s2/`). Nothing reads the
+files, so equality with and without the opt-in is structural (the set
+behind the opt-in is empty, and no code opens either file); the runs
+agree with it and are no proof of it:
+
+- `--city sydney --bench --capture`, twice without the opt-in and twice
+  with it, interleaved, on step 1's copy of the cache: the report's
+  `loaded` block and the pinned fields are those of the reference in all
+  four (13,650 static objects, 2,725,257 triangles, 10,774 buildings, 957
+  terrain tiles, 1,918 road objects, 923 kit tiles, 3,378 props tiles
+  planned, far-level key `0b66d6252f2d9c9b`, `structures.built: false`);
+  nothing cooked and no file of the cache copy changed. The opt-in says
+  its line, which still ends "none of them builds anything yet".
+- Both tracked shot lists, three runs each without and with the opt-in,
+  interleaved. Two runs of one setting differ in up to 34 % of sampled
+  pixels (people, cars and edges), so a picture cannot show equality.
+  Per view, the median difference across the two settings is above the
+  largest difference within one in 0 of 20 views of `sydney.json` and in
+  2 of 14 of `sydney-landmarks.json` (the Opera House forecourt, 6.56 %
+  against 6.56 %, with one pair of runs across the settings pixel-equal;
+  Alfred Street, 8.59 % against 8.37 %). The pictures are the stage 5
+  city: no bridge between the two points, the Opera House a
+  five-storey block with office windows on bare ground, no viaduct over
+  Alfred Street and no street drawn under it in that view, a sand shore
+  with no quay wall, and bare ground past the extent. No visual-quality
+  claim is made; the visual gate's verdict is REJECT.
+- San Francisco, `--bench --capture` on step 1's copy of its cache,
+  without and with `--city-landmarks`: the `loaded` block (202,990 static
+  objects), the far-level key `3474eb86557faa35`, the kit's tile, building
+  and palette counts, the far level's cells and the structures block are
+  those of the build before the seam; nothing cooked, no file of the
+  cache copy changed, and the opt-in run says its one no-effect line.
+- Frame time: nothing is drawn, so nothing is added. The four Sydney
+  runs' GPU frame medians per path are in `frame-times.txt` there (single
+  runs under a 1-minute load of 2.0 to 2.9: not budget results; the
+  second pair failed the budget check on `elevated_sweep`, 10.46 and
+  10.48 ms, without and with the opt-in alike). Sydney's frame time is
+  still not shown under 10 ms.
+
+```sh
+python3 -I -m unittest discover -s scripts/world-data/tests -p test_landmarks.py   # 42 tests: the rules, the partition, the two tracked files
+cargo test --release -p eo-data --test sydney_landmark_samples                     # the builder's ground samples through the engine's sampler
+python3 -I scripts/verify/verify-city-data.py --city sydney                        # nine NOTICEs
+```
+
 **What the later stages need.** Recorded here so nothing is rediscovered.
 
 - **Drawn streets.** Sydney's drawn-street contract is built, tracked and
@@ -2072,7 +2202,10 @@ construction and held so by tests. The runs agree with it:
 - **Structures and landmarks: the seam is in, nothing is behind it.**
   See "The landmark opt-in" below. `CityId::landmarks_file()` and
   `structures_file()` name `sydney-landmarks.json.gz` and
-  `sydney-structures.json.gz`; neither file is built or read yet.
+  `sydney-structures.json.gz`; both are built
+  (`scripts/world-data/build-landmarks.py`) and neither is read yet. What
+  the data hands the generators, and what it could not give them, is in
+  "The landmark and structure data" below.
   `eo_landmarks::city_set` (`build`, `claimed_records`) and
   `eo_net::game::city_landmark_decks` are where the generators' output
   arrives; each returns nothing today. What the next steps must keep:
