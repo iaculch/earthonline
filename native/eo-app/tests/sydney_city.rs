@@ -643,7 +643,7 @@ fn another_citys_bench_paths_are_an_error_and_the_structures_are_said_to_be_off(
     let (code, o, e) = run_app(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "city_overview,drive,golden_gate", "--structures", "--tunnels", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out", out_dir.to_str().unwrap()]);
     assert_eq!(code, Some(1), "{o}\n{e}");
     assert!(!e.contains("panicked"), "{e}");
-    assert!(e.contains(&format!("Error: bench: city {ID} has no bench path named city_overview, drive, golden_gate (--segments); its paths are street_walk, elevated_sweep")), "{e}");
+    assert!(e.contains(&format!("Error: bench: city {ID} has no bench path named city_overview, drive, golden_gate (--segments); its paths are street_walk, route_walk, elevated_sweep")), "{e}");
     assert!(!e.contains("has no named bench paths"), "no path ran:\n{e}");
     assert_eq!(e.matches(&format!("city: {ID} has no street world: --structures and --tunnels are off")).count(), 1, "{e}");
     assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new());
@@ -665,7 +665,7 @@ fn the_citys_own_bench_paths_run_and_the_report_names_the_city() {
     let (code, o, e) = run_app(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "no_such_path", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out", out]);
     assert_eq!(code, Some(1), "{o}\n{e}");
     assert!(
-        e.lines().any(|l| l == format!("Error: bench: city {ID} has no bench path named no_such_path (--segments); its paths are street_walk, elevated_sweep, night_street_walk, extent_overview, shore_walk, route_walk, night_route_walk, rain_street_walk, fog_elevated_sweep")),
+        e.lines().any(|l| l == format!("Error: bench: city {ID} has no bench path named no_such_path (--segments); its paths are street_walk, route_walk, elevated_sweep, night_street_walk, night_route_walk, extent_overview, shore_walk, rain_street_walk, fog_elevated_sweep")),
         "{e}"
     );
     assert_eq!(files_under(&out_dir), Vec::<PathBuf>::new());

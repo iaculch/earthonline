@@ -280,10 +280,10 @@ pub(crate) fn spawn_heading(world: &World) -> Vec3 {
 /// map origin), the walk along the nearest road and the orbit round the
 /// spawn at San Francisco's radius and altitude; then the paths found from
 /// the city's data, under names San Francisco has none of (`city_paths`):
-/// the walk again at night, the view from above the file's extent, the
-/// walk along the shore nearest the spawn where the shore field has one,
-/// and the walk along the city's tracked walk route where it has one, by
-/// day and at night.
+/// the walk again at night, the view from above the file's extent, and the
+/// walk along the shore nearest the spawn where the shore field has one.
+/// (The walk along the city's tracked walk route is `city_route_segments`,
+/// which `run` places.)
 /// The budget check enforces the first two (`CITY_STANDARD_SEGMENTS`). San
 /// Francisco's named paths (Folsom, Castro, Geary, the waterfront, the
 /// bridges) are skipped; `run` says so once (`no_named_paths_line`) when the
@@ -322,8 +322,31 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> (Vec<Segm
         Ok(seg) => segs.push(seg),
         Err(line) => left_out.push(line),
     }
-    // the walk along the city's tracked route, by day and (as the other night paths, not under the
-    // occlusion check) under the night; a city with no tracked route has neither and says nothing.
+    (segs, left_out)
+}
+
+/// The walk along the city's tracked walk route, by day and (as the other
+/// night paths, not under the occlusion check) under the night
+/// (`city_paths::route_segment`), and the line that says why where the
+/// route claims no footway or cannot be read. A city with no tracked route
+/// has neither path and says nothing. `run` puts each right after the path
+/// whose hour and weather it shares (`route_place`).
+/// Where a route path goes in a path list: right after the path whose hour
+/// and weather it shares (`route_walk` after `street_walk`,
+/// `night_route_walk` after `night_street_walk`), at the end where that
+/// path is not in the list. The frames a run captures are drawn one path
+/// after another and the renderer's exposure and its light probe carry over
+/// from one to the next, so a path put between two others of another look
+/// would change the captures of paths the city already had; put here, each
+/// of those still follows a path of the look it followed before.
+fn route_place(names: &[&str], route_path: &str) -> usize {
+    let after = if route_path == city_paths::NIGHT_ROUTE_WALK { city_paths::NIGHT_STREET_WALK } else { "street_walk" };
+    names.iter().position(|n| *n == after).map_or(names.len(), |i| i + 1)
+}
+
+fn city_route_segments(world: &World, args: &Args, aspect: f32, far: f32) -> (Vec<Segment>, Vec<String>) {
+    let (mut segs, mut left_out) = (Vec::new(), Vec::new());
+    let frames = args.frames;
     match eo_player::walk_route::load(&world.paths.city.to_string()) {
         Ok(Some(route)) => {
             for name in [city_paths::ROUTE_WALK, city_paths::NIGHT_ROUTE_WALK] {
@@ -903,11 +926,20 @@ pub fn run(args: &Args, process_start: Instant) -> Result<()> {
     // a city with no named places: its own list, built once, and the lines for the paths
     // its data does not give (said below, once, on a path run).
     let named_places = world.paths.city.has(eo_data::city::Pack::NamedPlaces);
-    let (mut segs, left_out) = if named_places { (segments(&world, args, aspect, args.far), Vec::new()) } else { city_segments(&world, args, aspect, args.far) };
+    let (mut segs, mut left_out) = if named_places { (segments(&world, args, aspect, args.far), Vec::new()) } else { city_segments(&world, args, aspect, args.far) };
     // the night, rain and fog paths (the same cameras under another hour or weather).
     if !args.perf.occlusion_check {
         let again = if named_places { segments(&world, args, aspect, args.far) } else { city_standard_segments(&world, args, aspect, args.far) };
         segs.extend(sky_shots::extra_segments(again));
+    }
+    // and the walk along the city's tracked walk route, where it has one (San Francisco has none).
+    if !named_places {
+        let (route, said) = city_route_segments(&world, args, aspect, args.far);
+        for seg in route {
+            let names: Vec<&str> = segs.iter().map(|s| s.name).collect();
+            segs.insert(route_place(&names, seg.name), seg);
+        }
+        left_out.extend(said);
     }
     eprintln!("startup: segments {:.0} ms", t_s.elapsed().as_secs_f64() * 1e3);
     let have: Vec<&'static str> = segs.iter().map(|s| s.name).collect();
@@ -2888,6 +2920,14 @@ mod city_measure_tests {
         }
         assert!(sky_shots::is_sky_path(city_paths::NIGHT_STREET_WALK) && !sky_shots::is_sky_path(city_paths::EXTENT_OVERVIEW) && !sky_shots::is_sky_path(city_paths::SHORE_WALK));
         assert!(sky_shots::is_sky_path(city_paths::NIGHT_ROUTE_WALK) && !sky_shots::is_sky_path(city_paths::ROUTE_WALK));
+        // a route path runs right after the path whose look it shares, and last where that one is not in the list.
+        let mut names = vec!["street_walk", "elevated_sweep", "night_street_walk", "extent_overview", "shore_walk", "rain_street_walk", "fog_elevated_sweep"];
+        for route_path in [city_paths::ROUTE_WALK, city_paths::NIGHT_ROUTE_WALK] {
+            names.insert(route_place(&names, route_path), route_path);
+        }
+        assert_eq!(names, ["street_walk", "route_walk", "elevated_sweep", "night_street_walk", "night_route_walk", "extent_overview", "shore_walk", "rain_street_walk", "fog_elevated_sweep"]);
+        assert_eq!(route_place(&["elevated_sweep", "extent_overview"], city_paths::ROUTE_WALK), 2);
+        assert_eq!(route_place(&["street_walk", "elevated_sweep"], city_paths::NIGHT_ROUTE_WALK), 2);
         // San Francisco's sky variants are the four they were.
         for name in ["night_kit_street", "rain_street_walk", "fog_elevated_sweep", "night_waterfront"] {
             assert!(sky_shots::is_sky_path(name), "{name}");

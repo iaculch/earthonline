@@ -36,7 +36,8 @@ pub const SHORE_WALK: &str = "shore_walk";
 /// The walk along the footway stretch of the city's tracked walk route, and the same under the night.
 pub const ROUTE_WALK: &str = "route_walk";
 pub const NIGHT_ROUTE_WALK: &str = "night_route_walk";
-/// The names above, in the order `city_segments` adds them.
+/// The names above, in the order `city_segments` adds them; the last two are made by
+/// `city_route_segments` and placed by `route_place`.
 pub const NAMES: [&str; 5] = [NIGHT_STREET_WALK, EXTENT_OVERVIEW, SHORE_WALK, ROUTE_WALK, NIGHT_ROUTE_WALK];
 
 /// Pitch of the overview: almost straight down (San Francisco's `city_overview` uses the same).

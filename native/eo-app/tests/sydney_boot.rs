@@ -230,17 +230,17 @@ fn with<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// The bench paths of a city without named places, in the order they run:
-/// the two standard paths, the paths found from its data, the walk along
-/// its tracked walk route by day and at night where it has one (Sydney:
-/// `native/shots/sydney-walk.json`; the fixture has none), then the rain
-/// and fog variants.
+/// the two standard paths, the paths found from its data and the rain and
+/// fog variants; and, where it has a tracked walk route (Sydney:
+/// `native/shots/sydney-walk.json`; the fixture has none), the walk along
+/// it right after `street_walk` and the same at night right after
+/// `night_street_walk`.
 fn paths_of(city: &str) -> Vec<&'static str> {
-    let mut paths = vec!["street_walk", "elevated_sweep", "night_street_walk", "extent_overview", "shore_walk"];
     if city == SYDNEY {
-        paths.extend(["route_walk", "night_route_walk"]);
+        vec!["street_walk", "route_walk", "elevated_sweep", "night_street_walk", "night_route_walk", "extent_overview", "shore_walk", "rain_street_walk", "fog_elevated_sweep"]
+    } else {
+        vec!["street_walk", "elevated_sweep", "night_street_walk", "extent_overview", "shore_walk", "rain_street_walk", "fog_elevated_sweep"]
     }
-    paths.extend(["rain_street_walk", "fog_elevated_sweep"]);
-    paths
 }
 
 /// `--bench`, short, with no budget switch: every path the city has runs
