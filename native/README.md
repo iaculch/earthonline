@@ -404,8 +404,9 @@ paths the city has: San Francisco's five (`street_walk`, `elevated_sweep`,
 `elevated_sweep` on a city without named places, whose budget line and
 `budget_check.enforced_on` then list those two alone.
 
-**Paths of a city without named places.** Such a city (Sydney, the fixture
-city) runs seven paths, none placed in code (`bench.rs` `city_segments`,
+**Paths of a city without named places.** Such a city runs seven paths
+(the fixture city), and two more where it has a tracked walk route
+(Sydney, nine), none placed in code (`bench.rs` `city_segments`,
 `bench/city_paths.rs`):
 
 | Path | What |
@@ -415,8 +416,9 @@ city) runs seven paths, none placed in code (`bench.rs` `city_segments`,
 | `extent_overview` | Above the middle of the extent the city file names (`meta.detailBBox`; the bounds of its vehicle ways where it names none), almost straight down, turning once, at the height that holds the extent's diagonal in the frame's height (about 9.9 km for Sydney's first window) |
 | `shore_walk` | 160 m along the shoreline nearest the spawn, 6 m inland of it, read from the shore field, looking out over the water. Left out where no water data is loaded or the field has no shoreline; a path run says so in one line, once, after the line that names the city's own paths (a `--shots`, clip or pose-file run says neither) |
 | `rain_street_walk`, `fog_elevated_sweep` | The rain and fog variants every city's standard paths get |
+| `route_walk`, `night_route_walk` | `street_walk`'s walk (1.4 m/s, the view turning once) along the longest stretch of the city's tracked walk route whose waypoints claim a drawn footway (`native/shots/<city>-walk.json`, "Tracked walk routes" below; Sydney: 213 m of George Street's footway north of Essex Street), by day and at 21 h under the clear preset. The eye is 1.7 m over the drawn street surface under it, and over the last drawn height where the surface has a gap; with `--no-streets` it stands at the same places over the terrain. `route_walk` runs right after `street_walk` and `night_route_walk` right after `night_street_walk` (`bench.rs` `route_place`): a run draws its captured frames one path after another and the exposure and the light probe carry over, so each path the city already had still follows a path of the look it followed before. With two more paths in the run the fog path's captures still move: its fog drifts with the run's clock. A city with no tracked route (the fixture) has neither path and says nothing; one whose route claims no footway says so in one line |
 
-The last five are measured and reported, not enforced by `--check-budget`
+All but the two standard paths are measured and reported, not enforced by `--check-budget`
 (`--check-max` reports every path). `--help` still lists San Francisco's
 path names under `--segments`; `--segments` with a name the city does not
 have is an error that lists the names it has.
@@ -531,21 +533,84 @@ EO_NATIVE_CACHE=... ./target/release/eo-app --scene-cards --out cards-out
 tracked, one per city that has one. Every pose in them is a `geo` pose
 (latitude, longitude, metres above mean sea level), so a list still stands
 where it stood after the city's extent or projection centre changes.
-[`shots/sydney.json`](shots/sydney.json) is Sydney's, thirteen views of
+[`shots/sydney.json`](shots/sydney.json) is Sydney's, twenty views of
 the first window: the whole window from above; the spawn at eye level at
 noon, at 21 h and in rain; Sydney Cove from the air and from the quay;
 Dawes Point from the air and at eye level (the harbour crossing, where no
-bridge is built yet); Hyde Park; and each of the four edges of the window
-from inside, looking out across it. An eye-level pose's `alt` was set from
+bridge is built yet); Hyde Park; each of the four edges of the window
+from inside, looking out across it; and seven at eye level along the
+tracked walk route, looking the way it is walked (the drawn stretch south
+of Martin Place, Martin Place, Hunter Street, the stretch between Bond
+Street and Bridge Street, the drawn footway toward Alfred Street by day
+and at 21 h, and the route's north end toward the quay). The walk views'
+cameras stand 1.7 m over the surface the build with streets has there, so
+with `--no-streets` the same cameras stand 0.5 to 1.4 m higher over the
+terrain on the drawn stretches. An eye-level pose's `alt` was set from
 the surveyed ground the manifest reports under the camera, so it moves with
 a rebuilt elevation grid: read `geo.camera.surveyed_ground_msl_m` in the
 manifest again after one. The test
 `the_tracked_sydney_shot_list_parses_and_stands_inside_sydneys_grid`
-(eo-app) holds the file to the parser and every target and camera to the
-grid. San Francisco has no tracked list. The shots are a record of what
+(eo-app) holds the file to the parser, every target and camera to the
+grid and every walk view's camera to the tracked walk route. San Francisco
+has no tracked list. The shots are a record of what
 the build draws, taken the same way each time; they are not a statement
 about how it looks ([the visual gate](../Docs/VISUAL_QUALITY_GATE.md)
 decides that, and its verdict is REJECT).
+
+**Tracked walk routes.** `native/shots/<city>-walk.json` is a city's
+tracked walk route, for a city that has one: one named street of the city
+file chained end to end through a box, with a waypoint at every vertex
+(`eo_player::walk_route`). [`shots/sydney-walk.json`](shots/sydney-walk.json)
+is Sydney's: George Street through the walk corridor of
+`scripts/world-data/cities/sydney.json`, south to north, 12 legs and 57
+waypoints over 909 m. San Francisco and the fixture city have none, and
+everything that walks keeps the route found from the data.
+
+```sh
+EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0            # print the route
+EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file
+cargo test --release -p eo-player --test sydney_first_walk -- --nocapture                                                # hold the file to that output, and walk it
+```
+
+The file is written by the second command and never by hand:
+`the_tracked_route_is_what_its_generator_writes` generates it again from
+the tracked city file and the contract's plan and compares the bytes. The
+chain is the street's at-grade records of a vehicle class or the class
+`pedestrian`, each cut to its vertices inside the box, joined at the
+vertices they share; where two records share none the shortest straight
+line between them is a leg of its own, a **connector**, which is inferred
+and not surveyed. Each leg names its OpenStreetMap way and says whether
+the contract draws it. A waypoint says what it claims and carries the
+centreline point it was placed from:
+
+| Claim | Where the waypoint is | How far it may lie from its line |
+| --- | --- | --- |
+| `footway` | The middle of the footway the plan has beside the vertex (the plan entry's half width, the options' kerb top, half the rest of the footway); the footway further to the right of the heading where the entry has two | The middle of that footway from the way's plan centreline (Sydney: 4.96 m at most) |
+| `carriageway` | The vertex, on a drawn way with no footway there (Sydney: none) | The file's rounding, a centimetre |
+| `undrawn-centreline` | The vertex, of a way the contract does not draw | The same |
+| `connector` | An end of a connector | The same |
+
+Nothing is snapped to a surface: `every_waypoint_lies_where_it_claims`
+measures each waypoint's distance from the line it claims and asserts it
+against the column above.
+
+`eo_player::walk_route::SurfaceKinds` says what a body stands on at a
+step, from the street world's own surface query (`paved_layer_at`,
+`paved_at`): `footway` (a sidewalk, kerb top or kerb ramp), `verge`,
+`pedestrian_street_surface` (the paving of a street of the class
+`pedestrian`, which is laid as a carriageway and is counted apart from a
+footway; no city draws one, so the count is 0),
+`vehicle_carriageway_in_crossing` (inside a junction of the plan: within
+the longest trim of its legs plus its crossing band of the junction's
+point), `vehicle_carriageway_outside_crossing`, each counted when the feet
+are within 0.03 m of the drawn surface; `drawn_surface_not_stood_on` when
+a drawn surface is under the feet and they are not on it; `terrain` when
+no drawn street is under them. `--bench --play` on a city with a tracked
+route walks it (`walk_player`, 10,800 frames at most) and writes these
+counts by frame under `route` in `play.json`, with the largest change of
+the feet's height between two grounded frames and every place where the
+walker did not move a metre in 5 s and was carried to its next waypoint.
+San Francisco's `play.json` has no `route` key.
 
 ### Kill switches
 
@@ -1179,6 +1244,7 @@ and is not an acceptance figure.
 cargo test --release -p eo-props --test sydney_streets -- --nocapture    # coverage, surface, props
 cargo test --release -p eo-agents --test sydney_traffic -- --nocapture   # lanes, junctions, walkers
 cargo test --release -p eo-player --test sydney_walk -- --nocapture      # a kerb, and Pitt Street's footway on foot
+cargo test --release -p eo-player --test sydney_first_walk -- --nocapture   # George Street's tracked route on foot, by kind of surface
 cargo run --release -p eo-agents --example street_traffic_probe -- eo-street/data/street-city.json.gz   # the same counts for San Francisco
 ```
 
@@ -1213,6 +1279,52 @@ of the props rules are 0 in the corridor: street trees come from a survey
 Sydney does not have. No test here says how a street looks, and the visual
 gate's verdict is unchanged.
 
+**George Street on foot.** The corridor's own street is walked along its
+tracked route (`native/shots/sydney-walk.json`, "Tracked walk routes"):
+909 m from just south of Martin Place to the corridor's north edge at
+Circular Quay, in Rapier at a walk (`sydney_first_walk`), and at a sprint
+by the binary (`eo-app --city sydney --bench --play`, with and without
+`--no-render`). The contract draws 252 of the route's 891 m of legs, in
+two stretches: the service way south of Martin Place (way 1245722036,
+51 m) and the vehicle street from Essex Street north (ways 252445027,
+554563599, 949554948, 83240759, 201 m). It does not draw the mall (ways
+169913458, 762585943, 843338821, 1131909515 and 83074980, class
+`pedestrian`, 521 m) or the two stretches with no record (114 m between
+Bond Street and Grosvenor Street, 4 m where the mall's line and the
+vehicle street's do not meet). So **the corridor's bar, George Street on
+a drawn surface from Martin Place to Circular Quay, is NOT MET**, and the
+walk proves only the vehicle-street parts, where it finds more that is
+wrong. The bars were stated before the first run (2026-11-25); each unmet
+one is said in the test's output and held to a regression pin of that run:
+
+| Bar | Measured (headless, at a walk) | Met |
+| --- | --- | --- |
+| The tracked file is what its generator writes, and every waypoint lies within its claim of its line | Byte for byte; 27 footway waypoints at most 4.96 m from their way's centreline, the 30 others on their own centreline points | Yes |
+| Every footway waypoint has a drawn footway under it | 21 of 27; 4 stand over a hole of the footway's surface, 2 on the carriageway of a junction | No |
+| The walker is never held (5 s without moving a metre) | Held 4 times and carried on: in three holes of the drawn footways, 0.43, 0.58 and 0.72 m deep, which it falls into and cannot step out of (ways 1245722036 at (-133, 263), 252445027 at (-20, -525), 83240759 at (8, -585)), and where a drawn street crosses the undrawn stretch 0.47 m above the terrain it walks on, at (-92, -258) | No |
+| The feet's height never changes between two grounded steps by more than the table's kerb (0.152 m) plus the standing tolerance | 0.689 m, the fall into one of the holes | No |
+| Between two footway waypoints no step is on the terrain | 1,024 of 9,758 steps at 6 places (the three holes, held 5 s in each, and three gaps beside them) | No |
+| ... and none on a vehicle carriageway outside a crossing | 0; 917 steps are on a carriageway inside a junction of the plan | Yes |
+| The whole route is on a drawn surface | 22,475 steps on the terrain along the undrawn legs, each held to its leg by way id in the test's output | No |
+| Never under the ground collider, never inside a building, grounded | Smallest gap -0.002 m, grounded 99.4 % of 34,020 steps | Yes |
+| The control: the same walk in the world `--no-streets` gives fails the surface bar | It finishes without being held (896 m, largest change of height 0.010 m) and stands on a drawn surface at no step between footway waypoints | Yes |
+
+Under the feet between footway waypoints, by kind: footway 7,695 steps,
+vehicle carriageway inside a crossing 917, pedestrian-street surface 0 (no
+city draws the class; a footway is counted apart from it), a drawn surface
+not stood on 122, terrain 1,024. On the undrawn legs the walker also
+crosses the drawn streets that cross the mall, which have no junction with
+it: 598 steps on their footways, 421 on a carriageway inside a junction of
+the plan and 337 on one outside any.
+
+The drawn surface stands above the terrain all along the corridor: 0.5 m
+south of Martin Place, 0.6 m at Alfred Street and 1.4 m at the route's
+north end. The terrain is an estimate from a 30 m surface model with
+buildings in it (`public/data/sydney/README.md`), the streets take a
+smoothed profile over it, and the ground beside and under them is pressed
+down, so a gap in a footway's surface is a pit and the edge of a drawn
+street is a step a walker cannot climb.
+
 **What the streets cost.** Matched `--bench --check-max` runs of one
 session, 1920 x 1080, `medium`, three rounds of four configurations run
 one after another (2026-11-25; the machine was not idle and slowed
@@ -1242,6 +1354,52 @@ streets cost 1 to 2 ms of `street_walk` and `elevated_sweep` (1.0, 1.0,
 agents cost 1 to 3 ms of the night and rain street walks (0.8, 2.9, 2.4
 and 1.2, 2.1, 3.3) and are not resolved elsewhere. Nothing in this stage
 reduces the cost of the streets.
+
+**The route paths, and the same measurement again.** With `route_walk`
+and `night_route_walk` in the run, three more rounds of two
+configurations, matched and one after another (2026-11-25, later the same
+day; load average 2 to 4, so single measurements again, not frame-budget
+results). Median frame, ms, the three runs:
+
+| Path | `--no-streets` | Streets | Streets cost, per round | Worst frame, `--no-streets` / streets |
+| --- | --- | --- | --- | --- |
+| `street_walk` | 7.38, 7.40, 7.38 | 8.60, 8.69, 8.56 | 1.2, 1.3, 1.2 | 13.1 to 16.4 / 15.9 to 17.5 |
+| `route_walk` | 7.13, 7.13, 7.17 | 8.84, 8.44, 8.31 | 1.7, 1.3, 1.1 | 11.7 to 12.1 / 14.3 to 16.2 |
+| `elevated_sweep` | 8.91, 9.35, 9.20 | 10.32, 10.99, 10.71 | 1.4, 1.6, 1.5 | 13.6 to 14.1 / 20.1 to 31.3 |
+| `night_street_walk` | 9.50, 9.36, 9.57 | 10.45, 10.40, 11.30 | 1.0, 1.0, 1.7 | 17.3 to 18.3 / 16.3 to 22.3 |
+| `night_route_walk` | 8.55, 8.29, 8.78 | 9.79, 9.73, 10.11 | 1.2, 1.4, 1.3 | 17.0 to 17.7 / 17.3 to 18.7 |
+| `extent_overview` | 6.49, 6.66, 6.47 | 6.72, 6.86, 6.97 | 0.2, 0.2, 0.5 | 10.8 to 11.7 / 11.0 to 11.2 |
+| `shore_walk` | 8.86, 9.18, 8.91 | 9.61, 9.72, 10.43 | 0.7, 0.5, 1.5 | 15.2 to 15.3 / 15.3 to 16.6 |
+| `rain_street_walk` | 9.77, 9.86, 10.15 | 10.96, 11.23, 11.00 | 1.2, 1.4, 0.9 | 17.6 to 20.8 / 20.5 to 22.4 |
+| `fog_elevated_sweep` | 14.41, 14.12, 14.34 | 15.43, 15.60, 16.04 | 1.0, 1.5, 1.7 | 21.8 to 22.9 / 22.8 to 23.5 |
+
+On the tracked route the drawn streets cost 1.1 to 1.7 ms of the median
+frame by day and 1.2 to 1.4 ms at night. With streets the median is over
+the 10 ms budget on `elevated_sweep`, `night_street_walk`,
+`rain_street_walk` and `fog_elevated_sweep` in all three runs, on
+`night_route_walk` in one and on `shore_walk` in one; without them on
+`fog_elevated_sweep` in all three and on `rain_street_walk` in one. The
+worst frame of every path is over the budget in every run, with and
+without streets, so `--check-max` fails on Sydney either way, as it does
+on San Francisco on this machine ("Known failing tests"). The budget
+check, which holds `street_walk` and `elevated_sweep` to a 10 ms median,
+fails with streets (on `elevated_sweep`) and passes with `--no-streets`.
+Nothing in this stage reduces any of it.
+
+The walk itself (`--bench --play`, rendered, 1920 x 1080): the player's
+step has a median of 0.045 ms with streets and 0.035 ms without (budget
+0.5 ms), and its longest step is 1.66 ms and 0.33 ms (budget 2 ms): both
+pass. The walker reaches the route's end in 7,985 frames with streets
+(held once, at the drawn street that crosses the undrawn stretch; at a
+sprint it runs over the three holes the walk falls into) and in 7,326
+without; no frame has the feet more than 5 cm under the ground collider.
+Under the feet with streets, by frame: footway 2,082, verge 19,
+pedestrian-street surface 0, vehicle carriageway inside a crossing 309 and
+outside one 107 (the drawn streets that cross the mall), a drawn surface
+not stood on 194, terrain 5,274; the largest change of the feet's height
+between two grounded frames is 0.417 m. The drive keeps the route found
+from the data: 811 m, all four wheels down in 3,585 of 3,600 frames with
+streets and in all of them without.
 
 The first run with streets cooks Sydney's kit tiles and far levels again
 under their new keys: 608 packs of 7,961 buildings (49 s of worker time)
@@ -1448,7 +1606,7 @@ runs, writes or prints.
 | `--beaver-house`, `--house-*` (`HandBuiltBuildings`) | An error at start naming the city and the pack |
 | `--structures`, `--tunnels` (`StreetContract`) | One line, `city: <id> has no street world: --structures and --tunnels are off`; the run goes on without them, and a server and its clients agree on none in the handshake |
 | `--ui`, `--capture-ui`, `--ui-bench` (`NamedPlaces`) | The street behind the interface is seen along the road nearest the city's own spawn |
-| `--bench --play`, `--connect ... --net-bench`, `eo-server predict` (no pack: the city's size) | These walk and drive the city's walk route, the steepest named street chained to 2 km through 21 intersections (`eo_player::routes::find_walk_route`). Sydney has one. A city of a few blocks, as the fixture, has none: one error names the city and says so, exit 1, before a server is started or a frame drawn |
+| `--bench --play`, `--connect ... --net-bench`, `eo-server predict` (no pack: the city's size) | These walk and drive the city's walk route, the steepest named street chained to 2 km through 21 intersections (`eo_player::routes::find_walk_route`). Sydney has one. A city of a few blocks, as the fixture, has none: one error names the city and says so, exit 1, before a server is started or a frame drawn. The walk of `--bench --play` (`walk_player`) is the city's tracked walk route where it has one (Sydney; "Tracked walk routes"); the drive, the client bench and `eo-server predict` keep the route found from the data |
 
 **First boot.** Every mode of `eo-app` and `eo-server` that ends by itself
 starts, runs and ends on Sydney and on the fixture city with the exit code
@@ -1538,6 +1696,28 @@ Francisco cache entry is read or written.
 **What a player still sees wrong on Sydney.** None of this is hidden by the
 first boot; each item names what it waits for.
 
+- **George Street cannot be walked on a drawn street.** Its mall from
+  Martin Place to Essex Street is bare ground with scrub on it, the
+  vehicle streets that cross it stand up to half a metre above that
+  ground with no kerb ramp onto them, and the footways of its drawn
+  stretches have holes a walker falls into ("George Street on foot").
+  Waits for the pedestrian class to be drawn, for the connector, and for
+  the terrain and the streets to share a datum. In the seven walk views of
+  `shots/sydney.json`, taken with and without `--no-streets`: the mall at
+  Martin Place and Hunter Street is bare ground between the buildings,
+  with shrubs and dry grass on it once the streets are on (the park-tree
+  and ground-cover rules run only with a street world and take the mall
+  for open ground); between Bond Street and Bridge Street the same, with a
+  patch of grass where the plaza is; on the drawn stretches the footway
+  and the carriageway stand on a pale bank above the ground beside them
+  (0.5 m south of Martin Place, 1.4 m at the route's north end, where the
+  bank falls to a lawn), buildings stand with their bases below the
+  footway or on a mound above it, a tactile pad lies tilted on a broken
+  corner where the mall meets the vehicle street, and a bus fills the
+  3 m service way south of Martin Place. Nothing stands where the railway
+  and the expressway cross above Alfred Street: the view runs through to
+  the harbour.
+
 - **No bridge, tunnel or elevated road.** The 370 bridge and tunnel ways a
   vehicle drives (the Bradfield Highway over the Harbour Bridge, the Cahill
   Expressway, the Harbour Tunnel, the Eastern and Western Distributors and
@@ -1615,7 +1795,16 @@ first boot; each item names what it waits for.
   streets that overlap with no node between them fight (a plan defect San
   Francisco has too); the footway has gaps at five corners of Pitt Street;
   the driveway-stub and inside-buildings rules take roads a player can see
-  are missing. The props rules need Sydney's own street points
+  are missing. What the walk of George Street's tracked route added
+  ("George Street on foot"): the drawn footways of George Street have
+  three holes a walker falls into and cannot leave, at a chicane of short
+  edges (way 1245722036), where way 252445027 meets 554563599, and at a
+  vertex of way 83240759; the drawn surface stands 0.5 to 1.4 m above
+  the estimated terrain, so every such gap is a pit and the edge of a
+  drawn street is a wall to a walker on the undrawn ground beside it
+  (the street profile and the terrain need one datum: a surveyed ground,
+  or a terrain pressed to the streets); and the mall is crossed by drawn
+  streets that have no junction with it. The props rules need Sydney's own street points
   (`streetPoints` of the city file has benches, bollards, bus stops and
   hydrants and no loader) and a tree source.
   **Pedestrian streets** need an edit under `eo-street/src` before any
