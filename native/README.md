@@ -1073,6 +1073,48 @@ city prints the packs it lacks on one line at start.
 | `OffshoreFogBank` | No offshore fog bank; the marine layer is the weather's alone |
 | `Climatology` | Every clear day is cloudless, and a held cirrus sky without its own amount takes the least |
 
+**Where a city's drawn streets come from.** Which drawn-street contract a
+city has is part of its definition (`eo_data::CityId::street_contract`),
+beside its jurisdiction and its site, and is one of three things:
+
+| Contract | Cities | What follows |
+| --- | --- | --- |
+| `Exported` | San Francisco | The export frozen beside eo-street (`data/street-city.json.gz`), which the `StreetContract` pack names and nothing else does. It is in eo-street's source hash, so the caches that stand on the street surface are keyed by it as they always were. The grade-separated roads can be built (`CityId::structures_built`) |
+| `CityFile(kind)` | none yet | A file of the city's own data folder, `public/data/<id>/<id>-<kind>` (`<id>-street-city.json.gz`), written by a tracked builder in the schema `eo_street::StreetCity::load_gz` reads. Streets are on by default and `--no-streets` turns them off. No grade-separated road is built over it. The kit tile key takes the file's name and bytes and the option tag below; the simulation runs traffic only on the ways it draws |
+| none | Sydney for now, the generated fixture, any other id | No drawn street, as the `StreetContract` row above says |
+
+Every host that builds a street world starts at
+`eo_structures::contract::load` (eo-app, the player's and the server's
+ground in eo-player, eo-props' loader): it reads the contract the
+process's city has, through `StreetCity::load_gz` and
+`apply_ground_scale`, and refuses a city without one in the words
+`StreetCity::load` uses. `contract::load_file` reads a contract by its
+path, for a test or a tool. The defaults of the `streets` switches and the
+start line ask `eo_data::city::drawn_streets`; `--structures` and
+`--tunnels` ask `structures_built`. No source outside eo-street calls
+`StreetCity::load` or `StreetCity::available`, which mean San Francisco's
+export alone (`cargo test --release -p eo-app --test street_contract_seam`
+scans for it).
+
+The street options are the ones compiled into eo-street, for every city. A
+city whose contract needs a highway class left undrawn or unpainted gets an
+edit in `eo_structures::contract::option_edits`, and
+`contract::option_tag` names what the edits changed
+(`street-options-v1:<field>=+<class>,...`). eo-app appends that tag to the
+street tag of the kit tile key (`eo_render::kit::inputs_key_with`). No city
+has an edit today, so the tag is empty and every key is as it was.
+
+With a contract file and its streets drawn, a city's simulation leaves out
+every vehicle way the contract does not draw
+(`NativeSource::without_undrawn_ways_of`, called beside
+`without_unbuilt_structures` by the game's own simulation, its props'
+signal junctions, a server and `sim_bench`): once a street world exists no
+ribbon is drawn for a way without a segment, so a lane there would run
+over bare ground. A way's segments name it in `sid`, `<prefix>-<way id>`
+(`eo_data::street_contract`). With `--no-streets` the ribbons are back and
+every way keeps its traffic. San Francisco and a city without a contract
+are not touched, and no file is read for them.
+
 The title, the Start tile, the HUD objective and the pause map's plate name
 the city (`eo_data::city::display_name`). The title's credit line starts
 with the city's own map-data credit (`eo_data::CityId::map_credit`): San
@@ -1222,17 +1264,25 @@ first boot; each item names what it waits for.
 
 **What the later stages need.** Recorded here so nothing is rediscovered.
 
-- **Drawn streets.** A drawn-street contract for Sydney (the
-  `StreetContract` pack), built from the city file's roads, its separately
-  mapped sidewalks and crossings and its signal nodes, sized from the
-  standards table. Today the contract is one file beside eo-street and
-  `StreetCity::load` is an error for another city. A change to eo-street or
-  eo-kit source changes San Francisco's cache keys and recooks its cache:
-  ask the owner first. With a street world, `--structures` and `--tunnels`
-  stop being switched off, props have something to stand on, walkers leave
-  the carriageway, and `--no-agent-ribbon` has nothing left to do. The
-  street survey tables (`StreetSurvey`: trees, signs, meters) have no
-  Sydney source yet.
+- **Drawn streets.** A drawn-street contract for Sydney, built from the
+  city file's roads, its separately mapped sidewalks and crossings and its
+  signal nodes, sized from the standards table. The seam it loads through
+  is in place ("Where a city's drawn streets come from" above): the file
+  is `public/data/sydney/sydney-street-city.json.gz`, and Sydney's
+  definition names it (`StreetContract::CityFile`) once the builder and the
+  file exist; until then Sydney has no contract. The `StreetContract` pack
+  stays San Francisco's export. A change to eo-street or eo-kit source
+  changes San Francisco's cache keys and recooks its cache: ask the owner
+  first. Turning Sydney's streets on moves its kit tile key and with it
+  its far-level key, so its tiles cook again (about 2.5 GB and 0.25 GB at
+  the first boot's sizes), and again for every change to the contract's
+  bytes. With a street world, props have something to stand on, walkers
+  leave the carriageway, the distant trees, the plazas and the floors on
+  the street surface are drawn, and `--no-agent-ribbon` has nothing left
+  to do; `--structures` and `--tunnels` stay off until Sydney's structures
+  are authored, and the line that says so still reads "has no street
+  world". The street survey tables (`StreetSurvey`: trees, signs, meters)
+  have no Sydney source yet.
 - **Structures and landmarks.** A level table for Sydney's bridge and
   tunnel ways, so `NativeSource::without_unbuilt_structures` stops dropping
   them and the renderer stops skipping them. A Harbour Bridge generator:
