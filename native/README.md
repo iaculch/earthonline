@@ -569,7 +569,7 @@ selection:
 | Bridge detail | `--bridge-detail` enables the Golden Gate detail preview (a darker paint tone, ribbed tower legs, framed portal struts, full arch pylons, lamp standards), each part drawn only where the bridges' own passes (Bridges, below) leave it as exported; left out, the preview is off. `--no-bridge-detail` is not its off form: it is the bridges' own detail switch (Bridges), so with both the preview's legs and portal struts stand in for that pass |
 | Landmark decks | `--no-landmark-access` (the decks, their lifts and the tower bands and tower tops they take over; the collision world without them; the rooms' camera meter and the player's deck occlusion, whose shader terms compile out, `SF_LANDMARK_ACCESS`) |
 | People | `--no-rocketbox`, `--no-rocketbox-motions` (either one: no people) |
-| Agents on the road ribbon | `--no-agent-ribbon` (a city without drawn streets, Sydney today: the simulated cars and the walkers crossing stand on the terrain under the plain road ribbon, as before, not on the ribbon. Nothing to switch on San Francisco, whose agents stand on its drawn streets, or on the terrain under `--no-streets`) |
+| Agents on the road ribbon | `--no-agent-ribbon` (a city without a street world: one with no contract, or Sydney under `--no-streets`: the simulated cars and the walkers crossing stand on the terrain under the plain road ribbon, as before, not on the ribbon. Nothing to switch on San Francisco, whose agents stand on its drawn streets, or on the terrain under `--no-streets`) |
 | Demo player avatar | `--no-test-character` |
 | Driver-door animation | `--no-car-door-animation` |
 | Props | `--no-props2`, `--no-furniture`, `--no-eztree`, `--no-wires`, `--no-overhead`, `--no-lamp-sprites`, `--no-stand-ins`, `--no-surveyed-furniture`, `--no-tree-basins`, `--no-furniture-models` (a furniture kind whose GLB is not in the checkout draws as a 0.3 m box at its height, not its model drawn in code), `--no-street-props-v2` (the v1 street-prop files the JS lists, drawn as proxies or stand-ins where the checkout lacks them, as before the v2 models) |
@@ -1014,19 +1014,27 @@ definition in `native/eo-data/src/city.rs`:
 | Jurisdiction | `nsw`, reading California's table under the blanket record above |
 | Content packs | None (`SYDNEY_PACKS`): every pack below is San Francisco's content |
 
-So Sydney runs with no drawn streets (the state `--no-streets` gives), kit
+So Sydney runs with its at-grade vehicle streets drawn from the contract
+file of its own folder ("Where a city's drawn streets come from" and "The
+first walk" below; `--no-streets` gives the plain ground and road ribbons
+it had before), kit
 buildings from the generic classifier, one extruded volume per building
 record (building parts are in the file and not drawn; canopies, ships and
 the Harbour Bridge's pylon outlines are not building records, so nothing
 stands at the pylon sites until the bridge is built), no landmark set, no
-pier decks, no street survey, no far shore, and a spawn found on its own
+pier decks, no street survey (the props rules place what they derive from
+the streets themselves: signals, lamps and furniture, no tree and no sign
+plate), no far shore, and a spawn found on its own
 roads. Its ground is an estimate, not a survey. The named bench paths are
 San Francisco's; `--bench` runs Sydney's own set (see "Paths of a city
 without named places" under [Bench](#bench)): `street_walk` and
 `elevated_sweep` at the spawn, `night_street_walk`, `extent_overview`,
 `shore_walk`, `rain_street_walk` and `fog_elevated_sweep`.
 
-**Measuring Sydney.** Time it with the defaults and nothing else, so two
+**Measuring Sydney.** The defaults draw its streets; the first such run
+cooks its kit tiles and far levels under their street keys (`--cache
+<dir>` keeps that out of `native/cache`), and `--no-streets` measures the
+state of the first boot. Time it with the defaults and nothing else, so two
 runs compare: `./target/release/eo-app --city sydney --bench --check-max
 --label <name> --out <dir>` (1920 x 1080, `--frames 720`, `--warmup 60`,
 the `medium` tier). The report names the city, and the budget line lists
@@ -1060,7 +1068,7 @@ city prints the packs it lacks on one line at start.
 | `RecordFixes` | No footprint record is dropped by a hand list |
 | `GroundPlanDeviation` | The ground plan and the heights are the surveyed ones (1.0); `--ground-scale` and `--height-scale` still apply |
 | `StreetSurvey` | The street survey tables compiled into eo-props are empty: trees, signs, meters, racks, surveyed points, light and distribution ways, wires, tracks, hydrants, stops, frontages, closed ways, turn lanes, observed blocks. The placement rules still run |
-| `StreetContract` | No drawn street: the contract beside eo-street (`data/street-city.json.gz`) is San Francisco's, so the city runs as with `--no-streets` (the ground is the terrain, the kit buildings stand on it, the roads are plain ribbons, a player and a server stand on the elevation grid). One line at start says so; `eo_street::StreetCity::load` is an error naming the city. The simulation runs no lane on a bridge or tunnel way, which nothing draws or builds there (`NativeSource::without_unbuilt_structures`, called by the game's own simulation, a server and `sim_bench` alike): the streets those ways met end there, and one line says how many ways carry no traffic. The simulated cars, and the walkers while crossing, stand on the road ribbon, `meta.streetDesign.roadSurfaceLift` over the terrain (`--no-agent-ribbon`: on the terrain under it); the player still stands on the terrain |
+| `StreetContract` | No drawn street: the contract beside eo-street (`data/street-city.json.gz`) is San Francisco's, so the city runs as with `--no-streets` (the ground is the terrain, the kit buildings stand on it, the roads are plain ribbons, a player and a server stand on the elevation grid). One line at start says so; `eo_street::StreetCity::load` is an error naming the city. The simulation runs no lane on a bridge or tunnel way, which nothing draws or builds there (`NativeSource::without_unbuilt_structures`, called by the game's own simulation, a server and `sim_bench` alike): the streets those ways met end there, and one line says how many ways carry no traffic. The simulated cars, and the walkers while crossing, stand on the road ribbon, `meta.streetDesign.roadSurfaceLift` over the terrain (`--no-agent-ribbon`: on the terrain under it); the player still stands on the terrain. A city with a contract file of its own (Sydney) does not hold this pack either and draws that file's streets instead ("Where a city's drawn streets come from"): the rest of this row is then its `--no-streets` state |
 | `SoundPlaces` | No placed sound (cable slot, streetcar, subway, foghorn, ship's horn) and no distant siren, whose one recording is the United States pattern; beds, traffic, weather and footsteps play |
 | `WindowOracle` | eo-sim's simulated-window oracle is an error, not San Francisco's window. `sim_bench` says one line, skips its window comparison and goes on to its RESULT line; `compare_js` stops with that error |
 | `Viewpoints` | No fast-travel viewpoint |
@@ -1080,8 +1088,8 @@ beside its jurisdiction and its site, and is one of three things:
 | Contract | Cities | What follows |
 | --- | --- | --- |
 | `Exported` | San Francisco | The export frozen beside eo-street (`data/street-city.json.gz`), which the `StreetContract` pack names and nothing else does. It is in eo-street's source hash, so the caches that stand on the street surface are keyed by it as they always were. The grade-separated roads can be built (`CityId::structures_built`) |
-| `CityFile(kind)` | none yet | A file of the city's own data folder, `public/data/<id>/<id>-<kind>` (`<id>-street-city.json.gz`), written by a tracked builder in the schema `eo_street::StreetCity::load_gz` reads. Streets are on by default and `--no-streets` turns them off. No grade-separated road is built over it. The kit tile key takes the file's name and bytes and the option tag below; the simulation runs traffic only on the ways it draws |
-| none | Sydney for now, the generated fixture, any other id | No drawn street, as the `StreetContract` row above says |
+| `CityFile(kind)` | Sydney | A file of the city's own data folder, `public/data/<id>/<id>-<kind>` (`<id>-street-city.json.gz`), written by a tracked builder in the schema `eo_street::StreetCity::load_gz` reads. Streets are on by default and `--no-streets` turns them off. No grade-separated road is built over it. The kit tile key takes the file's name and bytes and the option tag below; the simulation runs traffic only on the ways it draws |
+| none | The generated fixture, any other id | No drawn street, as the `StreetContract` row above says |
 
 Every host that builds a street world starts at
 `eo_structures::contract::load` (eo-app, the player's and the server's
@@ -1145,14 +1153,107 @@ sources lock before reading it; the NOTICE of the contract carries that
 extract's digest as its source, and the sources lock is not changed (a
 contract is a built file, not a raw input). Two runs give the same bytes.
 
-**Sydney's file exists and the engine does not load it yet.**
+**Sydney's file.**
 `public/data/sydney/sydney-street-city.json.gz` is tracked with its NOTICE,
 and `verify-city-data.py --city sydney` checks it. Sydney's definition
-still names no contract (`CityId::street_contract` is None), so Sydney
-runs as before, with ribbons; the two tests above read the file by its
-path, the second through `contract::load_file` and `build_plan`. It holds
+names it (`CityId::street_contract` is `CityFile("street-city.json.gz")`),
+so `--city sydney` builds its street world from it and one line at start
+says so: `city: sydney draws its streets from its own contract
+public/data/sydney/sydney-street-city.json.gz (--no-streets turns them
+off)`. The two tests above read the file by its path, the second through
+`contract::load_file` and `build_plan`. It holds
 20,575 segments of 4,684 ways and 411 junction records, and plans to
 13,236 paved stretches, 3,105 nodes and 404 signalised nodes.
+
+**The first walk.** The streets are held to one stretch first, the walk
+corridor of `scripts/world-data/cities/sydney.json` (George Street from
+Martin Place to Circular Quay and the blocks beside it, York Street to
+Macquarie Street). Its tests take every denominator from the city file,
+so a way the builder leaves undrawn stays in the count; they read the
+tracked contract by its path in a process that runs Sydney. A bar that is
+not met is said so in the test's output and held to a regression pin, the
+count of the first run (2026-11-25): a pin stops the count growing unseen
+and is not an acceptance figure.
+
+```sh
+cargo test --release -p eo-props --test sydney_streets -- --nocapture    # coverage, surface, props
+cargo test --release -p eo-agents --test sydney_traffic -- --nocapture   # lanes, junctions, walkers
+cargo test --release -p eo-player --test sydney_walk -- --nocapture      # a kerb, and Pitt Street's footway on foot
+cargo run --release -p eo-agents --example street_traffic_probe -- eo-street/data/street-city.json.gz   # the same counts for San Francisco
+```
+
+| Bar | Corridor | Met |
+| --- | --- | --- |
+| Every at-grade vehicle way of the city file has a drawn street | 301 of 390 ways; the 89 without (2.3 km) are listed by way id in the test | No |
+| Every George Street street record has a drawn street | 6 of 11 records, 572 of 1,093 m; the 5 without are the mall (class `pedestrian`). The connector between Bond Street and Grosvenor Street has no record at all | No |
+| No hole in the drawn carriageways and footways (San Francisco's ratio, 1 probe in 1,000) | 0 of 4,949 carriageway and 0 of 817 footway probes on the ways with a street; 1,645 of 6,594 with the 89 undrawn ways counted | On the drawn ways only |
+| No ground over the street (12 in 10,000) | 0 of 4,949 | Yes |
+| No two surfaces fighting (25 in 10,000) | 25 of 4,949. The test fails, as San Francisco's own does ("Known failing tests") | No |
+| A signal head only at a signalised junction of the plan, and every such junction has one | 35 of 35 junctions; 237 vehicle heads | Yes |
+| No parking meter, and a parked car only on a way with a parking band | 0 meters; 51 parked cars, each on such a way | Yes |
+| Every lane point inside its own way's drawn carriageway | 6,126 of 6,149; the 23 outside are outer lanes of two-way ways with an odd lane count, whose centre is on the kerb line | No |
+| Every lane point on the side the contract's lane layout gives its direction | 3,255 of 3,262 (2,864 more are on a centre lane and have no side) | No |
+| Every signalised plan node has the simulation's controller within `JUNCTION_NODE_MAX_M` (25 m) | 31 of 35 | No |
+| No walker between crossings on a drawn carriageway after the feed's rule | 872 of 942 points; 502 of them are on a footway and 289 are off the drawn street altogether | No |
+| A drawn kerb is climbed and stood on, and is the table's height | Pitt Street: 0.150 m drawn, 0.152 m in the table | Yes |
+| Pitt Street's footway is walked from Martin Place to the end of its vehicle street without a stall | 697 m, no stall | Yes |
+| ... with a drawn surface under every step, stood on | 99.2 % of 26,306 steps; 9 steps at 5 places have nothing drawn under them. On to Alfred Street the last 35 m are a service link without a footway and a pedestrian stretch: 792 more steps with nothing drawn | No |
+
+The walk's control is the same route in the world `--no-streets` gives:
+it finishes, and the feet stand on the drawn surface at no step. Over the
+whole extent the same counts are printed and not asserted (274 of 102,126
+lane points outside, 74 of 61,627 on the other side, 16 of 404 signalised
+nodes without a controller, 1,748 of 25,713 walker points on a
+carriageway; fights 223 of 89,782 probes with a surface). San Francisco
+misses the four traffic bars by more on its own surveyed contract (lane
+points outside 5,865 of 261,034, on the other side 3,934 of 92,574, nodes
+without a controller 145 of 1,073, walker points on a carriageway 7,443 of
+82,467): the bars are stricter than what either city does today. The trees
+of the props rules are 0 in the corridor: street trees come from a survey
+Sydney does not have. No test here says how a street looks, and the visual
+gate's verdict is unchanged.
+
+**What the streets cost.** Matched `--bench --check-max` runs of one
+session, 1920 x 1080, `medium`, three rounds of four configurations run
+one after another (2026-11-25; the machine was not idle and slowed
+through the session, so these are single measurements, not frame-budget
+results). Median frame, ms, the range of the three runs:
+
+| Path | `--no-streets` | Streets | Streets cost, per round | Without props (`--no-props`) | Without agents (`--no-agents`) |
+| --- | --- | --- | --- | --- | --- |
+| `street_walk` | 7.3 to 7.4 | 8.5 to 9.4 | 1.2, 2.0, 1.9 | 7.5 to 8.3 | 7.9 to 8.7 |
+| `elevated_sweep` | 8.3 to 8.5 | 9.7 to 11.3 | 1.4, 2.4, 2.8 | 8.6 to 9.8 | 9.6 to 10.7 |
+| `night_street_walk` | 8.3 to 9.9 | 9.8 to 11.2 | 1.5, 1.2, 0.8 | 9.2 to 10.0 | 8.2 to 9.0 |
+| `extent_overview` | 6.0 to 6.6 | 6.4 to 7.1 | 0.5, 0.5, 0.5 | 6.7 to 7.2 | 6.4 to 7.0 |
+| `shore_walk` | 8.0 to 8.9 | 9.3 to 10.0 | 1.4, 1.1, 0.9 | 8.9 to 9.2 | 9.3 to 10.0 |
+| `rain_street_walk` | 9.5 to 11.2 | 10.8 to 12.2 | 1.3, 0.9, 1.0 | 10.1 to 11.4 | 9.0 to 9.6 |
+| `fog_elevated_sweep` | 13.3 to 14.4 | 14.5 to 15.7 | 1.3, 1.3, 1.5 | 14.5 to 15.8 | 14.5 to 15.2 |
+
+With its streets on, Sydney's median frame is over the 10 ms budget on
+`elevated_sweep` and `night_street_walk` in two of the three runs, and
+on `rain_street_walk` and `fog_elevated_sweep` in all three; the last
+two were over it without streets in the same session, and
+`fog_elevated_sweep` always was. `--no-streets` gives the first boot's
+cost back (within 0.4 ms of its recorded runs in the first round, before
+the machine slowed). The run-to-run spread of one configuration is up to
+1.6 ms, so the two right-hand columns resolve little: the props on the
+streets cost 1 to 2 ms of `street_walk` and `elevated_sweep` (1.0, 1.0,
+1.9 and 1.1, 1.1, 2.4 by round) and are not resolved elsewhere; the
+agents cost 1 to 3 ms of the night and rain street walks (0.8, 2.9, 2.4
+and 1.2, 2.1, 3.3) and are not resolved elsewhere. Nothing in this stage
+reduces the cost of the streets.
+
+The first run with streets cooks Sydney's kit tiles and far levels again
+under their new keys: 608 packs of 7,961 buildings (49 s of worker time)
+and 110 far cells (33 s) while the bench ran, 2.5 GB and 0.25 GB on disk,
+beside the 2.5 GB and 0.24 GB of the `--no-streets` keys, which stay
+valid.
+
+A client and a server agree on Sydney's streets because both build them
+from the same tracked file: the handshake carries the city, the ground
+plan and the structures switch, and no digest of the contract, so a
+client built from a different contract file is not refused (as a San
+Francisco client started with `--no-streets` never was).
 
 **Which ways get a street.** A city's tracked contract holds its at-grade
 vehicle streets. `selection` in the rules file lists the rules that leave
@@ -1369,7 +1470,7 @@ assert exit codes, files and lines, not what a frame costs or how it looks.
 
 | Mode | Sydney | Fixture | Says |
 | --- | --- | --- | --- |
-| `--bench` (also `--quality low` and `hyper`, night rain, `--photo-bench`, `--capture`, `--no-external --no-cache`) | 0 | 0 | At start, once each: the packs the city lacks, streets off, where the street standards are read. With the world, once each: no far terrain, no beach slope, no ground-green table (the fixture: no lots-and-parks file, no ground cover). Once: the named paths are skipped and the city's own run. Once: the unbuilt bridge and tunnel ways carry no traffic |
+| `--bench` (also `--quality low` and `hyper`, night rain, `--photo-bench`, `--capture`, `--no-external --no-cache`) | 0 | 0 | At start, once each: the packs the city lacks, where its streets come from (Sydney: its own contract file; the fixture: none, streets off), where the street standards are read. With the world, once each: no far terrain, no beach slope, no ground-green table (the fixture: no lots-and-parks file, no ground cover). Once: the named paths are skipped and the city's own run. Once: the unbuilt bridge and tunnel ways carry no traffic. Sydney, once more: the ways its contract does not draw carry none either (not with `--no-streets`) |
 | `--bench --structures --tunnels` | 0 | 0 | Also, once: no street world, so both are off |
 | `--bench --segments` with San Francisco's names, or a name no city has | 1 | 1 | One error naming the city and its own paths |
 | `--bench --occlusion-check` | 1 | 1 | The check's own verdict, not a start failure: no visible object is left undrawn, and it fails on pixels that are not bit-equal with occlusion on and off. San Francisco's check fails on this machine too (the recorded baseline) |
@@ -1399,7 +1500,7 @@ fly-through), `--play`, `--ui` and `--connect` without a bench switch have
 no frame limit and no scripted exit. Check them by hand: each should open
 at the spawn on Pitt Street with the lines above printed once, the title
 and the pause map should name Sydney and show its credit, walking, entering
-a car and driving should work on the plain ground, `--connect
+a car and driving should work on the drawn streets (with `--no-streets`, on the plain ground), `--connect
 127.0.0.1:47800` should join an `eo-server --city sydney` and be refused by
 an `eo-server` of San Francisco (`Refused` in the objective chip), and
 closing the window should end the process with exit code 0.
@@ -1443,10 +1544,38 @@ first boot; each item names what it waits for.
   their ramps) are not drawn and carry no traffic. The harbour between
   Dawes Point and Milsons Point is open water, and the pylon sites are bare
   ground. Streets that met those ways end there.
-- **No streets.** The ground is one plain surface with flat grey road
-  ribbons: no kerb, sidewalk, marking, crossing, signal, sign, street tree
-  or furniture. Cars stand on the ribbon, there is no sidewalk for a walker
-  to keep to, and the player stands on the terrain under the ribbon.
+- **No pedestrian street.** George Street between Martin Place and Alfred
+  Street, Martin Place and Pitt Street Mall are bare ground between the
+  buildings, with no paving and, since a street world exists, no ribbon
+  either. The streets that cross them run through as if they were not
+  there. George Street cannot be walked on a drawn surface from Martin
+  Place to Circular Quay; Pitt Street, one block east, can.
+- **Roads the rules leave out are gone.** In the walk corridor 89 at-grade
+  vehicle ways (2.3 km: driveways, car-park and loading ways, two named
+  lanes, and at-grade pieces of the Cahill Expressway, the Bradfield
+  Highway and the Western Distributor) have neither a street nor a ribbon.
+- **Every street width is an estimate** from lane counts and California's
+  table, so a kerb can stand metres from where it is. Where a carriageway
+  as wide as its tags say reaches a building, the footway is held back to
+  the building line or is missing, and where the estimated footway is
+  narrower than the real one a band of bare ground lies between it and
+  the buildings (Pitt Street near Hunter Street).
+- **The street furniture is San Francisco's.** Hydrants, mailboxes, news
+  boxes, cobra-head lamps and United States signal heads are placed by the
+  rules written for San Francisco. There is no street tree and no sign
+  plate (both come from a survey Sydney does not have), and the benches,
+  bollards and bus stops of Sydney's own city file are read by nothing.
+- **Surfaces fight** where two streets overlap with no junction between
+  them (25 of 4,949 probes in the walk corridor, at the Conservatorium Road
+  end of Bridge Street, on Shakespeare Place, on the at-grade ramps of the
+  Western Distributor and at the top of George Street), and the footway
+  has gaps a step wide at five places along Pitt Street.
+- **Some traffic is off its lane.** On a two-way street with an odd tagged
+  lane count the simulation runs one more lane than is drawn, with the
+  outer lane's centre on the kerb line; four signalised junctions of the
+  corridor's 35 have no controller near enough and their heads are not
+  driven by the simulation; some walkers are on a carriageway
+  ("The first walk" below has the counts).
 - **Traffic keeps to the right**, by California's rules, under the blanket
   standards record.
 - **Buildings are the generic kit on extruded outlines.** The facades are
@@ -1455,7 +1584,10 @@ first boot; each item names what it waits for.
   canopies and the museum ships are in the data and not drawn.
 - **No quay wall or pier deck.** The ground slopes into the harbour as a
   sandy apron and wharf buildings stand in the water.
-- **Parks are flat green** with no tree.
+- **Park trees are rule-placed** (with streets on; none with
+  `--no-streets`), from the land cover, not from a survey. Small plants
+  of the same rule stand on the bare ground of the undrawn pedestrian
+  streets.
 - **The world ends on a straight line** on all four sides. Beyond the
   extent the land is bare ground with no building, and there is no far
   shore or open sea.
@@ -1470,13 +1602,22 @@ first boot; each item names what it waits for.
 
 **What the later stages need.** Recorded here so nothing is rediscovered.
 
-- **Drawn streets.** Sydney's drawn-street contract is built and tracked
-  (`public/data/sydney/sydney-street-city.json.gz` with its NOTICE;
-  "Building a city's contract" above), and the seam it loads through is in
-  place ("Where a city's drawn streets come from"). What is left is to
-  name it in Sydney's definition (`StreetContract::CityFile`) and to bring
-  the tests that hold Sydney to "no streets" along; until then Sydney has
-  no contract. The `StreetContract` pack stays San Francisco's export.
+- **Drawn streets.** Sydney's drawn-street contract is built, tracked and
+  loaded (`public/data/sydney/sydney-street-city.json.gz` with its NOTICE;
+  "Building a city's contract" and "The first walk" above). The
+  `StreetContract` pack stays San Francisco's export. What the first walk
+  left open, each with its test in "The first walk": the builder and the
+  simulation disagree on the lanes of a two-way street with an odd lane
+  count (the builder writes the tagged count, eo-sim rounds each direction
+  up); a junction record is placed where the drawn streets meet and the
+  simulation places its controller where its own lanes meet, more than
+  `JUNCTION_NODE_MAX_M` apart at 4 junctions of the corridor; ribbons of
+  streets that overlap with no node between them fight (a plan defect San
+  Francisco has too); the footway has gaps at five corners of Pitt Street;
+  the driveway-stub and inside-buildings rules take roads a player can see
+  are missing. The props rules need Sydney's own street points
+  (`streetPoints` of the city file has benches, bollards, bus stops and
+  hydrants and no loader) and a tree source.
   **Pedestrian streets** need an edit under `eo-street/src` before any
   city can draw one ("Pedestrian streets are not drawn" above): no limit
   line and no crosswalk on a leg of the class (`plan.rs` where
@@ -1493,13 +1634,17 @@ first boot; each item names what it waits for.
   first. Turning Sydney's streets on moves its kit tile key and with it
   its far-level key, so its tiles cook again (about 2.5 GB and 0.25 GB at
   the first boot's sizes), and again for every change to the contract's
-  bytes. With a street world, props have something to stand on, walkers
-  leave the carriageway, the distant trees, the plazas and the floors on
-  the street surface are drawn, and `--no-agent-ribbon` has nothing left
-  to do; `--structures` and `--tunnels` stay off until Sydney's structures
-  are authored, and the line that says so still reads "has no street
-  world". The street survey tables (`StreetSurvey`: trees, signs, meters)
-  have no Sydney source yet.
+  bytes. Sydney's streets are on now: its kit tile key and its far-level
+  key moved when they were turned on (2.5 GB and 0.25 GB cooked once), and
+  move again with every change to the contract's bytes. With the street
+  world, props stand on it, walkers are moved off the carriageway, the
+  distant trees, the plazas and the floors on the street surface are
+  drawn, and `--no-agent-ribbon` has nothing left to do unless
+  `--no-streets` is given; `--structures` and `--tunnels` stay off until
+  Sydney's structures are authored, and the line that says so still reads
+  "has no street world", which is no longer true of Sydney: it has a
+  street world and no built structure. The street survey tables
+  (`StreetSurvey`: trees, signs, meters) have no Sydney source yet.
 - **Structures and landmarks.** A level table for Sydney's bridge and
   tunnel ways, so `NativeSource::without_unbuilt_structures` stops dropping
   them and the renderer stops skipping them. A Harbour Bridge generator:
@@ -2119,14 +2264,16 @@ What the tests cover, in short:
 
 ### Known failing tests
 
-Six tests fail today. They are open defects, not flaky tests; do not
-loosen them to make them pass. The last four came with the Golden Gate
+Seven tests fail today. They are open defects, not flaky tests; do not
+loosen them to make them pass. Four of them (the three of `eo-look` and
+the one of `eo-render`) came with the Golden Gate
 branch and fail on it alone too.
 
 | Test | What fails |
 | --- | --- |
 | `eo-street` `surface::street_surface_is_closed_and_on_its_section` | Two walkable surfaces fight in one place at more probes than the test allows |
 | `eo-street` `surface::verge_banks_stay_off_the_paving` | Some verge banks reach onto the paving |
+| `eo-props` `sydney_streets::no_two_surfaces_fight_in_the_corridor` | The same ratio as the first row (25 probes in 10,000), on Sydney's walk corridor from its city file: 25 of 4,949 probes. Over Sydney's whole extent it is 223 of 89,782 probes with a surface, just under the ratio |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_near_the_horizon_within_the_cie_clear_skies` | Near the horizon the physical sky is brighter than the CIE clear-sky range (up to x1.5 at 5 degrees elevation) |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_gradient_away_from_the_horizon_within_the_cie_clear_skies` | The gradient away from the horizon leaves the CIE range at some sun positions (up to x1.12) |
 | `eo-look` `tone::camera::tests::the_virtual_chart_renders_neutral_greys_and_keeps_hues` | The Aces2 camera style keeps 0.80 of the saturated patches' chroma, under the 0.85 the test allows |
