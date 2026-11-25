@@ -2179,11 +2179,21 @@ elevation grid's datum; the reader turns them into the game's y from the
 file's own 434 ground samples (-0.55 m on Sydney's grid) and refuses any
 ground on which those samples disagree by more than a centimetre, so the
 bridge cannot be built on another grid or in a process whose city is not
-Sydney. No dimension is typed in `city_set.rs` or `arch_bridge.rs`
-(`tests/city_bridge_source.rs`: no float literal, no integer but 0, 1, 2,
-3, 10, 100, 1000). **Five colours are typed** (`arch_bridge.rs`
-`colours`): neutral greys for steel, asphalt, concrete, stone and paint,
-from no source.
+Sydney. Every level, width and position of the bridge is the file's or
+the table's. **Five rules are typed** in `city_set.rs` and
+`arch_bridge.rs`, figures of the generator's author from no source, each
+a named constant: a centimetre as the tolerance on the file's ground
+samples (`CM_A_METRE`) and on its plan figures (`CM`), the lines two
+centimetres over the deck (`PAINT_LIFT`), the far model's sections ten
+lanes apart (`FAR_STEPS`), no barrier on a section narrower than four
+barrier widths (`MIN_DECK_BARRIERS`). `tests/city_bridge_source.rs` holds
+the two files to them: no float literal, no integer but 0, 1, 2, 3
+outside a constant the test lists, every constant listed. It reads
+tokens, so it cannot see a ratio written in an expression (the ribs'
+inset of a barrier width and one and a half member widths is one); it is
+not a proof that nothing else is typed. **Five colours are typed** too
+(`arch_bridge.rs` `colours`): neutral greys for steel, asphalt, concrete,
+stone and paint, from no source.
 
 | Part | Rule | From |
 | --- | --- | --- |
@@ -2201,24 +2211,32 @@ from no source.
 
 The bars, each held by a test in a Sydney process with its denominator
 printed (`eo-landmarks/tests/city_bridge_sydney_process.rs`,
-`eo-net/tests/city_bridge_sydney_process.rs`):
+`eo-net/tests/city_bridge_sydney_process.rs`). **Four bars are NOT MET.**
+They are held, as written, by a test that fails today and is meant to
+(`eo-net/tests/city_bridge_not_met_sydney_process.rs`, in "Known failing
+tests"); it goes green when the landmarks file or the generator is
+changed so that the bridge meets them.
 
 | Bar | Found | Met |
 | --- | --- | --- |
 | Tower footprints equal their part rings of the city file | 4 of 4; 6 pylon parts accounted (4 towers, 2 bases in 4 pieces) | Yes |
 | The main span's deck is its outline | 27,620.7 of 27,632.5 m2 (0.043 % short), no corner outside it; tolerance 1 % | Yes |
 | The arch is its mirror image about the axis | 14,688 vertices, none unmatched within a millimetre (true by construction: the ribs are placed either side of the axis) | Yes |
-| Nothing within the table's clearance (5.029 m) over any carried way | 6,006 samples on the deck (carriageway 3,133, rail 1,499, footway 852, cycleway 522), 251 inside a pylon outline, 2,379 between the pylons: none obstructed. 488 samples are off the drawn deck (471 of rail, north of the outlines) | Yes |
+| Nothing within the table's clearance (5.029 m) over any carried way's centreline | 6,006 samples on the deck (carriageway 3,133, rail 1,499, footway 852, cycleway 522), 251 inside a pylon outline, 2,379 between the pylons: none obstructed. 488 samples are off the drawn deck (471 of rail, north of the outlines) | Yes |
+| **The same over the carried ways' whole width** | 109,663 samples 0.3 m apart across: carriageway 90,386 and rail 8,664, none obstructed; **footway 260 of 6,607 and cycleway 134 of 4,006 obstructed**: footways 1579152742, 142518149, 173190540 and cycleway 142518156 reach under the deck's edge barrier over their outer 0.26 to 0.52 m (378 samples), and footway 142518149 and cycleway 142518156 touch a rib at their very edge (16 samples) | **No** |
+| **The soffit clears every drawn carriageway under it by the file's clearance (4.572 m), over the street's paved width** | 496 spans with a soffit sampled 0.5 m apart, 8,188 samples on a drawn carriageway (the engine's street surface). **Argyle Street: 550 of 1,588 under the clearance, the lowest 3.27 m** (station 25, soffit 40.20 m over the street at 36.93 m). **Fitzroy Street: 496 of 1,422, the lowest 4.18 m** (station 1,425). Cumberland Street, George Street (two crossings), Hickson Road and Olympic Drive clear (11.3 m and more). The file's profile gives the clearance where a street's centreline crosses the deck's centreline and nowhere else; the deck is 43 to 72 m wide and both ends are ramps, so most of each street's width passes under lower stations | **No** |
+| No drawn carriageway is buried in the closed fill | 80 closed spans, 71 samples on a drawn carriageway: the deck top is at most 0.166 m over the street there (tolerance 0.182 m) | Yes |
 | No barrier on a carriageway | 12,276 barrier corners, none within half a carriageway's width of its line | Yes |
 | The towers clear the deck | They overhang the corridor in plan (the mapped rings do). Lowest tower bottom 63.20 m against deck top + clearance 52.65 m | Yes |
 | Pylon bases outside the corridor in plan | 0 corners inside | Yes |
 | No soffit, barrier top or pier top below the tracked ground outside the closed stretches; no soffit or pier inside them | 2,480 points, 25 piers, 80 closed spans: none | Yes |
 | No open air under the deck in the closed stretches | 480 edge points, none with the side ending over 5 cm above the ground | Yes |
-| **No building of the city stands in the bridge** | 10,774 buildings against 609 solids: **4 intersect** (1069460235, 1069460237, 1441556448 beside the highway in the northern closed stretch; 152762463 in The Rocks, whose top at 46.9 m is over the soffit at 41.2 m) | **No**. The test holds the list to these four |
+| **No building of the city stands in the bridge** | 10,774 buildings against 609 solids: **4 intersect** (1069460235, 1069460237, 1441556448 beside the highway in the northern closed stretch; 152762463 in The Rocks, whose top at 46.9 m is over the soffit at 41.2 m) | **No**. `eo-landmarks`'s test holds the list to these four so a change is seen; the bar itself is in the failing test |
 | No pier in a building outline or on a drawn carriageway | 25 walls, none | Yes |
 | Soffit above the sea over water | 760 points, lowest 41.53 m against -0.55 m | Yes |
 | A second build is bit for bit the first | 2.4 MB of mesh | Yes |
-| The deck's ends meet the drawn street (built without the bridge) within the kerb height + 3 cm (0.182 m) | South: -0.072 m. North: the street has no paving at the touch-down point itself; against the nearest paved carriageway, 0.25 m away, -0.140 m | Yes, with that reading at the north end |
+| **The deck's ends meet the drawn street's surface (built without the bridge) at the touch-down point within the kerb height + 3 cm (0.182 m)** | South: -0.072 m. **North: +0.627 m** (deck 31.378 m, the street's surface 30.752 m: there is no paving at the point, so the surface is the ground carpet) | **No** at the north end |
+| The same read against the nearest paved carriageway within one lane (the passing test's own reading, not the bar) | North: 0.25 m away, -0.140 m | Yes |
 | A body walked at each pylon face is stopped | 35 faces of 8 parts, on a test floor at each part's mid height | Yes |
 | A body walked along each carried way through a pylon outline is not stopped | 15 passages (8 of carriageways, 4 rail, 2 footway, 1 cycleway), on a test floor at the deck's level | Yes |
 | With the bridge off nothing stops the same walks; the set is the default one | 35 of 35 go through; 0 landmarks, 0 walls | Yes |
@@ -2227,8 +2245,9 @@ The cycleway 169914141 is not among the ways the file carries, so nothing
 is tested for it.
 
 ```sh
-cargo test --release -p eo-landmarks --test city_bridge_source --test city_bridge_sydney_process -- --nocapture   # no typed dimension; the bridge against its data
+cargo test --release -p eo-landmarks --test city_bridge_source --test city_bridge_sydney_process -- --nocapture   # the typed rules; the bridge against its data
 cargo test --release -p eo-net --test city_bridge_sydney_process -- --nocapture                                   # the pylon walls, the carried ways, the street at the deck's ends
+cargo test --release -p eo-net --test city_bridge_not_met_sydney_process -- --nocapture                           # FAILS today: the four bars that are not met
 ./target/release/eo-app --city sydney --city-landmarks --shots shots/sydney-landmarks.json --out bench-out/sydney-bridge-shots
 ```
 
@@ -2326,6 +2345,17 @@ hidden by the opt-in being off by default.
   grade of 0.37) and the last 209 m in the north falls 16 m; both are
   closed fill with vertical concrete sides, and the south end's plan is
   the approach outline's, 70 m wide at one section.
+- **The deck hangs low over two streets that are drawn and driven.**
+  Over Argyle Street in The Rocks the soffit is as low as 3.27 m above
+  the carriageway, and over Fitzroy Street in Milsons Point 4.18 m,
+  against the 4.572 m the file states for both (the bar above): a car
+  and a walker on Argyle Street pass under a concrete underside about a
+  storey up. No
+  tracked view shows it; a review capture at eye level on Argyle Street
+  did. It is to be settled before the deck is given collision: at the
+  next build of the landmarks file the profile rule has to hold over the
+  deck's width and the street's width, not at the point where two
+  centrelines cross, or the spans over those streets are left out.
 - **The pylons are prisms**: each tower a box from 63 m up on a base cut
   into two slabs either side of the corridor, the towers overhanging the
   cut. No taper, no arch between the towers, no stone courses.
@@ -3157,11 +3187,11 @@ What the tests cover, in short:
 
 ### Known failing tests
 
-Nine tests fail on the development machine today: the seven of the first
+Ten tests fail on the development machine today: the eight of the first
 table, which are open defects and fail on any machine, and the two
 `eo-app` bench gates of the second table, which run the real bench on the
 GPU. None is a flaky test; do not loosen them to make them pass. Four of
-the seven (the three of `eo-look` and the one of `eo-render`) came with
+the eight (the three of `eo-look` and the one of `eo-render`) came with
 the Golden Gate branch and fail on it alone too.
 
 | Test | What fails |
@@ -3169,6 +3199,7 @@ the Golden Gate branch and fail on it alone too.
 | `eo-street` `surface::street_surface_is_closed_and_on_its_section` | Two walkable surfaces fight in one place at more probes than the test allows |
 | `eo-street` `surface::verge_banks_stay_off_the_paving` | Some verge banks reach onto the paving |
 | `eo-props` `sydney_streets::no_two_surfaces_fight_in_the_corridor` | The same ratio as the first row (25 probes in 10,000), on Sydney's walk corridor from its city file: 25 of 4,949 probes. Over Sydney's whole extent it is 223 of 89,782 probes with a surface, just under the ratio |
+| `eo-net` `city_bridge_not_met_sydney_process` `the_harbour_bridge_clears_the_streets_under_it_the_buildings_and_the_ways_it_carries` | Four bars Sydney's harbour bridge (behind `--city-landmarks`) does not meet, as written: the soffit under the file's clearance over Argyle Street and Fitzroy Street, the north touch-down 0.627 m off the street's surface, four buildings in the deck, three footways and a cycleway under an edge barrier or a rib ("The harbour bridge"). Written to fail until the bridge meets them |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_near_the_horizon_within_the_cie_clear_skies` | Near the horizon the physical sky is brighter than the CIE clear-sky range (up to x1.5 at 5 degrees elevation) |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_gradient_away_from_the_horizon_within_the_cie_clear_skies` | The gradient away from the horizon leaves the CIE range at some sun positions (up to x1.12) |
 | `eo-look` `tone::camera::tests::the_virtual_chart_renders_neutral_greys_and_keeps_hues` | The Aces2 camera style keeps 0.80 of the saturated patches' chroma, under the 0.85 the test allows |
@@ -3192,7 +3223,7 @@ order).
 
 ## Known issues
 
-- The nine failing tests and the flaky network test above.
+- The ten failing tests and the flaky network test above.
 - The sign-art manifest records the first ZIP of the FHWA Standard Highway
   Signs 2024 Release 3 as the source of six signs (S1-1, W8-1, W11-2,
   W16-7PL, W16-9P, W17-1), but the published first ZIP does not hold them;
