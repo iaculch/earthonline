@@ -183,6 +183,7 @@ impl Flags {
                     val()?;
                 }
                 "--low-camera" | "--default-camera" => {}
+                s if eo_landmarks::features::CITY_SWITCHES.contains(&s) => {} // main's `city_flag` (a city's landmark set of its own data)
                 "--no-roof-colours" | "--no-roof-contrast" | "--no-roof-parapet" | "--no-roof-patches" | "--no-roof-plant" => {} // main's `roofs_flags`
                 "--no-wall-paint" | "--no-ground-green" | "--no-ground-hills" | "--no-ground-contact" => {} // main's `roofs_flags`
                 s if eo_landmarks::suspension::SWITCHES.contains(&s) => {} // eo_landmarks::suspension::features
@@ -1431,5 +1432,18 @@ mod tests {
         let off = args(&["--ui"], Some(&stored("high", "off", "off"))).look;
         assert!(!live_look(&hi, &off).shadows);
         assert!(live_look(&off, &hi).shadows);
+    }
+}
+
+#[cfg(test)]
+mod city_landmark_switch_tests {
+    /// The landmark opt-in of a city's own data and its part switches (read
+    /// by main's `city_flag`) are accepted by the `--ui` parser too.
+    #[test]
+    fn the_city_landmark_switches_parse() {
+        for name in eo_landmarks::features::CITY_SWITCHES {
+            assert!(super::Flags::parse_with(&["--ui".to_string(), name.to_string()], None).is_ok(), "{name}");
+        }
+        assert!(super::Flags::parse_with(&["--ui".to_string(), "--no-such-landmark-switch".to_string()], None).is_err());
     }
 }

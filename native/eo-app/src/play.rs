@@ -300,6 +300,7 @@ fn parse(raw: &[String]) -> Result<(Args, PlayOpts)> {
                 val()?;
             }
             "--low-camera" | "--default-camera" => {}
+            s if eo_landmarks::features::CITY_SWITCHES.contains(&s) => {} // main's `city_flag` (a city's landmark set of its own data)
             "--no-roof-colours" | "--no-roof-contrast" | "--no-roof-parapet" | "--no-roof-patches" | "--no-roof-plant" => {} // main's `roofs_flags`
             "--no-wall-paint" | "--no-ground-green" | "--no-ground-hills" | "--no-ground-contact" => {} // main's `roofs_flags`
             s if eo_landmarks::suspension::SWITCHES.contains(&s) => {} // eo_landmarks::suspension::features
@@ -2319,5 +2320,18 @@ mod house_tests {
             !door.toggle(house.point(2., 6.7, 8.)),
             "door can be operated from another floor"
         );
+    }
+}
+
+#[cfg(test)]
+mod city_landmark_switch_tests {
+    /// The landmark opt-in of a city's own data and its part switches (read
+    /// by main's `city_flag`) are accepted by the `--play` parser too.
+    #[test]
+    fn the_city_landmark_switches_parse() {
+        for name in eo_landmarks::features::CITY_SWITCHES {
+            assert!(super::parse(&["--play".to_string(), name.to_string()]).is_ok(), "{name}");
+        }
+        assert!(super::parse(&["--play".to_string(), "--no-such-landmark-switch".to_string()]).is_err());
     }
 }

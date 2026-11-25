@@ -300,6 +300,7 @@ fn parse(raw: &[String]) -> Result<(Args, NetOpts)> {
                 val()?;
             }
             "--low-camera" | "--default-camera" => {}
+            s if eo_landmarks::features::CITY_SWITCHES.contains(&s) => {} // main's `city_flag` (a city's landmark set of its own data)
             s if eo_landmarks::suspension::SWITCHES.contains(&s) => {} // eo_landmarks::suspension::features
             "--no-external" => {} // main's `external_flag`
             other => anyhow::bail!("--connect: unknown argument {other} (see native/eo-app/src/net.rs)"),
@@ -2583,5 +2584,18 @@ mod net_shots {
             g.ctx.queue.submit([enc.finish()]);
         }
         save_png(&g.ctx, &g.color, file)
+    }
+}
+
+#[cfg(test)]
+mod city_landmark_switch_tests {
+    /// The landmark opt-in of a city's own data and its part switches (read
+    /// by main's `city_flag`) are accepted by the `--connect` parser too.
+    #[test]
+    fn the_city_landmark_switches_parse() {
+        for name in eo_landmarks::features::CITY_SWITCHES {
+            assert!(super::parse(&["--connect".to_string(), "local".to_string(), name.to_string()]).is_ok(), "{name}");
+        }
+        assert!(super::parse(&["--connect".to_string(), "local".to_string(), "--no-such-landmark-switch".to_string()]).is_err());
     }
 }
