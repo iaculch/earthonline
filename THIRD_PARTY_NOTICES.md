@@ -98,7 +98,10 @@ sources under `meta.sources`.
   `sydney/sydney-map-citywide.json.gz`. These are Derivative Databases of
   OpenStreetMap and are offered under the ODbL; publishing a modified
   version of them obliges you to publish it under the ODbL too. The ODbL
-  does not apply to the code. `sydney/sydney-elevation.bin.gz` takes its
+  does not apply to the code. `native/shots/sydney-walk.json` (a walk
+  route: way ids and waypoints placed from `sydney/sydney-city.json.gz`
+  and `sydney/sydney-street-city.json.gz`) is derived from the same data
+  and carries the attribution in its `source` field. `sydney/sydney-elevation.bin.gz` takes its
   split into land and water cells, and the building outlines its ground
   estimate allows for, from the same OpenStreetMap extract; to that extent
   it too contains information from OpenStreetMap under the ODbL.

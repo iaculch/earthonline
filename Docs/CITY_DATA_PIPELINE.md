@@ -252,6 +252,16 @@ and its NOTICE: the at-grade vehicle streets, with every rule that leaves a
 way undrawn counted in the NOTICE. Every width it writes is an estimate
 from the standards table. The sources lock is not changed by it: the
 contract's source is the extract the lock already pins.
+
+One tracked file outside `public/data/` is derived from these two:
+`native/shots/sydney-walk.json`, the tracked walk route (George Street
+through the walk corridor), written by `cargo run --release -p eo-player
+--example walk_route` from the city file and the contract's plan. It has no
+NOTICE: its `source` field names the two files and the OpenStreetMap
+attribution, and `cargo test --release -p eo-player --test
+sydney_first_walk` holds it byte for byte to what that command writes, so
+it cannot be edited by hand or go stale unseen. Rebuild it after either
+file is rebuilt.
 `scripts/verify/score-street-contract.py` measures such a file against San
 Francisco's frozen contract and has no pass mark.
 
