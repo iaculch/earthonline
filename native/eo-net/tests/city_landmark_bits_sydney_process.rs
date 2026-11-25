@@ -1,8 +1,9 @@
 //! The structures byte and the landmark decks in a process whose city is
 //! Sydney with the landmark opt-in from the environment (`EO_CITY=sydney`,
 //! `EO_CITY_LANDMARKS=1`, set here before anything reads them): the byte
-//! carries the bits of the parts that are on, and the decks behind the
-//! opt-in are none yet, as without it.
+//! carries the bits of the parts that are on, and what the opt-in adds to
+//! the collision world is the harbour bridge's pylon walls alone (four
+//! towers, four base pieces): no walkable deck, no cut, no lift.
 //!
 //! One test, alone in its process: it sets the environment.
 //!
@@ -13,7 +14,7 @@ use eo_net::proto;
 use eo_structures::StructureOptions;
 
 #[test]
-fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_none_yet() {
+fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_the_pylon_walls() {
     // SAFETY: the only test of this process, before any other thread reads the environment.
     unsafe {
         std::env::set_var(eo_data::city::ENV, eo_data::city::SYDNEY);
@@ -36,9 +37,15 @@ fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_none_yet() {
     // the grade-separated roads' own bits ride beside them as they did.
     assert_eq!(proto::world_structures_code(Some(StructureOptions { tunnels: true })), 28 | 3);
     assert_eq!(proto::structures_code(Some(StructureOptions { tunnels: true })), 3, "structures_code itself is not this process's world");
-    // nothing is behind the opt-in yet: the same (empty) decks.
+    // behind the opt-in: the bridge's eight pylon walls, none of them walkable, and nothing else.
+    let decks = eo_net::game::landmark_decks(&elevation);
+    assert_eq!(count(&decks), (8, 0, 0));
+    assert!(decks.parts.iter().all(|p| p.walk.is_empty() && !p.barrier.is_empty() && p.name.starts_with("bridge:")));
+    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (8, 0, 0));
+    // without the bridge: none, as without the opt-in.
+    features::set_city_feature(CityFeature::HarbourBridge, false);
     assert_eq!(count(&eo_net::game::landmark_decks(&elevation)), (0, 0, 0));
-    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (0, 0, 0));
+    features::set_city_feature(CityFeature::HarbourBridge, true);
 
     // each part's switch clears its bit; the Opera House has none.
     features::set_city_feature(CityFeature::OperaHouse, false);
@@ -55,4 +62,5 @@ fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_none_yet() {
     // the landmarks' own switches turn every bit off.
     features::set_city_landmarks_allowed(false);
     assert_eq!(proto::world_structures_code(None), 0);
+    assert_eq!(count(&eo_net::game::landmark_decks(&elevation)), (0, 0, 0));
 }

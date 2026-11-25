@@ -112,12 +112,21 @@ pub fn landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
     decks_of(&set)
 }
 
-/// The walkable decks and guards of a city's landmark set of its own data
-/// (`eo_landmarks::features::city_landmarks`, `--city-landmarks`), the same
-/// on a server and every client: none until that set's generators land, so
-/// the collision world with the opt-in on is the one without it.
-pub fn city_landmark_decks(_elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
-    eo_player::Decks::default()
+/// What a city's landmark set of its own data
+/// (`eo_landmarks::features::city_landmarks`, `--city-landmarks`) adds to
+/// the collision world, the same on a server and every client (it is the
+/// city's landmarks file and the elevation grid alone): the harbour
+/// bridge's pylon towers and base pieces as walls
+/// (`eo_landmarks::city_set::guards`; none with `--no-harbour-bridge`). No
+/// walkable deck, no prism cut and no lift: the bridge's deck is not walked
+/// or driven yet.
+///
+/// A landmarks file that cannot be read stops the process here: a world
+/// that silently lacked its walls would differ from its server's.
+pub fn city_landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
+    let paths = eo_data::DataPaths::discover().expect("the repository of a city on its own landmark set");
+    let guards = eo_landmarks::city_set::guards(&paths, &|x: f64, z: f64| elevation.sample(x, z)).expect("the landmarks file of a city on its own landmark set");
+    eo_player::Decks { parts: guards.into_iter().map(|g| eo_player::DeckPart { name: g.name, walk: vec![], barrier: g.triangles }).collect(), cuts: vec![], lifts: vec![] }
 }
 
 /// An access set's collision, prism cuts and lifts.
