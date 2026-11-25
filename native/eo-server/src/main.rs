@@ -14,6 +14,15 @@
 //! stops at once and exits non-zero (as it does whenever no bot was ever
 //! admitted: another ground plan or structures, or no server answering).
 //!
+//! Every form takes `--city-landmarks` (or `EO_CITY_LANDMARKS=1`): the
+//! landmark set a city builds from its own data file (Sydney's harbour
+//! bridge, viaducts, Opera House and quay edge), off by default, with
+//! `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house` and
+//! `--no-quay-edge` for its parts. One line says what the opt-in gives
+//! (nothing on a city without such a set). The parts that change the
+//! collision world ride the handshake beside the structures: a client or
+//! bot with other ones is refused. No generator has landed: no effect yet.
+//!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
 //! ground plan are refused at the handshake. hills: and `--height-scale H`
@@ -132,6 +141,12 @@ fn main() -> Result<()> {
     let city = eo_data::city::check_at_start()?;
     if city.as_str() != eo_data::city::DEFAULT {
         eprintln!("eo-server: city {city} (EO_CITY / --city)");
+    }
+    // the city's landmark set (`--city-landmarks` and its parts; `EO_CITY_LANDMARKS=1`), before any
+    // other thread exists; the opt-in says one line, by the switch or by the environment.
+    eo_net::landmark_features::apply_city_switches(&args);
+    if let Some(line) = eo_net::landmark_features::city_landmarks_line(&city) {
+        eprintln!("{line}");
     }
     // every form, `bots` too: the switches are read as none on such a city (`Flags::structures`).
     if let Some(line) = structures_off_line(&city, f.structures_asked()) {

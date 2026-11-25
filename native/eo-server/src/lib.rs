@@ -155,8 +155,7 @@ pub fn deny_text(reason: u8, rest: &mut ByteReader, city: &str, structures: Opti
         }
         WORLD => format!("its ground plan (street size) is not x{} (start both with the same --ground-scale)", eo_data::groundscale::scale()),
         STRUCTURES => {
-            let theirs = rest.u8().map(proto::structures_switches).unwrap_or("other structures");
-            format!("its world runs with {theirs}, this client with {} (start both with the same --structures and --tunnels)", proto::structures_switches(proto::structures_code(structures)))
+            proto::structures_refusal(rest.u8().ok(), proto::world_structures_code(structures))
         }
         VERSION => "its protocol version is not this client's (build both from the same source)".to_string(),
         TOKEN => "it does not accept this client's token".to_string(),
@@ -781,9 +780,9 @@ impl Server {
                     // a client on another ground plan would desync.
                     proto::write_deny(h.client_salt, DenyReason::World, &mut out);
                     self.stats.denied += 1;
-                } else if h.structures != proto::structures_code(self.game.structures) {
+                } else if h.structures != proto::world_structures_code(self.game.structures) {
                     // a client with other grade-separated roads collides and drives on another world.
-                    proto::write_deny_structures(h.client_salt, proto::structures_code(self.game.structures), &mut out);
+                    proto::write_deny_structures(h.client_salt, proto::world_structures_code(self.game.structures), &mut out);
                     self.stats.denied += 1;
                 } else {
                     let server_salt = keyed(self.secret, &[addr_bits(&addr), h.client_salt, 1]) | 1;
@@ -797,7 +796,7 @@ impl Server {
                     return;
                 }
                 let Ok(h) = Hello::read(Kind::Response, &mut r) else { return };
-                if h.city != proto::city_code() || h.ground != proto::ground_scale_ppm() || h.structures != proto::structures_code(self.game.structures) {
+                if h.city != proto::city_code() || h.ground != proto::ground_scale_ppm() || h.structures != proto::world_structures_code(self.game.structures) {
                     return; // refused at its request
                 }
                 if h.cookie != keyed(self.secret, &[addr_bits(&addr), h.client_salt, h.server_salt, 2]) || h.server_salt != keyed(self.secret, &[addr_bits(&addr), h.client_salt, 1]) | 1 {
