@@ -352,7 +352,7 @@ fn parse_args_from(raw: &[String]) -> Result<Args> {
         kit_objects: 32_768,
         kit_radii: KitRadii::default(),
         drive_frames: 3600,
-        streets: eo_street::StreetCity::available(), // on, where the city has a drawn-street contract (San Francisco)
+        streets: eo_data::city::drawn_streets(), // on, where the city has a drawn-street contract (San Francisco)
         time_of_day: eo_render::look::DEFAULT_HOUR,
         look: Default::default(),
         agents: true, // agents
@@ -922,7 +922,7 @@ fn missing_pack_for(city: &eo_data::CityId, args: &Args) -> Option<String> {
 /// none. None for a city with the contract (San Francisco, whose
 /// `--no-streets` leaves them out as it always did, without a line).
 fn structures_off_line(city: &eo_data::CityId, args: &Args) -> Option<String> {
-    (args.structures.is_some() && !city.has(eo_data::city::Pack::StreetContract)).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
+    (args.structures.is_some() && !city.structures_built()).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
 }
 
 pub fn load_world(args: &Args) -> Result<World> {
@@ -1110,8 +1110,13 @@ pub fn load_world(args: &Args) -> Result<World> {
                 }
             }
         }
-        // (the joined street's tag keys its own tiles; none without `--structures`: the key is unchanged.)
-        let street_tag = street_world.as_ref().map(|w| w.o.structures_tag()).unwrap_or_default();
+        // (the joined street's tag keys its own tiles; none without `--structures`: the key is unchanged.
+        // Then what a city's contract changed in the compiled street options, as its loader names
+        // it: nothing for San Francisco, so its key is unchanged.)
+        let street_tag = match street_world.as_ref() {
+            Some(w) => w.o.structures_tag() + &eo_structures::contract::option_tag(&w.o)?,
+            None => String::new(),
+        };
         // the facade clutter the kit tiles are cooked with (`--facade-clutter`; 0: none, the tiles and their key as before).
         eo_kit::clutter::set_level(args.facade_clutter);
         kit_city_rx = Some(eo_render::kit::spawn_kit_city(city.clone(), paths.clone(), set.palette.clone(), args.streets, street_tag));
@@ -1557,7 +1562,7 @@ fn city_flag(a: &[String]) -> Result<()> {
         if !missing.is_empty() {
             eprintln!("city: {city} has no content pack for: {} (each is empty, off or on its neutral value)", missing.join(", "));
         }
-        if !city.has(eo_data::city::Pack::StreetContract) {
+        if !city.drawn_streets() {
             eprintln!("city: {city} has no drawn-street contract: streets are off, as with --no-streets");
         }
         // the street-standards table the city reads (eo-data `standards::table_for`).

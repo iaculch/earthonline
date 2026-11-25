@@ -348,7 +348,11 @@ impl PropsRuntime {
                     let library_ms = t_lib.elapsed().as_secs_f64() * 1e3;
                     // The same structure levels as the sim, so the signal junctions match it (`--structures`).
                     let levels = structures.as_ref().map(|s| s.way_levels().clone()).unwrap_or_default();
-                    let source = Arc::new(eo_sim::native::load(&paths)?.with_levels(levels));
+                    let mut source = eo_sim::native::load(&paths)?.with_levels(levels);
+                    // as the sim: no junction of a way the city's own contract does not draw (the props
+                    // stand on a street world, so its streets are drawn; nothing for San Francisco).
+                    source.without_undrawn_ways_of(&paths, true)?;
+                    let source = Arc::new(source);
                     // the tree basins (`--tree-basins`), read when the world is made, and the furniture
                     // walk's mode (`--surveyed-furniture`), read when its furniture is installed.
                     eo_props::basins::set_tree_basins(p2.tree_basins);

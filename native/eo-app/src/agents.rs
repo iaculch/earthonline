@@ -223,6 +223,7 @@ impl AgentRuntime {
         self.opts.density = density;
         self.corridor_hour = None;
         let paths = world.paths.clone();
+        let streets_drawn = world.street.is_some();
         // The structure level of each way (`--structures`; empty otherwise, which leaves the sim as it was).
         let levels = self.structures.as_ref().map(|s| s.way_levels().clone()).unwrap_or_default();
         let (traffic, walkers) = corridor::switches();
@@ -243,6 +244,9 @@ impl AgentRuntime {
                     let mut source = eo_sim::native::load(&paths)?.with_levels(levels);
                     // a city without drawn streets: no car on a bridge or tunnel way nothing draws.
                     source.without_unbuilt_structures(&paths.city);
+                    // a city on a contract of its own, with its streets drawn: no car on a way the
+                    // contract does not draw (nothing for San Francisco).
+                    source.without_undrawn_ways_of(&paths, streets_drawn)?;
                     // the corridor layer's ways, read before the local network leaves the roads it drives alone.
                     let corridors = match &gg_ground {
                         Some(gg) => Some(build_corridors(&paths, &source, gg, &ground, walkers && deck_drawn, deck_drawn, hour0)?),

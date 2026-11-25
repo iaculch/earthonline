@@ -204,7 +204,7 @@ fn base_args() -> Args {
         kit_objects: 32_768,
         kit_radii: eo_render::kit::KitRadii::default(),
         drive_frames: 3600,
-        streets: eo_street::StreetCity::available(), // on, where the city has a drawn-street contract (San Francisco)
+        streets: eo_data::city::drawn_streets(), // on, where the city has a drawn-street contract (San Francisco)
         time_of_day: eo_render::look::DEFAULT_HOUR,
         look: Default::default(),
         agents: true,
@@ -348,6 +348,8 @@ impl LocalServer {
         let mut source = eo_sim::native::load(&world.paths)?.with_levels(levels);
         // as eo-server's own load and the client's own simulation: no lane on an unbuilt structure way.
         source.without_unbuilt_structures(&world.paths.city);
+        // nor, with the streets drawn, on a way the city's own contract does not draw.
+        source.without_undrawn_ways_of(&world.paths, world.street.is_some())?;
         let source = Arc::new(source);
         let ctl = Arc::new(Mutex::new(eo_server::predict::Ctl::default()));
         let cfg = eo_server::ServerConfig { bind: "127.0.0.1:0".into(), player_threads: 4, sim_threads: 4, streets: world.street.is_some(), structures: game.structures, hour: sky.0, day_rate: sky.1, weather: sky.2, ..Default::default() };

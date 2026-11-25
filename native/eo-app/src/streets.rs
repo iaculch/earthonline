@@ -15,8 +15,8 @@ use std::thread::JoinHandle;
 pub fn spawn_plan() -> JoinHandle<Result<(StreetOptions, StreetCity, eo_street::Plan)>> {
     std::thread::spawn(|| {
         let t = std::time::Instant::now();
-        let o = StreetOptions::load()?;
-        let sc = StreetCity::load()?;
+        // this city's contract and options (`eo_structures::contract`; San Francisco: the frozen export).
+        let eo_structures::contract::Loaded { options: o, city: sc, .. } = eo_structures::contract::load()?;
         let plan = eo_street::plan::build_plan(&sc, &o);
         eprintln!("startup: street plan {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
         Ok((o, sc, plan))

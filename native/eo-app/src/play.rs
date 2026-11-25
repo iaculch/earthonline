@@ -136,7 +136,7 @@ fn base_args() -> Args {
         kit_objects: 32_768,
         kit_radii: eo_render::kit::KitRadii::default(),
         drive_frames: 3600,
-        streets: eo_street::StreetCity::available(), // on, where the city has a drawn-street contract (San Francisco)
+        streets: eo_data::city::drawn_streets(), // on, where the city has a drawn-street contract (San Francisco)
         // noon, default shadow quality.
         time_of_day: eo_render::look::DEFAULT_HOUR,
         look: Default::default(),
