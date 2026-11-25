@@ -581,8 +581,8 @@ impl PropsWorld {
 pub fn load_street_world(paths: &eo_data::DataPaths) -> Result<Arc<StreetWorld>> {
     let city = eo_data::City::load(paths)?;
     let grid = Arc::new(eo_data::ElevationGrid::load(paths)?);
-    let o = eo_street::StreetOptions::load()?;
-    let sc = eo_street::StreetCity::load()?;
+    // this city's contract and options (`eo_structures::contract`; San Francisco: the frozen export).
+    let eo_structures::contract::Loaded { options: o, city: sc, .. } = eo_structures::contract::load()?;
     let plan = eo_street::plan::build_plan(&sc, &o);
     let rings = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
     let lift = o.open_ground_lift;
