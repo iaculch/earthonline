@@ -1,0 +1,230 @@
+{
+  "version": "landmark-rules-v1",
+  "note": "Every rule and every number the landmark and structure builder (eo_citydata/landmarks.py) uses that is not an OpenStreetMap tag, a measurement of cleared geometry or an entry of the street-standards table. A DIMENSION is never a number of this file: `dimensions` states, for each height, width or depth the builder writes, its tier (survey, borrowed, INFERRED), its formula and where each of the formula's constants comes from, and that is one of four origins only: an OpenStreetMap tag of a named element of the pinned extract, a measurement of cleared geometry (the pinned extract, the tracked city file, the tracked elevation grid), an entry of the street-standards table by id, or a structural integer (none, one, a pair, the three points a parabola takes, a count of ends or sides). Two values that define the frame the heights stand in are read from tracked files and are no dimension of a landmark: the engine's roadLift (how far a drawn street's datum stands above the ground, `engine`) and the storey of the city's own ground estimate (the elevation grid's header), which the plan's podium rule names. The numbers of this file are: OpenStreetMap element ids (`elements`), sampling steps and tolerances that decide how finely something is read and never how large it is (`steps`, `tolerances`), the decimals written (`decimals`), constants of other tracked code repeated so the builder computes what that code computes, each compared in a test (`mirrors`), coordinates typed by hand to select a place (`typed`, each with its date), and the counts and lengths of one recorded run of the engine (`gate`). tests/test_landmarks.py holds the builder's Python to structural integers and this file's numbers to those paths.",
+  "standardsTable": {
+    "file": "scripts/world-data/sources/california-street-standards.json",
+    "note": "California's table, BORROWED whole for Sydney under the one 'jurisdiction table not yet authored' record of native/eo-data/src/standards.rs, as the street contract borrows it (eo_citydata/street-contract-rules.json)."
+  },
+  "engine": {
+    "streetOptionsFile": "native/eo-street/data/street-options.json",
+    "roadLift": ["options", "roadLift"],
+    "nodeSnap": ["options", "nodeSnap"],
+    "note": "Read from the engine's street options at build time, never copied: how far the street datum stands above the ground (a drawn street's surface is ground + roadLift at its centreline) and the distance under which the plan joins ends into one node."
+  },
+  "mirrors": {
+    "nodeMarginM": 500.0,
+    "nodeMarginOf": "scripts/world-data/build-city.py NODE_MARGIN_M: the box the pinned extract is read for, so this builder reads the region the city builder cached",
+    "sampleWeightFloor": 1e-6,
+    "sampleWeightFloorOf": "eo_data::ElevationGrid::sample_surveyed: the least summed weight of the land (or water) corners a bilinear sample is taken from"
+  },
+  "tableIds": {
+    "barrierWidth": {"id": "concrete-barrier-type-60m-base-width"},
+    "barrierHeight": {"id": "concrete-barrier-type-60m-height"},
+    "clearanceFreeway": {"id": "structure-vertical-clearance-freeway"},
+    "clearanceLocal": {"id": "structure-vertical-clearance-local"},
+    "depthRatio": {"id": "superstructure-depth-min-span-ratio", "key": "cipBoxContinuous"},
+    "gradeRolling": {"id": "freeway-profile-grade-max", "key": "rolling"},
+    "gradeMountainous": {"id": "freeway-profile-grade-max", "key": "mountainous"},
+    "footway": {"id": "sidewalk-width-state-highway", "key": "contiguousToCurb"},
+    "note": "The ids eo-structures reads for a deck (solve.rs `Limits::read`, section.rs `Dims::read`) and, for a footway or cycleway with no width tag, the table's footway beside a State highway."
+  },
+  "elements": {
+    "bridgeRelation": 3178788,
+    "bridgeProfileWay": 171978153,
+    "bridgePylonOutlines": [382401361, 156584774],
+    "operaHouseRelation": 9596872,
+    "operaUpperPodiumRelation": 9596870,
+    "stationRecords": [51065527],
+    "note": "OpenStreetMap ids of the pinned extract. bridgeRelation: the man_made=bridge multipolygon whose name tag selects every carried way (a way whose bridge:name is that name). bridgeProfileWay: the carried carriageway the deck table is laid along, extended at both ends through the ways that continue it (same name, same bridge:name, sharing its end node). bridgePylonOutlines: the two outlines the city file lists under nonBuildingOutlines, south first; the axis runs from the centroid of the first to the centroid of the second. operaHouseRelation: the building multipolygon whose parts are the shell rings. operaUpperPodiumRelation: the pedestrian area whose level tag is the podium's storey. stationRecords: building records of the city file that stand ON a viaduct (a train station on layer 1); a deck through their outline is not read as running through a building, and their outline is handed to the engine as a floor over the street."
+  },
+  "partition": {
+    "order": ["tunnel-undrawn", "service-structure", "cut-by-extent", "through-a-building", "unconnected-after-pruning"],
+    "rules": {
+      "tunnel-undrawn": "a tunnel: undrawn, unlevelled and without traffic, as before this file. The engine's tunnel builder is San Francisco's (--tunnels), cuts the terrain and was looked at for no Sydney tunnel",
+      "service-structure": "a bridge of the service class: car-park ramps, decks and yard accesses, most of them inside or on a building",
+      "cut-by-extent": "a bridge with a vertex on or outside the extent: the city's edge cuts it and what is left ends in the air",
+      "through-a-building": "a bridge whose swept deck (its estimated kerb-to-kerb width plus a barrier each side) lies inside building outlines over at least `tolerances.throughBuildingShare` of its length. An outline of `elements.stationRecords` is not counted, nor one whose own height (its height tag, else its levels times the storey of the elevation grid's builder) is under the table's local vertical clearance: a deck that clears a street clears it",
+      "unconnected-after-pruning": "a bridge left, after the rules above, in a group of kept ways that reaches neither a drawn street of the tracked contract nor the harbour bridge: nothing leads onto it"
+    },
+    "structureOnly": "The at-grade controlled-access ways the street contract's `structure-only` rule leaves undrawn are kept where they share a vertex with a kept bridge way or with another kept one of them (they are the at-grade pieces of the road the bridges carry), each written as a separated segment; the rest are left out and counted. They are not among the bridge and tunnel ways the partition counts.",
+    "endRule": "A kept way's end whose continuation is left out is a dead end: the engine closes a deck's end with its barrier, and the simulation ends the lane there exactly as it ends a lane where a drawn street meets an undrawn way today (eo_sim::native `without_unbuilt_structures`: a way without a level carries no lane). A chain the engine holds stays unbuilt and unlevelled and is counted by its reason."
+  },
+  "steps": {
+    "indexCellM": 32.0,
+    "profileM": 4.0,
+    "sweepM": 2.0,
+    "carriedM": 2.0,
+    "quayM": 8.0,
+    "note": "How finely geometry is read; none is a dimension of anything written. indexCellM: the cell of the search grids. profileM: how far apart the ground is read along the bridge's profile centreline. sweepM: how far apart a deck's swept width is tested against building outlines, and a carried way against a pylon base. carriedM: how far apart a carried way is read for its offset from the axis. quayM: how far apart a shore edge is read for its crest and foot (the elevation grid's own cell)."
+  },
+  "tolerances": {
+    "throughBuildingShare": 0.5,
+    "extentEdgeM": 0.05,
+    "concaveM": 0.0005,
+    "sliverM2": 1.0,
+    "quayTouchM": 4.0,
+    "note": "throughBuildingShare: the share of a bridge's samples whose swept deck is inside a building outline at which the way is read as running through a building (the street contract's own share for a centreline, `joins.insideBuildingsShare`). extentEdgeM: how near the extent a vertex counts as on it (half of the city file's 0.1 m coordinate step). concaveM: the slack of the concave check on the written table (half of its last decimal). sliverM2: a piece of a pylon base left by taking the transport corridor out of it that is smaller than this is a sliver and the base is left out. quayTouchM: how near a shore edge a pier vertex must lie for the pier to touch land (half a cell of the elevation grid)."
+  },
+  "decimals": {
+    "metres": 3,
+    "plan": 2,
+    "unit": 9,
+    "note": "Heights and widths are written to the millimetre, plan coordinates the builder computes to the centimetre; coordinates taken from the city file keep its own 0.1 m. unit: the decimals of the axis's unit direction, which is used as written."
+  },
+  "typed": {
+    "quayBox": {
+      "name": "Circular Quay and Sydney Cove",
+      "minLat": -33.8625, "maxLat": -33.8555, "minLon": 151.2075, "maxLon": 151.2150,
+      "typed": "2026-11-26",
+      "note": "TYPED BY HAND to select a place, like shorelineProbes of scripts/world-data/cities/sydney.json: the box whose shore edges and piers are the quay. It selects; it is the size of nothing."
+    }
+  },
+  "dimensions": [
+    {"name": "bridge.deckTop", "tier": "INFERRED",
+     "formula": "the lowest concave profile along the profile centreline that is nowhere below ground + roadLift at a land sample and, where the centreline crosses a drawn street of the tracked contract, nowhere below that street's datum (ground + roadLift at the crossing) + the vertical clearance + the deck depth",
+     "constants": [
+       {"what": "ground", "origin": "cleared measurement: the tracked elevation grid sampled as eo_data::ElevationGrid::sample samples it"},
+       {"what": "roadLift", "origin": "engine option native/eo-street/data/street-options.json options.roadLift (the street datum's own definition)"},
+       {"what": "vertical clearance", "origin": "table id structure-vertical-clearance-freeway over a State-route class, structure-vertical-clearance-local over any other"},
+       {"what": "deck depth", "origin": "see bridge.deckDepth"}],
+     "rejected": ["pylon ground + the pylons' min_height tag (59) as the deck level: the tag is the height the tower parts start at, which no source calls the deck", "a straight chord between the two touch-downs: it runs under the ground of both shores"]},
+    {"name": "bridge.deckDepth", "tier": "INFERRED",
+     "formula": "the depth ratio times the longest stretch between two mapped vertices of the profile centreline outside the main-span outline (the approaches' longest mapped span)",
+     "constants": [
+       {"what": "depth ratio", "origin": "table id superstructure-depth-min-span-ratio [cipBoxContinuous], the ratio eo-structures reads"},
+       {"what": "longest mapped span", "origin": "cleared measurement: vertices of the profile centreline's ways in the pinned extract"}]},
+    {"name": "bridge.surfaceStrip", "tier": "INFERRED",
+     "formula": "the stretches of the deck table where deck top - (ground + roadLift) is under the deck depth: there the deck lies on the ground as a strip with no soffit and no pier",
+     "constants": [{"what": "deck depth", "origin": "see bridge.deckDepth"}]},
+    {"name": "bridge.carriedWidth", "tier": "survey, borrowed or INFERRED by kind",
+     "formula": "a carriageway: the street contract's own cross-section (eo_citydata/streets.py `cross_section`: its lanes tag, else the untagged rule, times a table lane width, plus ramp shoulders). A footway or cycleway: its width tag, else the table's footway beside a State highway. A railway track: its gauge tag",
+     "constants": [
+       {"what": "lanes, width, gauge", "origin": "OpenStreetMap tags of the carried way"},
+       {"what": "lane width, shoulders", "origin": "table ids of eo_citydata/street-contract-rules.json `tableIds`"},
+       {"what": "footway", "origin": "table id sidewalk-width-state-highway [contiguousToCurb]"}]},
+    {"name": "bridge.pylonTower", "tier": "survey on INFERRED ground",
+     "formula": "each of the four tower parts is a prism on its own mapped ring from pylon ground + its min_height tag to pylon ground + its height tag; pylon ground is the grid's ground at the centroid of the pylon outline the part belongs to",
+     "constants": [
+       {"what": "height, min_height", "origin": "OpenStreetMap tags of ways 142518160, 142518161, 142518162, 142518163 (through buildingParts of the tracked city file)"},
+       {"what": "pylon ground", "origin": "cleared measurement: the tracked elevation grid"}]},
+    {"name": "bridge.pylonBase", "tier": "survey ring, INFERRED cut",
+     "formula": "each base part's mapped ring minus the transport corridor, from pylon ground to pylon ground + the towers' min_height tag. The corridor is the band across the axis that holds every carried way inside the base's bounds at its width plus a barrier width each side; a base whose remainder is a sliver or not a clean polygon set is left out",
+     "constants": [
+       {"what": "ring", "origin": "OpenStreetMap ways 1169740767 and 1169740768 (through buildingParts of the tracked city file)"},
+       {"what": "carried widths", "origin": "see bridge.carriedWidth"},
+       {"what": "barrier width", "origin": "table id concrete-barrier-type-60m-base-width"}]},
+    {"name": "bridge.archTopChord", "tier": "INFERRED",
+     "formula": "a parabola along the axis through three points: at each pylon line (the axis station of the pylon outline's centroid) pylon ground + the towers' min_height tag, and midway between them the crown, the ele tag of the one carried way that has one",
+     "constants": [
+       {"what": "crown", "origin": "OpenStreetMap tag ele of way 142518149 (a footway carried by the bridge; AMBIGUOUS: the tag is on a walkway and names no part of the arch)"},
+       {"what": "min_height", "origin": "OpenStreetMap tag of the tower parts"},
+       {"what": "three points", "origin": "structural integer"}]},
+    {"name": "bridge.archLowerChord", "tier": "INFERRED",
+     "formula": "the top chord lowered by the truss depth at the pylon line, that depth carried unchanged to the crown: a parabola through the two springings (shore ground: the grid's ground at the axis stations of the main-span outline's two ends) and a crown at the top chord's crown minus (the mean of the top chord's two pylon-line heights minus the mean of the two springings)",
+     "constants": [
+       {"what": "springings", "origin": "cleared measurement: the tracked elevation grid at the ends of way 205149952, the main-span outline of relation 3178788"},
+       {"what": "top chord", "origin": "see bridge.archTopChord"}]},
+    {"name": "bridge.archMemberWidth", "tier": "borrowed",
+     "formula": "chords and hangers are strips one barrier width wide; no bracing and no laced member is drawn",
+     "constants": [{"what": "barrier width", "origin": "table id concrete-barrier-type-60m-base-width"}]},
+    {"name": "bridge.hangers", "tier": "survey positions",
+     "formula": "one member at each mapped vertex of the profile way strictly between the two pylon lines, between the lower chord and the deck top: a hanger where the chord is above the deck, a post where it is below; fewer than two such vertices and no member is written",
+     "constants": [{"what": "vertices", "origin": "OpenStreetMap way 171978153"}, {"what": "two", "origin": "structural integer"}]},
+    {"name": "bridge.approachPiers", "tier": "survey positions",
+     "formula": "one pier at each mapped vertex of the profile centreline outside the pylon lines; a pier inside a building outline of the city file, on a drawn carriageway of the tracked contract, or in a surface-strip stretch is dropped and counted",
+     "constants": [{"what": "vertices", "origin": "OpenStreetMap ways of the profile centreline"}]},
+    {"name": "operaHouse.podiumTop", "tier": "INFERRED",
+     "formula": "ground at the centroid of the building outline + the Upper Podium's level tag times the storey of the elevation grid's builder",
+     "constants": [
+       {"what": "level", "origin": "OpenStreetMap tag level of relation 9596870 (Upper Podium)"},
+       {"what": "storey", "origin": "city builder's storey rule: the tracked elevation grid's header, method.constants.storeyM, the storey the city's own ground estimate reads a levels tag with"},
+       {"what": "ground", "origin": "cleared measurement: the tracked elevation grid"}]},
+    {"name": "operaHouse.ringRise", "tier": "INFERRED",
+     "formula": "by the ring's roof:shape tag. round: half of the ring's span across its long axis (a half barrel). spherical: the ring's circumradius about its centroid (a cap on the circle through its farthest vertex). circular: as round (AN ASSUMPTION: the tag says the shape is an arc and not which). No roof:shape and no height tag: left out",
+     "constants": [
+       {"what": "roof:shape", "origin": "OpenStreetMap tag of the part relation (through buildingParts of the tracked city file)"},
+       {"what": "span, circumradius", "origin": "cleared measurement: the ring"},
+       {"what": "half", "origin": "structural integer"}]},
+    {"name": "operaHouse.ringBase", "tier": "INFERRED",
+     "formula": "tiers are the parts' layer tags in rising order. A ring of the lowest tier of its group stands on the podium top; a ring of a higher tier stands on the highest top (base + rise) of the rings of the next tier down in its group that share a vertex with it, else on the podium top",
+     "constants": [{"what": "layer", "origin": "OpenStreetMap tag layer of the part relation or way, read from the pinned extract"}]},
+    {"name": "quay.crest", "tier": "INFERRED",
+     "formula": "the grid's ground height of the land cell nearest the edge sample (the cell the sample is in, else the nearest of the cells round it)",
+     "constants": [{"what": "ground", "origin": "cleared measurement: the tracked elevation grid (itself an estimate)"}]},
+    {"name": "quay.foot", "tier": "INFERRED",
+     "formula": "the grid's seabed height of the water cell nearest the edge sample",
+     "constants": [{"what": "seabed", "origin": "cleared measurement: the tracked elevation grid's seabed plane (harbour bathymetry)"}]},
+    {"name": "quay.pierDeck", "tier": "INFERRED",
+     "formula": "the crest of the nearest shore edge sample where a vertex of the pier lies within `tolerances.quayTouchM` of a shore edge; a pier that touches no shore edge of the box has no deck height written",
+     "constants": [{"what": "crest", "origin": "see quay.crest"}]}
+  ],
+  "uncleared": [
+    {"for": "bridge.deckTop, bridge.archTopChord, bridge.archLowerChord, bridge.pylonTower", "source": "the New South Wales State Heritage Register listing of the Sydney Harbour Bridge and the bridge's published general arrangement drawings (Transport for NSW): deck level, arch crown and springing levels, chord depths at crown and springing, pylon height, panel count"},
+    {"for": "operaHouse.podiumTop, operaHouse.ringRise, operaHouse.ringBase", "source": "the Sydney Opera House Conservation Management Plan and the published shell geometry (Sydney Opera House Trust): podium level, ridge heights and the radius of the sphere the shells are cut from"},
+    {"for": "quay.crest, quay.foot", "source": "NSW Spatial Services 1 m lidar elevation model (ELVIS) for the quay's ground, and Port Authority of New South Wales wharf drawings for deck and seawall levels"}
+  ],
+  "gate": {
+    "note": "A RECORD OF ONE RUN, not a rule and not a dimension: what the engine's structures census (cargo run --release -p eo-structures --example census, with a scratch edit that loaded this builder's segments onto the at-grade contract and a scratch landmark deck fed the deck table; the edit was reverted and never committed) made of the structures file. The builder prints it into the structures NOTICE. Its numbers are counts and lengths of that run.",
+    "recorded": "2026-11-26",
+    "engineCommit": "269fa0c3",
+    "summary": "683 separated segments read, none unjoined, 102 on the landmark deck; 91 chains: 48 built, 6 landmark decks, 37 held (end too low for clearance 16, grade 15, unknown crossing 5, no bent room 1). By class, km built / held / landmark: motorway 4.67 / 1.27 / 5.43, motorway link 2.16 / 3.48 / 0, other 0.65 / 0.59 / 0; all 7.48 / 5.34 / 5.43. 104 crossings under built decks, none under the clearance asked; steepest built grade 0.08 at its limit.",
+    "families": [
+      {
+        "family": "A1 Harbour Bridge deck (bridge:name tag)",
+        "result": "landmark deck 6 chains 5426 m"
+      },
+      {
+        "family": "A2 Bradfield Highway approach bridges (no bridge:name)",
+        "result": "built 1 chains 10 m; held: grade 4 chains 66 m"
+      },
+      {
+        "family": "A2 Bradfield Highway approach bridges (no bridge:name) + SO at-grade pieces (structure-only rule)",
+        "result": "built 2 chains 144 m; held: grade 1 chains 78 m"
+      },
+      {
+        "family": "B1 Cahill Expressway viaduct and ramps",
+        "result": "built 6 chains 969 m; held: end too low for clearance 3 chains 555 m"
+      },
+      {
+        "family": "B1 Cahill Expressway viaduct and ramps + SO at-grade pieces (structure-only rule)",
+        "result": "built 2 chains 551 m"
+      },
+      {
+        "family": "C1 Western Distributor viaducts and ramps",
+        "result": "built 17 chains 4027 m; held: end too low for clearance 6 chains 2108 m; held: grade 2 chains 217 m; held: no bent room 1 chains 109 m; held: unknown crossing 2 chains 737 m"
+      },
+      {
+        "family": "C1 Western Distributor viaducts and ramps + SO at-grade pieces (structure-only rule)",
+        "result": "built 3 chains 560 m"
+      },
+      {
+        "family": "C3 other motorway bridges (named otherwise or unnamed)",
+        "result": "held: end too low for clearance 1 chains 23 m; held: grade 3 chains 183 m"
+      },
+      {
+        "family": "C3 other motorway bridges (named otherwise or unnamed) + SO at-grade pieces (structure-only rule)",
+        "result": "held: end too low for clearance 1 chains 35 m; held: grade 1 chains 74 m; held: unknown crossing 1 chains 125 m"
+      },
+      {
+        "family": "D1 street bridges (primary..residential)",
+        "result": "built 9 chains 654 m; held: end too low for clearance 5 chains 482 m; held: grade 4 chains 104 m"
+      },
+      {
+        "family": "SO at-grade pieces (structure-only rule)",
+        "result": "built 8 chains 560 m; held: unknown crossing 2 chains 448 m"
+      }
+    ],
+    "withoutTheLandmarkDeck": "89 chains: 43 built, 46 held (grade 20, end too low for clearance 16, unknown crossing 5, no sourced clearance 4, no bent room 1).",
+    "decisions": [
+      "Tunnels (162 ways, 23.777 km) are left out by the builder's rule and stay undrawn, unlevelled and without traffic. Read at the gate: with San Francisco's --tunnels the engine solved the scratch tunnels as chains, but its tunnel builder cuts the terrain, --tunnels and --structures keep their pinned Sydney behaviour, and no Sydney tunnel was looked at.",
+      "A separated segment whose road is neither bridge nor tunnel (the at-grade pieces of the street contract's structure-only rule) is solved as a deck on layer 1 (chains.rs level_of): its floor is ground + roadLift, a paved end is held at the street, and it rises only where something is under it. 30 of the 33 are kept; alone they made 8 built chains (560 m) and 2 held ones (448 m, unknown crossing).",
+      "A clearance floor under a building record (the Circular Quay station, record 51065527) cannot be asked of the solver today: its floors are the ground, drawn streets and lower chains only (solve.rs), and the list is closed inside solve::build. It can be added without moving San Francisco's census as one more list of obstacles that is empty for a city with none; that is an edit to eo-structures/src/solve.rs (not a file hashed into any San Francisco cache key) for a later step. The data carries the record as `stationFloor`.",
+      "The harbour bridge's carried carriageways CAN be a landmark chain: landmark.rs `specs` is the one seam (ways, chainage, c0..c1, top), and a scratch spec fed this file's deck table turned all 28 carried carriageways into 6 landmark-deck chains (5.426 km) and let 5 more neighbouring chains build. The segments of the carried carriageways are therefore IN this file. They must never be solved as ordinary decks: without the spec the engine built 2 of their chains (882 m) as decks on bents and held 4 for want of a navigation clearance.",
+      "The bridge deck carries NO traffic level: the deck table's steepest grade is 0.3657 against the table's 0.06 at most. It is the picture and a surface to stand on (a landmark chain has collision and no mesh of its own), with its ends closed by the barrier; the builder writes `overTheGradeLimit` and the engine is to give no way it carries a level while that is true.",
+      "The Cahill Expressway viaduct and ramps (B1) are kept: 8 chains built (1,520 m with the at-grade pieces), 3 held (555 m, end too low for clearance). There is no railway family in this file: rail is not generated and the station record stands in.",
+      "A chain the engine holds stays in the file, unbuilt and unlevelled, and is counted by its reason; nothing is rescued. Held at the gate with the bridge as a landmark: 37 chains of 91 (end too low for clearance 16, grade 15, unknown crossing 5, no bent room 1).",
+      "End rule: a kept way's end whose continuation is left out is a dead end. The deck's end is closed by its barrier; the simulation ends the lane there as it ends one where a drawn street meets an undrawn way today, because a way without a level carries no lane (eo_sim::native without_unbuilt_structures). 22 ends of kept ways are such dead ends.",
+      "Nothing decided here needed an edit under eo-street/src or to a file hashed into a San Francisco cache key. San Francisco's census was the same before the scratch edits and after they were reverted."
+    ]
+  }
+}
