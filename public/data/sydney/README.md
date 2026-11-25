@@ -426,6 +426,21 @@ four building records of the city file (1069460235, 1069460237,
 1441556448, 152762463): the deck's levels are inferred, and nothing here
 moves a building.
 
+A third, found at review of the bridge as built. `bridge.deck.crossings`
+gives each drawn street under the deck a `clearance` (4.572 m, table),
+and the deck's profile holds it only at the point where the street's
+centreline crosses the deck's centreline. The deck is 43 to 72 m wide and
+its ends are ramps, so over the street's width the soffit is lower:
+**3.27 m at the lowest over Argyle Street and 4.18 m over Fitzroy
+Street** on the engine's drawn street surface (550 of 1,588 and 496 of
+1,422 carriageway samples under the clearance; the five other crossings
+clear by 11 m and more). The engine reads `crossings` only to measure
+this (`native/eo-net/tests/city_bridge_not_met_sydney_process.rs`, which
+fails on it today). The rule this file's builder needs at its next build:
+the profile holds the clearance over the swept width of the deck times
+the width of every drawn street under it, or the spans over a street it
+cannot clear are left out and counted. The file was not rebuilt for this.
+
 ```sh
 python3 -I scripts/world-data/build-landmarks.py --city sydney --write
 ```
