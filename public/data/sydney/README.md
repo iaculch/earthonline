@@ -404,8 +404,8 @@ files, which travel with the data.
 
 `native/shots/sydney.json` is the tracked list of views of this city for
 `eo-app --city sydney --shots`: the window from above, the spawn at noon,
-at night and in rain, Sydney Cove, Dawes Point, Hyde Park and the four
-edges of the extent. Its poses are latitude, longitude and metres above
+at night and in rain, Sydney Cove, Dawes Point, Hyde Park, the four
+edges of the extent, and seven at eye level along the tracked walk route. Its poses are latitude, longitude and metres above
 mean sea level, so they keep their place when the extent is widened; the
 edge views then show where the first window ended. The eye-level heights
 were set from this elevation grid, so check them after a terrain rebuild
@@ -414,6 +414,21 @@ sydney --bench` at its default frame counts is how the city is timed. Both
 are described in [native/README.md](../../../native/README.md) ("Tracked
 shot lists", "Measuring Sydney"). No shot or timing here is a statement
 about visual quality.
+
+`native/shots/sydney-walk.json` is the tracked walk route: George Street
+through the walk corridor of `scripts/world-data/cities/sydney.json`, from
+just south of Martin Place north to Circular Quay, as legs that name their
+OpenStreetMap ways and waypoints placed from `sydney-city.json.gz` and the
+plan of `sydney-street-city.json.gz`. It is not a file of this directory
+and has no NOTICE of its own: it is written by `cargo run --release -p
+eo-player --example walk_route` from those two files, a test holds it to
+that command's output byte for byte, and its `source` field carries the
+OpenStreetMap attribution (ODbL 1.0). The play bench and two bench paths
+walk it, and a test walks it and counts what is under the feet
+(native/README.md, "Tracked walk routes" and "George Street on foot").
+Of its 891 m of legs the contract draws 252 m; the mall and the stretch
+between Bond Street and Grosvenor Street are not drawn, so the walk the
+corridor was chosen for is not met.
 
 ## The city as it runs today
 
