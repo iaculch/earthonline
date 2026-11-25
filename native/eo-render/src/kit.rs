@@ -609,7 +609,23 @@ pub fn inputs_key(paths: &eo_data::DataPaths, palette: &[String], streets: bool)
 /// (`eo_street::StreetOptions::structures_tag`: the structures' joins, which
 /// change the street surface near structure ends that floors and skirts
 /// stand on). An empty tag (no joins) is `inputs_key`'s key.
+///
+/// A city whose drawn-street contract is a file of its own data folder
+/// (`eo_data::city::StreetContract::CityFile`) has that file in the key,
+/// name then bytes, when `streets` is on: no build hash covers it, and the
+/// floors stand on what it draws. San Francisco's frozen export is in
+/// `STREET_SOURCE_HASH` already, and a city without a contract has none, so
+/// their keys are as they were. The caller appends the contract loader's
+/// option tag (`eo_structures::contract::option_tag`, empty when the
+/// compiled street options are untouched) to `street_tag`.
 pub fn inputs_key_with(paths: &eo_data::DataPaths, palette: &[String], streets: bool, street_tag: &str) -> String {
+    inputs_key_with_contract(paths, palette, streets, street_tag, paths.city.street_contract())
+}
+
+/// `inputs_key_with` for a contract the caller names instead of the city's
+/// own definition (a test, or a tool that cooks against a contract a city
+/// does not have yet).
+pub fn inputs_key_with_contract(paths: &eo_data::DataPaths, palette: &[String], streets: bool, street_tag: &str, contract: Option<eo_data::city::StreetContract>) -> String {
     let mut h = Sha256::new();
     h.update(eo_kit::KIT_PORT_VERSION.as_bytes());
     h.update(eo_kit::KIT_SOURCE_HASH.as_bytes());
@@ -626,6 +642,11 @@ pub fn inputs_key_with(paths: &eo_data::DataPaths, palette: &[String], streets: 
         h.update(eo_street::STREET_SOURCE_HASH.as_bytes());
         if !street_tag.is_empty() {
             h.update(street_tag.as_bytes()); // the structures' joins (none: the key is unchanged)
+        }
+        // a city's own contract file (none for the frozen export or without a contract: the key is unchanged).
+        if let Some((name, file)) = paths.street_contract_file_of(contract) {
+            h.update(name.as_bytes());
+            h.update(std::fs::read(file).unwrap_or_default());
         }
     }
     h.update(KIT_TILE_M.to_le_bytes());
