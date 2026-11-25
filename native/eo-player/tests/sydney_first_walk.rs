@@ -2,9 +2,10 @@
 //! George Street from just south of Martin Place north to Circular Quay), in
 //! Rapier, with what is under the feet at every step by kind of surface.
 //!
-//! * the tracked file is byte for byte what its generator writes from the
-//!   city file and the contract, and its box is the walk corridor of
-//!   `scripts/world-data/cities/sydney.json`;
+//! * the tracked file and its NOTICE are byte for byte what their generator
+//!   writes from the city file and the contract, the digests the NOTICE
+//!   records are the ones the data builders recorded, and the route's box is
+//!   the walk corridor of `scripts/world-data/cities/sydney.json`;
 //! * every waypoint lies where it claims: how far each is from its line is
 //!   measured and held to what the claim allows, never snapped;
 //! * the walk: never under the ground collider, never in a building's
@@ -86,7 +87,9 @@ impl Fx {
 
 /// The tracked file is what `examples/walk_route.rs` writes: generated again
 /// from the city file and the contract's plan it is the same route and the
-/// same bytes, and its box and name are the walk corridor's.
+/// same bytes, and its box and name are the walk corridor's. Its NOTICE is
+/// what the same command writes, and the digests it records for the city
+/// file and the contract are the ones their own builders recorded.
 #[test]
 fn the_tracked_route_is_what_its_generator_writes() {
     let fx = fx();
@@ -94,7 +97,28 @@ fn the_tracked_route_is_what_its_generator_writes() {
     let text = walk_route::Text { city: r.city.clone(), name: r.name.clone(), what: r.what.clone(), source: r.source.clone(), frame: r.frame.clone() };
     let again = walk_route::generate(&text, &fx.city, &r.street, r.heading_deg, r.corridor.clone(), &fx.street.plan, &fx.street.city, &fx.street.o).unwrap();
     assert_eq!(&again, r, "native/shots/sydney-walk.json is not what the generator writes from the tracked city file and contract");
-    assert_eq!(again.to_bytes().unwrap(), std::fs::read(walk_route::tracked_file(city::SYDNEY)).unwrap(), "the file's bytes");
+    let bytes = std::fs::read(walk_route::tracked_file(city::SYDNEY)).unwrap();
+    assert_eq!(again.to_bytes().unwrap(), bytes, "the file's bytes");
+    // the NOTICE beside it: regenerated, the same bytes; it names the route's own digest and each input's.
+    let contract = StreetContract::CityFile(city::STREET_CONTRACT_KIND).file(&fx.paths.city, &fx.paths.repo_root);
+    let provenance = walk_route::Provenance::read(&fx.paths, &contract).unwrap();
+    let notice = std::fs::read_to_string(walk_route::notice_file(city::SYDNEY)).expect("native/shots/sydney-walk.NOTICE.txt");
+    assert_eq!(walk_route::notice(&again, &bytes, &provenance), notice, "native/shots/sydney-walk.NOTICE.txt is not what the generator writes: run the Rebuild line it gives");
+    assert!(notice.contains(&format!("Output sha256: {} (sydney-walk.json, {} bytes)", eo_player::sha256::hex(&bytes), bytes.len())));
+    for needed in ["OpenStreetMap contributors", "Open Database License (ODbL) 1.0", "Source sha256: ", "Derivative Database"] {
+        assert!(notice.contains(needed), "the NOTICE does not say {needed:?}");
+    }
+    // the digests are the ones the Python builders wrote into the NOTICE of each data file (another implementation of the hash),
+    // and the extract is the one the city file's NOTICE names.
+    for (file, kind) in [("city.json.gz", "city.NOTICE.txt"), (city::STREET_CONTRACT_KIND, "street-city.NOTICE.txt")] {
+        let data = fx.paths.city.file(&fx.paths.repo_root, file);
+        let digest = eo_player::sha256::hex(&std::fs::read(&data).unwrap());
+        let theirs = std::fs::read_to_string(fx.paths.city.file(&fx.paths.repo_root, kind)).unwrap();
+        assert!(theirs.contains(&format!("Output sha256: {digest} ")), "{} is not the file its NOTICE records", data.display());
+        assert!(notice.contains(&format!("sha256 {digest})")), "the route's NOTICE does not record {}", data.display());
+        assert!(theirs.contains(&format!("Source sha256: {} ", provenance.extract.sha256)), "{kind} names another extract");
+    }
+    assert_eq!(provenance.inputs.len(), 4);
     let cfg: serde_json::Value = serde_json::from_slice(&std::fs::read(fx.paths.repo_root.join("scripts/world-data/cities/sydney.json")).unwrap()).unwrap();
     let b = &cfg["streets"]["walkCorridor"];
     assert_eq!((b["name"].as_str(), b["minLat"].as_f64(), b["maxLat"].as_f64(), b["minLon"].as_f64(), b["maxLon"].as_f64()), (Some(r.name.as_str()), Some(r.corridor.min_lat), Some(r.corridor.max_lat), Some(r.corridor.min_lon), Some(r.corridor.max_lon)));
