@@ -256,12 +256,15 @@ contract's source is the extract the lock already pins.
 One tracked file outside `public/data/` is derived from these two:
 `native/shots/sydney-walk.json`, the tracked walk route (George Street
 through the walk corridor), written by `cargo run --release -p eo-player
---example walk_route` from the city file and the contract's plan. It has no
-NOTICE: its `source` field names the two files and the OpenStreetMap
-attribution, and `cargo test --release -p eo-player --test
-sydney_first_walk` holds it byte for byte to what that command writes, so
-it cannot be edited by hand or go stale unseen. Rebuild it after either
-file is rebuilt.
+--example walk_route` from the city file and the contract's plan. The same
+command writes its NOTICE, `native/shots/sydney-walk.NOTICE.txt` (source,
+licence, attribution, the digest of each tracked input and of the route),
+and `scripts/verify/verify-city-data.py --city sydney` checks that NOTICE
+with the ones of the data folder and fails when a tracked route has none.
+`cargo test --release -p eo-player --test sydney_first_walk` holds the
+route and the NOTICE byte for byte to what that command writes, so neither
+can be edited by hand or go stale unseen. Rebuild both after either file
+is rebuilt.
 `scripts/verify/score-street-contract.py` measures such a file against San
 Francisco's frozen contract and has no pass mark.
 

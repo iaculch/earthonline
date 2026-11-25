@@ -101,7 +101,8 @@ sources under `meta.sources`.
   does not apply to the code. `native/shots/sydney-walk.json` (a walk
   route: way ids and waypoints placed from `sydney/sydney-city.json.gz`
   and `sydney/sydney-street-city.json.gz`) is derived from the same data
-  and carries the attribution in its `source` field. `sydney/sydney-elevation.bin.gz` takes its
+  and carries the attribution in its `source` field and in the NOTICE
+  beside it (`native/shots/sydney-walk.NOTICE.txt`). `sydney/sydney-elevation.bin.gz` takes its
   split into land and water cells, and the building outlines its ground
   estimate allows for, from the same OpenStreetMap extract; to that extent
   it too contains information from OpenStreetMap under the ODbL.
