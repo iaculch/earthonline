@@ -10,7 +10,15 @@
 //!   no pylon is in the collision world;
 //! * the deck's two ends against the drawn street (the street as built
 //!   without the bridge joined to it), and the piers against its
-//!   carriageways.
+//!   carriageways, and the drawn carriageways under the deck's closed
+//!   fill (none buried in it).
+//!
+//! The north end is read here against the nearest paved carriageway, 0.25 m
+//! from the touch-down point: the street has no paving at the point itself.
+//! That reading is this test's, not the bar's. The bar as written (the
+//! street's surface at the point) is NOT MET at the north end and is held,
+//! failing, by `city_bridge_not_met_sydney_process.rs` beside this file,
+//! with the other bars the bridge does not meet.
 //!
 //! The walks are on a flat test floor at the height they need (a tower
 //! starts 59 m over the pylon's ground; the deck is not walkable yet), so
@@ -229,6 +237,35 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
     println!("    piers: {} walls, {} with a corner or the middle on a drawn carriageway (stations {on_road:?})", parts.pier_walls.len(), on_road.len());
     if !on_road.is_empty() {
         not_met.push(format!("{} piers stand on a drawn carriageway, at stations {on_road:?}", on_road.len()));
+    }
+
+    // no drawn carriageway is buried in the closed fill: under a closed span (no soffit, sides down
+    // to the ground) the deck's top is within the tolerance of every carriageway sample under it.
+    let grid = 0.5; // metres between the samples of a span, along and across
+    let (mut closed_spans, mut fill_samples, mut buried, mut deepest) = (0usize, 0usize, 0usize, 0.0f64);
+    for ((a, c, _), _) in plan.spans().zip(&parts.closed).filter(|(_, closed)| **closed) {
+        closed_spans += 1;
+        let nu = ((a.right[0] - a.left[0]).hypot(a.right[1] - a.left[1]).max((c.right[0] - c.left[0]).hypot(c.right[1] - c.left[1])) / grid).ceil().max(1.0) as usize;
+        let nv = ((c.s - a.s) / grid).ceil().max(1.0) as usize;
+        for j in 0..=nv {
+            let v = j as f64 / nv as f64;
+            let (l, r) = ([a.left[0] + (c.left[0] - a.left[0]) * v, a.left[1] + (c.left[1] - a.left[1]) * v], [a.right[0] + (c.right[0] - a.right[0]) * v, a.right[1] + (c.right[1] - a.right[1]) * v]);
+            let top = a.top + (c.top - a.top) * v;
+            for i in 0..=nu {
+                let u = i as f64 / nu as f64;
+                let p = [l[0] + (r[0] - l[0]) * u, l[1] + (r[1] - l[1]) * u];
+                if street.world.paved_layer_at(p[0], p[1]).is_some_and(|l| format!("{l:?}") == "Carriageway") {
+                    let y = street.world.paved_at(p[0], p[1]).unwrap();
+                    fill_samples += 1;
+                    buried += usize::from(top - y > tolerance);
+                    deepest = deepest.max(top - y);
+                }
+            }
+        }
+    }
+    println!("    closed fill: {closed_spans} closed spans sampled {grid} m apart, {fill_samples} samples on a drawn carriageway, {buried} with the deck's top over {tolerance:.3} m above it (the most {deepest:.3} m)");
+    if buried > 0 || closed_spans == 0 {
+        not_met.push(format!("{buried} of {fill_samples} drawn carriageway samples under the closed fill are buried by over {tolerance:.3} m (the most {deepest:.3} m)"));
     }
 
     // ---- (d) the control: without the bridge nothing stops the same walks at the faces.
