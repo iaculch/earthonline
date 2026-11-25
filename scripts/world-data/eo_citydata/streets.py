@@ -619,6 +619,317 @@ def clamp_footways(section, bands, a, b, grid, rules, stats, twins=None, own=Non
 
 
 # --------------------------------------------------------------------------
+# runs: the edges of a way joined so that a bend lies inside a segment
+# --------------------------------------------------------------------------
+
+def twin_side(way, wi, a, b):
+    """What `clamp_footways` needs to tell a dual road's other half from
+    this one: (the way's index, its name, its direction of travel along
+    a-b), or None for a way that is not a named one-way way."""
+    sign, length = way["oneway"], math.hypot(b[0] - a[0], b[1] - a[1])
+    if not (sign and way["name"] and length) or way["sep"]:
+        return None
+    return (wi, way["name"], (sign * (b[0] - a[0]) / length, sign * (b[1] - a[1]) / length))
+
+
+def edge_pieces(ways, sections, marks, grid, twins, centres, rules, stats):
+    """Per way, its edges in order, each cut at its marks: one piece per
+    stretch between two cuts, with the footways it keeps there. `at` is where
+    the piece starts and ends along its edge, in metres."""
+    out = []
+    for wi, way in enumerate(ways):
+        section, pieces = sections[wi], []
+        for ei, a, b in way_edges(way):
+            if a == b:
+                stats["edges of no length (not written)"] += 1
+                continue
+            cuts = marks.get((wi, ei), [])
+            points = [a] + [point for _, point in cuts] + [b]
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            at = [0] + [s for s, _ in cuts] + [length]
+            for i in range(len(points) - 1):
+                p, q = points[i], points[i + 1]
+                bands = section["bands"]
+                if grid is not None and section["vehicle"]:
+                    bands = clamp_footways(section, bands, p, q, grid, rules, stats, twins, twin_side(way, wi, a, b), centres.get(wi))
+                pieces.append({"edge": ei, "cut": bool(cuts), "at": (at[i], at[i + 1]), "edgeLength": length, "a": p, "b": q, "bands": bands})
+            if cuts:
+                stats["edges cut"] += 1
+        out.append(pieces)
+    return out
+
+
+class Ends:
+    """How many of a set of points lie within the engine's node snap of a
+    place: the street plan makes a junction where three or more segment ends
+    do, and joins nothing where there are two."""
+
+    def __init__(self, points, rules):
+        self.snap = rules.node_snap
+        self.grid = Grid(rules.joins["indexCellM"])
+        for p in points:
+            self.grid.add(p[0], p[1], p[0], p[1], p)
+
+    def near(self, p):
+        r = self.snap
+        return sum(1 for i in self.grid.query(p[0] - r, p[1] - r, p[0] + r, p[1] + r) if math.hypot(self.grid.items[i][0] - p[0], self.grid.items[i][1] - p[1]) <= r)
+
+
+def unit_dir(a, b):
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    return ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
+
+
+def piece_units(wi, pi, piece, rules, whole):
+    """A piece as the stretches a joint between two segments may separate:
+    a head and a tail `joins.jointOffBendM` long with the body between them
+    where the piece has room for all three, two halves where it has room for
+    a joint at its middle, else the piece whole. A joint is a point inside
+    the piece, on its straight line, never nearer a vertex than
+    `joins.jointMinSpacingSnaps` node snaps; `whole` asks for no joint."""
+    a, b, (m0, m1) = piece["a"], piece["b"], piece["at"]
+    length = math.hypot(b[0] - a[0], b[1] - a[1])
+    off, least = rules.joins["jointOffBendM"], rules.joins["jointMinSpacingSnaps"] * rules.node_snap
+    if whole:
+        stops, kinds = [], ["whole"]
+    elif length >= 2 * off + least:
+        stops, kinds = [off, length - off], ["head", "body", "tail"]
+    elif length >= 2 * least:
+        stops, kinds = [length / 2], ["half", "half"]
+    else:
+        stops, kinds = [], ["whole"]
+    places = rules.joins["jointDecimals"]
+    points = [a] + [(common.num(a[0] + (b[0] - a[0]) * t / length, places), common.num(a[1] + (b[1] - a[1]) * t / length, places)) for t in stops] + [b]
+    at = [m0] + [m0 + t for t in stops] + [m1]
+    units = []
+    for i, kind in enumerate(kinds):
+        units.append({"way": wi, "piece": pi, "kind": kind, "bands": piece["bands"], "points": [points[i], points[i + 1]], "taken": [], "gone": False,
+                      "lo": (piece["edge"], at[i], i == 0 and m0 == 0), "hi": (piece["edge"], at[i + 1], i + 1 == len(kinds) and m1 == piece["edgeLength"]),
+                      "link": "split" if i else None})
+    return units
+
+
+def run_key(prefix, way_id, lo, hi, taken):
+    """The key of a segment that runs from `lo` to `hi`, each (edge of the
+    way, metres along it, whether that is the edge's own end): `way:E` for
+    one whole edge and `way:E[a,b]` for a part of one, as a segment per edge
+    is keyed; `way:E-F` from the start of edge E to the end of edge F, with
+    `[a]` after an edge the run starts or ends inside (decimetres along it);
+    and `+way` for each way whose first metres past a bend it draws."""
+    (e0, m0, start), (e1, m1, end) = lo, hi
+    dm0, dm1 = round(m0 * DM_PER_M), round(m1 * DM_PER_M)
+    if e0 == e1:
+        key = segment_key(prefix, way_id, e0, None if start and end else (dm0, dm1))
+    else:
+        key = f"{prefix}{way_id}:{e0}{'' if start else f'[{dm0}]'}-{e1}{'' if end else f'[{dm1}]'}"
+    return key + "".join("+" + other for other in taken)
+
+
+def join_runs(ways, sections, pieces, rules, footways=None):
+    """(per way, its segments as runs of edges; the counts of what was done).
+
+    The street plan draws every segment as its own strip with square ends and
+    joins two strips only at a junction, where three or more segment ends
+    meet. Where two segments meet end to end at a bend, the strips leave a
+    wedge open on the outside of the bend, across the carriageway's edge and
+    the footway: a gap a walker falls into. Inside one segment the plan
+    mitres every bend. So:
+
+    * the pieces of a way are joined through every vertex where they are the
+      only two segment ends within the node snap, up to a turn of
+      `joins.maxMitredTurnDeg`: the bend is inside the segment;
+    * where the two pieces keep different footways (each is held back to its
+      own building line), the stretch on each side of the bend takes the
+      narrower of the two on each side, and the joint to the rest of each
+      piece is moved onto the piece's straight line, `joins.jointOffBendM`
+      from the bend (the middle of a piece too short for that; a piece with
+      no room for a joint is narrowed whole);
+    * where two different ways meet at such a vertex, the way with the wider
+      footways (the lower way id where they are as wide) draws the bend and
+      the first stretch of the other way, up to that way's first joint,
+      with its own cross-section, its footways held back to the building
+      line there (`footways(way index, a, b)`). The other way draws it
+      instead where the first has no joint to give its stretch up to (or
+      would be left with nothing); where neither edge at the vertex has room
+      for a joint the bend stays a joint between two segments.
+
+    Every joint this makes is INFERRED: the cross-section changes a short way
+    off the vertex the survey has. Junction vertices and dead ends are
+    never joined through, so the plan finds the same junctions."""
+    j, prefix = rules.joins, rules.contract["streetIdPrefix"]
+    ends = Ends([p for way_pieces in pieces for piece in way_pieces for p in (piece["a"], piece["b"])], rules)
+    max_turn_cos = math.cos(math.radians(j["maxMitredTurnDeg"]))
+    whole = set()
+    while True:
+        counts = collections.Counter()
+        units = []
+        for wi, way_pieces in enumerate(pieces):
+            row = []
+            for pi, piece in enumerate(way_pieces):
+                made = piece_units(wi, pi, piece, rules, (wi, pi) in whole or not sections[wi]["vehicle"])
+                if pi:
+                    before = way_pieces[pi - 1]
+                    if before["b"] != piece["a"] or ends.near(piece["a"]) != 2:
+                        made[0]["link"] = "hard"
+                    elif sum(u * v for u, v in zip(unit_dir(before["a"], before["b"]), unit_dir(piece["a"], piece["b"]))) < max_turn_cos:
+                        made[0]["link"] = "hard"
+                        counts["bends sharper than the limit, left at a joint"] += 1
+                    else:
+                        made[0]["link"] = "soft"
+                row.extend(made)
+            units.append(row)
+        # two ways that meet end to end at a vertex of two ends.
+        at_vertex = collections.defaultdict(list)
+        for wi, row in enumerate(units):
+            for ui, unit in enumerate(row):
+                piece = pieces[wi][unit["piece"]]
+                if unit["points"][0] == piece["a"]:
+                    at_vertex[piece["a"]].append((wi, ui, 0))
+                if unit["points"][-1] == piece["b"]:
+                    at_vertex[piece["b"]].append((wi, ui, 1))
+        for vertex in sorted(at_vertex):
+            found = at_vertex[vertex]
+            if len(found) != 2 or found[0][0] == found[1][0] or ends.near(vertex) != 2:
+                continue
+            sides = [(units[wi][ui], end) for wi, ui, end in found]
+            away = [unit_dir(vertex, unit["points"][0] if end else unit["points"][-1]) for unit, end in sides]
+            if -(away[0][0] * away[1][0] + away[0][1] * away[1][1]) < max_turn_cos:
+                counts["bends sharper than the limit, left at a joint"] += 1
+                continue
+            # the way that gives its first metres must have a joint to give them up to: a piece that was split.
+            sides.sort(key=lambda side: (-(side[0]["bands"]["sl"] + side[0]["bands"]["sr"]), int(ways[side[0]["way"]]["way"])))
+            gives = [sections[unit["way"]]["vehicle"] and unit["kind"] in (("tail", "half") if end else ("head", "half"))
+                     and sum(1 for other in units[unit["way"]] if not other["gone"]) > 1 for unit, end in sides]
+            if not all(sections[unit["way"]]["vehicle"] for unit, _ in sides) or not any(gives):
+                counts["bends between two ways left at a joint (no edge beside it has room for a joint)"] += 1
+                continue
+            if not gives[1]:
+                sides.reverse()
+            (taker, taker_end), (giver, giver_end) = sides
+            far = giver["points"][0] if giver_end else giver["points"][-1]
+            bands = dict(taker["bands"])
+            if footways is not None:
+                held = footways(taker["way"], *((vertex, far) if taker_end else (far, vertex)))
+                for key in ("sl", "sr"):
+                    bands[key] = min(bands[key], held[key])
+            taker.update(bands=bands, points=taker["points"] + [far] if taker_end else [far] + taker["points"], taken=[ways[giver["way"]]["way"]])
+            giver["gone"] = True
+            counts["joints between two ways moved off a bend"] += 1
+        # one way: both sides of a bend keep the narrower footway of the two.
+        for row in units:
+            changed = True
+            while changed:
+                changed = False
+                for before, unit in zip(row, row[1:]):
+                    if unit["link"] != "soft" or before["gone"] or unit["gone"]:
+                        continue
+                    a, b = before["bands"], unit["bands"]
+                    if (a["sl"], a["sr"]) != (b["sl"], b["sr"]):
+                        narrow = dict(a, sl=min(a["sl"], b["sl"]), sr=min(a["sr"], b["sr"]))
+                        before["bands"] = unit["bands"] = narrow
+                        changed = True
+                        counts["joints within a way moved off a bend"] += 1
+        runs = []
+        for wi, row in enumerate(units):
+            out, last = [], None
+            for unit in row:
+                if unit["gone"]:
+                    last = None
+                    continue
+                if last is not None and unit["link"] in ("split", "soft") and unit["bands"] == out[-1]["bands"]:
+                    run = out[-1]
+                    # a joint inside a piece that separates nothing is no vertex.
+                    run["points"] = (run["points"][:-1] if unit["link"] == "split" else run["points"]) + unit["points"][1:]
+                    run["hi"] = unit["hi"]
+                    run["taken"] = run["taken"] + unit["taken"]
+                    run["pieces"].add(unit["piece"])
+                    counts["bends inside a segment"] += unit["link"] == "soft"
+                else:
+                    out.append({"bands": unit["bands"], "points": list(unit["points"]), "lo": unit["lo"], "hi": unit["hi"], "taken": list(unit["taken"]), "pieces": {unit["piece"]}})
+                last = unit
+            runs.append(out)
+        # a joint is a place of two segment ends and no more: one that a third end lies near is given up, and its piece is not split.
+        final = Ends([p for out in runs for run in out for p in (run["points"][0], run["points"][-1])], rules)
+        crowded = set()
+        for wi, out in enumerate(runs):
+            for run in out:
+                for point, pi in ((run["points"][0], min(run["pieces"])), (run["points"][-1], max(run["pieces"]))):
+                    piece = pieces[wi][pi]
+                    if point not in (piece["a"], piece["b"]) and final.near(point) != 2:
+                        crowded.add((wi, pi))
+        for wi, row in enumerate(units):
+            for unit in row:
+                if unit["gone"] and any(final.near(p) != 2 for p in unit["points"] if p not in (pieces[wi][unit["piece"]]["a"], pieces[wi][unit["piece"]]["b"])):
+                    crowded.add((wi, unit["piece"]))
+        if not crowded - whole:
+            break
+        whole |= crowded
+    for wi, out in enumerate(runs):
+        for run in out:
+            run["key"] = run_key(prefix, ways[wi]["way"], run["lo"], run["hi"], run["taken"])
+    counts["pieces left whole because a joint in them would lie within the node snap of another segment's end"] = len(whole)
+    report = {"note": "A way's edges joined into segments so that a bend lies inside a segment and is mitred (eo_citydata/streets.py `join_runs`). Every moved joint is INFERRED.",
+              "edgePieces": sum(len(way_pieces) for way_pieces in pieces), "segments": sum(len(out) for out in runs), "counts": dict(sorted((k, v) for k, v in counts.items() if v))}
+    return runs, report
+
+
+def open_bends(segments, rules):
+    """The bends of a contract that the street plan cannot close: every
+    vertex where exactly two segment ends meet (no junction) and the two
+    segments turn. Each leaves a wedge open on the outside of the bend; its
+    width at the outer edge of the wider footway is 2 r tan(turn / 2), r that
+    edge's distance from the centreline. Counted for the paved segments,
+    from a width of `joins.countedGapM`."""
+    paved = [s for s in segments if rules.paved(s["hw"], s["sep"])]
+    at = collections.defaultdict(list)
+    for s in paved:
+        p = s["p"]
+        at[(p[0], p[1])].append((s, unit_dir((p[0], p[1]), (p[2], p[3]))))
+        at[(p[-2], p[-1])].append((s, unit_dir((p[-2], p[-1]), (p[-4], p[-3]))))
+    ends = Ends([point for point, found in at.items() for _ in found], rules)
+    turning = with_footway = 0
+    gaps = []
+    for point, found in at.items():
+        if len(found) != 2 or ends.near(point) != 2:
+            continue
+        (a, da), (b, db) = found
+        walk = max(a["sl"], a["sr"], b["sl"], b["sr"])
+        gap = 2 * (max(a["w"], b["w"]) / 2 + walk) * math.tan(math.acos(min(max(-(da[0] * db[0] + da[1] * db[1]), -1), 1)) / 2)
+        if gap < rules.joins["countedGapM"]:
+            continue
+        turning += 1
+        if walk:
+            with_footway += 1
+            gaps.append(gap)
+    gaps.sort()
+    places = rules.contract["metresDecimals"]
+    return {"note": "Vertices where two segments meet end to end and turn: the plan mitres no bend between two segments, so each leaves a wedge open on its outside. "
+                    "Counted where the wedge is at least joins.countedGapM wide at the outer edge of the paving.",
+            "bendsBetweenTwoSegments": turning, "ofThemWithAFootway": with_footway,
+            "gapAtTheFootwaysOuterEdgeM": {"median": round(gaps[len(gaps) // 2], places) if gaps else None, "max": round(gaps[-1], places) if gaps else None,
+                                           "total": round(math.fsum(gaps), places)}}
+
+
+def check_runs(segments, pieces, rules):
+    """Joining changed no junction: every place where a segment per edge has
+    one end or three and more within the node snap still has as many ends of
+    the joined segments, and every other end of a joined segment is a joint
+    of two. Anything else is a refusal."""
+    before = Ends([p for way_pieces in pieces for piece in way_pieces for p in (piece["a"], piece["b"])], rules)
+    points = [(s["p"][i], s["p"][i + 1]) for s in segments for i in (0, len(s["p"]) - 2)]
+    after = Ends(points, rules)
+    was = {p for way_pieces in pieces for piece in way_pieces for p in (piece["a"], piece["b"])}
+    for p in was:
+        n = before.near(p)
+        if n != 2 and after.near(p) != n:
+            raise common.BuildError(f"joining edges changed a junction: {n} segment ends met at ({p[0]}, {p[1]}), now {after.near(p)}")
+    for p in points:
+        if (p not in was or before.near(p) == 2) and after.near(p) != 2:
+            raise common.BuildError(f"a joint at ({p[0]}, {p[1]}) has {after.near(p)} segment ends within the node snap, not two")
+
+
+
+# --------------------------------------------------------------------------
 # the contract
 # --------------------------------------------------------------------------
 
@@ -643,7 +954,7 @@ def signalised_junctions(signals, segments, rules, city_id, stats):
         if rules.paved(seg["hw"], seg["sep"]):
             p = seg["p"]
             degree[(p[0], p[1])] += 1
-            degree[(p[2], p[3])] += 1
+            degree[(p[-2], p[-1])] += 1
     reach = rules.mirrors["signalJunctionMaxM"]
     cells = collections.defaultdict(list)
     for point, n in degree.items():
@@ -674,8 +985,14 @@ def signalised_junctions(signals, segments, rules, city_id, stats):
     return out, moved
 
 
-def build(source, rules, table, clamp=True):
-    """(contract, report) for an adapter's `source` (see `source_of_*`)."""
+def build(source, rules, table, clamp=True, runs=False):
+    """(contract, report) for an adapter's `source` (see `source_of_*`).
+
+    Without `runs` every centreline edge is its own two-point segment, as
+    the frozen export of San Francisco is written. With `runs` the edges of
+    a way are joined into the longest segments `join_runs` allows, so a
+    bend of the way lies inside a segment and the engine mitres it: see
+    `join_runs` for why a city's tracked contract is written that way."""
     city_id, ways = source["city"], source["ways"]
     prefix = rules.contract["streetIdPrefix"]
     stats = collections.Counter()
@@ -686,6 +1003,18 @@ def build(source, rules, table, clamp=True):
     centres = roundabout_centres(ways, rules) if clamp else {}
     tiers = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
     by_class = collections.defaultdict(lambda: [0, 0, 0])
+    pieces = edge_pieces(ways, sections, marks, grid, twins, centres, rules, stats)
+    joined = None
+    if runs:
+        footways = None
+        if grid is not None:
+            def footways(wi, a, b):  # noqa: E306
+                return clamp_footways(sections[wi], sections[wi]["bands"], a, b, grid, rules, collections.Counter(), twins, twin_side(ways[wi], wi, a, b), centres.get(wi))
+        drawn, joined = join_runs(ways, sections, pieces, rules, footways)
+    else:
+        drawn = [[{"bands": piece["bands"], "points": [piece["a"], piece["b"]],
+                   "key": segment_key(prefix, ways[wi]["way"], piece["edge"], tuple(round(m * DM_PER_M) for m in piece["at"]) if piece["cut"] else None)}
+                  for piece in pieces[wi]] for wi in range(len(ways))]
     segments = []
     for wi, way in enumerate(ways):
         section = sections[wi]
@@ -694,35 +1023,19 @@ def build(source, rules, table, clamp=True):
         name = way["name"] or source["unnamed"].format(way=way["way"])
         row = by_class[section["hw"]]
         row[0] += 1
-        for ei, a, b in way_edges(way):
-            if a == b:
-                stats["edges of no length (not written)"] += 1
-                continue
-            cuts = marks.get((wi, ei), [])
-            points = [a] + [point for _, point in cuts] + [b]
-            length = math.hypot(b[0] - a[0], b[1] - a[1])
-            stops = [0] + [round(s * DM_PER_M) for s, _ in cuts] + [round(length * DM_PER_M)]
-            for i in range(len(points) - 1):
-                p, q = points[i], points[i + 1]
-                bands = section["bands"]
-                if grid is not None and section["vehicle"]:
-                    sign = way["oneway"]
-                    own = (wi, way["name"], (sign * (b[0] - a[0]) / length, sign * (b[1] - a[1]) / length)) if sign and way["name"] and not way["sep"] else None
-                    bands = clamp_footways(section, bands, p, q, grid, rules, stats, twins, own, centres.get(wi))
-                seg = segment_record(section, bands)
-                seg.update(k=segment_key(prefix, way["way"], ei, (stops[i], stops[i + 1]) if cuts else None), n=name, sid=prefix + way["way"],
-                           p=[p[0], p[1], q[0], q[1]])
-                metres = math.hypot(q[0] - p[0], q[1] - p[1])
-                row[1] += 1
-                row[2] += metres
-                held = bands is not section["bands"] and (bands["sl"], bands["sr"]) != (section["bands"]["sl"], section["bands"]["sr"])
-                for field, tier in section["tiers"].items():
-                    cell = tiers[field]["inferred" if held and field == "sidewalkWidth" else tier]
-                    cell[0] += 1
-                    cell[1] += metres
-                segments.append(seg)
-            if cuts:
-                stats["edges cut"] += 1
+        for run in drawn[wi]:
+            bands, points = run["bands"], run["points"]
+            seg = segment_record(section, bands)
+            seg.update(k=run["key"], n=name, sid=prefix + way["way"], p=[v for point in points for v in point])
+            metres = math.fsum(math.hypot(q[0] - p[0], q[1] - p[1]) for p, q in zip(points, points[1:]))
+            row[1] += 1
+            row[2] += metres
+            held = (bands["sl"], bands["sr"]) != (section["bands"]["sl"], section["bands"]["sr"])
+            for field, tier in section["tiers"].items():
+                cell = tiers[field]["inferred" if held and field == "sidewalkWidth" else tier]
+                cell[0] += 1
+                cell[1] += metres
+            segments.append(seg)
     segments.sort(key=lambda seg: seg["k"])
     failures = collections.Counter()
     for i, seg in enumerate(segments):
@@ -737,6 +1050,8 @@ def build(source, rules, table, clamp=True):
     if failures:
         raise common.BuildError("cross-section identities broken: " + ", ".join(f"{IDENTITIES[n - 1]} ({c} segments)" for n, c in sorted(failures.items())))
     intersections, moved = signalised_junctions(source["signals"], segments, rules, city_id, stats)
+    if joined is not None:
+        check_runs(segments, pieces, rules)
     contract = {
         "version": rules.contract["version"],
         "note": f"Drawn-street contract of {city_id}, built from its city file by eo_citydata/streets.py under {rules.doc['version']}. "
@@ -764,6 +1079,9 @@ def build(source, rules, table, clamp=True):
         "footprintClamp": bool(clamp),
         "adapter": source["adapter"],
     }
+    if joined is not None:
+        report["runs"] = joined
+    report["openBends"] = open_bends(segments, rules)
     return contract, report
 
 

@@ -10,27 +10,28 @@ Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/cop
                Open Database License (ODbL) 1.0.
 
 Produced by:   scripts/world-data/build-streets.py (eo-street-city-v1, rules street-contract-rules-v1), from public/data/sydney/sydney-city.json.gz
-Output sha256: a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e (sydney-street-city.json.gz, 569915 bytes)
-JSON sha256:   adfb7a96bcefb59896887aa758c5634958f942bf11621884a63d46745e385055 (the JSON inside, 8927274 bytes)
+Output sha256: 2f360aa86d3a44800579e21744217bfb59aa40bf75f3d830183b0e74c59396e1 (sydney-street-city.json.gz, 503957 bytes)
+JSON sha256:   4db14ffb31fcf6556965632d63a87b2479c942fe6c04149593c4129e49147194 (the JSON inside, 4514808 bytes)
 
 This file is a Derivative Database of OpenStreetMap: the at-grade
-vehicle streets of public/data/sydney/sydney-city.json.gz, cut into
-one segment per centreline edge, each with a cross-section, in local
-metres (x east, z south, sydney-frame-south-v1) for the extent lat
--33.89..-33.842, lon 151.185..151.232. The derived database is offered
-under the ODbL 1.0. Any public use must keep the attribution above and
-share derivative databases under the ODbL. No contributor name, user
-id or changeset of the extract is read or kept.
+vehicle streets of public/data/sydney/sydney-city.json.gz, as
+centreline segments (runs of a way's edges), each with a
+cross-section, in local metres (x east, z south,
+sydney-frame-south-v1) for the extent lat -33.89..-33.842, lon
+151.185..151.232. The derived database is offered under the ODbL 1.0.
+Any public use must keep the attribution above and share derivative
+databases under the ODbL. No contributor name, user id or changeset of
+the extract is read or kept.
 
 Inputs, all tracked (the extract above is read only through the city file
 built from it):
   (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
   (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
-  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 8ead4c802b5ac387881988585961e3f0c63e1958ffa1deacbde3c47f02826ff6)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 eddd620e9866e987caafb6c1cbdbef3147f6efef0c57e1427478da062a06657c)
   (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
   scripts/world-data/cities/sydney.json, for the walk corridor named below and nothing else
 
-Kept: 20575 segments of 4684 ways, 411 signalised junction records,
+Kept: 9255 segments of 4684 ways, 411 signalised junction records,
 1848 crossing ways and 2974 crossing nodes (crossings as the city file
 carries them, unchanged).
 
@@ -55,15 +56,15 @@ who maintains the road.
 Where each value comes from, by segments and length. survey: the way's
 own OpenStreetMap tag. borrowed: an entry of the table. inferred: a
 rule of the builder where the survey says nothing.
-  cycle          borrowed 681 segments (11.195 km)
-  laneWidth      borrowed 20575 segments (333.148 km)
-  lanes          survey 9001 segments (143.057 km), inferred 11574 segments (190.09 km)
-  parking        borrowed 486 segments (10.717 km), inferred 238 segments (5.121 km)
-  shoulder       borrowed 690 segments (8.53 km)
-  sidewalkL      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
-  sidewalkR      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
-  sidewalkWidth  borrowed 10211 segments (150.618 km), inferred 3433 segments (77.252 km)
-  speed          survey 11519 segments (185.112 km), borrowed 9056 segments (148.035 km)
+  cycle          borrowed 328 segments (11.19 km)
+  laneWidth      borrowed 9255 segments (333.148 km)
+  lanes          survey 4302 segments (143.029 km), inferred 4953 segments (190.118 km)
+  parking        borrowed 385 segments (10.699 km), inferred 174 segments (5.1 km)
+  shoulder       borrowed 175 segments (8.53 km)
+  sidewalkL      survey 3621 segments (120.782 km), inferred 5634 segments (212.365 km)
+  sidewalkR      survey 3621 segments (120.782 km), inferred 5634 segments (212.365 km)
+  sidewalkWidth  borrowed 3945 segments (148.438 km), inferred 3057 segments (79.553 km)
+  speed          survey 5303 segments (185.127 km), borrowed 3952 segments (148.021 km)
 
 Selection. 19787 ways (924.495 km) are in the city file; 4684 (333.145
 km) are drawn. Of the 5564 at-grade vehicle ways (356.501 km: a
@@ -126,6 +127,22 @@ way of the same name running the other way (579 sides), and left out
 on the inside of a roundabout (545 sides). On 384 segment sides the
 estimated carriageway itself reaches a building outline; nothing is
 narrowed for that.
+
+Segments and bends (inferred joints). The engine draws each segment as
+its own strip with square ends and mitres a bend only inside a
+segment, so a bend between two segments leaves a wedge with no paving
+on its outside. The 20575 centreline edges are therefore joined into
+9255 segments: 13569 vertices lie inside a segment. Where the two
+sides of a bend keep different footways, both take the narrower and
+the joint is moved onto the straight beside the bend (2380 times);
+where two ways meet at a bend, one of them draws the bend and the
+other's first stretch, at most 2 m, with its own cross-section (1205
+times). A moved joint is a place the survey has no vertex at. Left as
+a joint between two segments: 101 bends sharper than 90 degrees and 37
+bends between two ways with no room for a joint beside them. In all
+161 bends between two segments stay open by 0 m or more at the edge of
+the paving, 75 of them beside a footway (a segment per edge would
+leave 14101 and 9445).
 
 Signals (inferred positions). The city file carries 1016
 traffic-signal nodes, most of them mapped on an approach and not on

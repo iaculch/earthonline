@@ -6,7 +6,8 @@
 //! See `world.rs` for the tile stream, `character.rs` for the walk,
 //! `vehicle.rs` for the car, `camera.rs` for the rigs, `routes.rs` for the
 //! scripted walk and drive the bench and tests run, `walk_route.rs` for a
-//! city's tracked walk route and the kind of surface a walk stands on.
+//! city's tracked walk route and the kind of surface a walk stands on,
+//! `sha256.rs` for the digests that route's NOTICE records.
 
 pub mod camera;
 pub mod character;
@@ -15,6 +16,7 @@ pub mod lift;
 pub mod momentum;
 pub mod player;
 pub mod routes;
+pub mod sha256;
 pub mod street_ground;
 pub mod tuning;
 pub mod vehicle;

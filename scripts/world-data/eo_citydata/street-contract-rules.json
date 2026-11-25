@@ -133,6 +133,12 @@
     "footprintSampleSpacingM": 4.0,
     "insideBuildingsShare": 0.5,
     "twinMinOpposingCos": 0.94,
+    "jointOffBendM": 2.0,
+    "jointMinSpacingSnaps": 2,
+    "jointDecimals": 6,
+    "maxMitredTurnDeg": 90,
+    "countedGapM": 0.01,
+    "runsNote": "For a contract written as runs of edges (streets.py `join_runs`; a city's tracked contract is). jointOffBendM is how far from a bend the joint between two segments with different cross-sections is moved onto the straight beside it, so the bend lies inside one segment. jointMinSpacingSnaps is the least distance, in node snaps of the engine, between such a joint and any vertex of its way. jointDecimals is how many decimals of a metre a joint's point is written with: it must lie on its edge's line, or the two segments it separates would turn there. maxMitredTurnDeg is the sharpest turn a segment is carried through; a sharper bend stays a joint between two segments. countedGapM is the least width of the wedge a bend between two segments leaves open that the build report counts; it changes nothing that is written.",
     "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line, and a way when its share inside building outlines is measured. insideBuildingsShare is the share of a way's samples inside building outlines at which the way is read as running through a building. twinMinOpposingCos is how nearly opposite two one-way carriageways of one name must run (the cosine of the angle between one and the other reversed) for the footway between them to be held back to the other carriageway."
   }
 }

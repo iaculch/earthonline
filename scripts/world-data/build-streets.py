@@ -23,6 +23,15 @@ folder outside public/ and no NOTICE: a scratch build. `--all-ways` (with
 `--out` only) skips the selection and writes a segment for every way of the
 city file, which is what the builder's core gives and no city's contract.
 
+A city's contract is written as RUNS of edges: the edges of a way are joined
+into one segment through every vertex where no other segment ends, so a bend
+lies inside a segment and the engine mitres it (eo_citydata/streets.py
+`join_runs`; the NOTICE counts what was joined and what was left). The
+engine draws each segment as a strip with square ends, so a bend between two
+segments is a wedge with no paving. `--edge-segments` (with `--out` only)
+writes one two-point segment per centreline edge instead, the shape of the
+frozen export, with every such bend left open.
+
 `--city` first checks the city file: its digest must be the one its NOTICE
 records, and the OpenStreetMap extract it names must be the one the city's
 sources lock pins. A city file from another extract, or one edited by hand,
@@ -34,7 +43,8 @@ Which ways get a drawn street is `selection` of the rules file: at-grade
 vehicle streets, with each rule that leaves a way undrawn counted in the
 NOTICE. Bridges and tunnels are never drawn.
 
-`--score-sf` runs the same core, without the selection, on San Francisco's
+`--score-sf` runs the same core, without the selection and with a segment
+per edge, on San Francisco's
 city file read as OpenStreetMap alone, so the result can be scored against
 the frozen contract the engine ships
 (scripts/verify/score-street-contract.py). San Francisco's own contract is
@@ -139,11 +149,13 @@ def notice(city, entry, report, rules, table):
     for field, cells in report["tiers"].items():
         tiers.append(f"  {field:<14} " + ", ".join(f"{tier} {cells[tier]['segments']} segments ({cells[tier]['km']} km)" for tier in streets.TIERS if tier in cells))
     topo = report["topology"]
+    runs, bends = report["runs"], report["openBends"]
+    joined = runs["counts"]
     corridor = sel.get("corridor")
     moved = report["signalMoveMetres"]
     paragraphs = [
-        wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets of {common.rel(city.file('city.json.gz'))}, cut into one segment "
-             f"per centreline edge, each with a cross-section, in local metres (x east, z south, {city.id}-frame-south-v1) for the extent lat {min_lat}..{max_lat}, "
+        wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets of {common.rel(city.file('city.json.gz'))}, as centreline segments "
+             f"(runs of a way's edges), each with a cross-section, in local metres (x east, z south, {city.id}-frame-south-v1) for the extent lat {min_lat}..{max_lat}, "
              f"lon {min_lon}..{max_lon}. The derived database is offered under the ODbL 1.0. Any public use must keep the attribution above and share derivative "
              "databases under the ODbL. No contributor name, user id or changeset of the extract is read or kept."),
         "Inputs, all tracked (the extract above is read only through the city file\nbuilt from it):\n"
@@ -174,6 +186,17 @@ def notice(city, entry, report, rules, table):
              f"running the other way ({topo.get('footway sides held back to the other carriageway of a dual road', 0)} sides), and left out on the inside of a roundabout "
              f"({topo.get('footway sides left out inside a roundabout', 0)} sides). On {topo.get('segment sides whose carriageway meets a building outline', 0)} segment sides the estimated "
              "carriageway itself reaches a building outline; nothing is narrowed for that."),
+        wrap(f"Segments and bends (inferred joints). The engine draws each segment as its own strip with square ends and mitres a bend only inside a segment, so a "
+             f"bend between two segments leaves a wedge with no paving on its outside. The {runs['edgePieces']} centreline edges are therefore joined into "
+             f"{runs['segments']} segments: {joined.get('bends inside a segment', 0)} vertices lie inside a segment. Where the two sides of a bend keep different footways, "
+             f"both take the narrower and the joint is moved onto the straight beside the bend ({joined.get('joints within a way moved off a bend', 0)} times); where two "
+             f"ways meet at a bend, one of them draws the bend and the other's first stretch, at most {common.num(rules.joins['jointOffBendM'])} m, with its own cross-section "
+             f"({joined.get('joints between two ways moved off a bend', 0)} times). A moved joint is a place the survey has no vertex at. Left as a joint between two "
+             f"segments: {joined.get('bends sharper than the limit, left at a joint', 0)} bends sharper than {common.num(rules.joins['maxMitredTurnDeg'])} degrees and "
+             f"{joined.get('bends between two ways left at a joint (no edge beside it has room for a joint)', 0)} bends between two ways with no room for a joint beside them. "
+             f"In all {bends['bendsBetweenTwoSegments']} bends between two segments stay open by {common.num(rules.joins['countedGapM'])} m or more at the edge of the paving, "
+             f"{bends['ofThemWithAFootway']} of them beside a footway (a segment per edge would leave {report['openBendsPerEdge']['bendsBetweenTwoSegments']} and "
+             f"{report['openBendsPerEdge']['ofThemWithAFootway']})."),
         wrap(f"Signals (inferred positions). The city file carries {c['signalsInCityFile']} traffic-signal nodes, most of them mapped on an approach and not on the junction. "
              "Each is given to the nearest vertex where three or more drawn segment ends meet, within the simulation's own junction distance: "
              f"{topo.get('signals on their junction vertex (survey)', 0)} already lie on such a vertex (resolved, survey), {topo.get('signals moved onto a junction vertex (inferred)', 0)} "
@@ -203,9 +226,10 @@ def main():
     where.add_argument("--write", action="store_true", help="write the city's tracked contract and its NOTICE (with --city)")
     ap.add_argument("--all-ways", action="store_true", help="with --out: no selection, a segment for every way of the city file")
     ap.add_argument("--no-footprint-clamp", action="store_true", help="with --out: leave every footway at its table width, even into a building")
+    ap.add_argument("--edge-segments", action="store_true", help="with --out: one two-point segment per centreline edge, every bend between two left open")
     args = ap.parse_args()
     try:
-        if args.write and (args.score_sf or args.all_ways or args.no_footprint_clamp):
+        if args.write and (args.score_sf or args.all_ways or args.no_footprint_clamp or args.edge_segments):
             raise common.BuildError("--write builds a city's tracked contract: it takes --city and no variant")
         public = os.path.join(common.REPO_ROOT, "public")
         if args.out:
@@ -234,7 +258,11 @@ def main():
         inputs["standardsTable"] = {"file": common.rel(table.path), "sha256": table.sha256}
         inputs["rules"] = {"file": common.rel(rules.path), "sha256": rules.sha256}
         inputs["streetOptions"] = {"file": rules.options_file, "sha256": rules.options_sha256}
-        contract, report = streets.build(source, rules, table, clamp=not args.no_footprint_clamp)
+        runs = not (args.score_sf or args.edge_segments)
+        contract, report = streets.build(source, rules, table, clamp=not args.no_footprint_clamp, runs=runs)
+        if runs:
+            # what a segment per edge would leave open, for the NOTICE's comparison.
+            report["openBendsPerEdge"] = streets.build(source, rules, table, clamp=not args.no_footprint_clamp)[1]["openBends"]
         packed, raw = streets.contract_bytes(contract)
         name = f"{source['city']}-street-city"
         report["producedBy"] = SCRIPT
@@ -255,6 +283,13 @@ def main():
               f"{c['crossingNodes']} crossing nodes; identities held on {report['identities']['checkedSegments']} segments")
         for what, n in report["topology"].items():
             print(f"  {what}: {n}")
+        if runs:
+            print(f"  runs: {report['runs']['edgePieces']} centreline edges joined into {report['runs']['segments']} segments")
+            for what, n in report["runs"]["counts"].items():
+                print(f"  runs: {what}: {n}")
+        bends = report["openBends"]
+        print(f"  bends between two segments left open: {bends['bendsBetweenTwoSegments']}, {bends['ofThemWithAFootway']} of them beside a footway"
+              + (f" (a segment per edge would leave {report['openBendsPerEdge']['bendsBetweenTwoSegments']} and {report['openBendsPerEdge']['ofThemWithAFootway']})" if runs else ""))
         if selection is not None:
             d, whole = selection["drawn"], selection["cityFile"]
             print(f"  drawn: {d['ways']} of {whole['ways']} ways, {d['km']} of {whole['km']} km; at-grade vehicle ways {d['atGradeVehicleWays']} of {whole['atGradeVehicleWays']} "
