@@ -1182,6 +1182,8 @@ pub fn load_with(streets: bool, structures: Option<eo_structures::StructureOptio
     // a city without drawn streets: no lane on a bridge or tunnel way nobody
     // built (as eo-app's own simulation; nothing for San Francisco).
     s.without_unbuilt_structures(&paths.city);
+    // a city on a contract of its own, with its streets drawn: no lane on a way the contract does not draw.
+    s.without_undrawn_ways_of(&paths, g.streets)?;
     Ok((Arc::new(g), Arc::new(s)))
 }
 

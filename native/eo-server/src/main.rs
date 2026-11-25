@@ -81,7 +81,7 @@ impl Flags {
     /// by a server started with the very same switches. `main` says so once
     /// ([`structures_off_line`]).
     fn structures(&self) -> Option<eo_structures::StructureOptions> {
-        if !eo_data::city::has(eo_data::city::Pack::StreetContract) {
+        if !eo_data::city::structures_built() {
             return None;
         }
         self.structures_asked().then(|| eo_structures::StructureOptions { tunnels: self.switch("--tunnels", "--no-tunnels", false) })
@@ -96,7 +96,7 @@ impl Flags {
 /// city without a drawn-street contract, in eo-app's own words (its
 /// `structures_off_line`). None for a city with the contract.
 fn structures_off_line(city: &eo_data::CityId, asked: bool) -> Option<String> {
-    (asked && !city.has(eo_data::city::Pack::StreetContract)).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
+    (asked && !city.structures_built()).then(|| format!("city: {city} has no street world: --structures and --tunnels are off"))
 }
 
 fn out_dir(f: &Flags) -> std::path::PathBuf {
