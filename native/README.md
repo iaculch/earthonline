@@ -1119,6 +1119,99 @@ record of a drawn way keeps its traffic. With `--no-streets` the ribbons are bac
 every way keeps its traffic. San Francisco and a city without a contract
 are not touched, and no file is read for them.
 
+**Building a city's contract.** San Francisco's contract is a frozen
+export whose exporter is gone, so a contract for another city is written
+from that city's city file by
+[`scripts/world-data/build-streets.py`](../scripts/world-data/build-streets.py)
+(`eo_citydata/streets.py`; Python 3 standard library, run with `-I`):
+
+```sh
+python3 -I scripts/world-data/build-streets.py --city sydney --out <folder>   # <id>-street-city.json.gz and a build report
+python3 -I scripts/world-data/build-streets.py --score-sf --out <folder>      # the same rules on San Francisco's city file
+python3 -I scripts/verify/score-street-contract.py <built> eo-street/data/street-city.json.gz --json <out.json>
+cargo run --release -p eo-structures --example street_contract_check -- <built> eo-street/data/street-city.json.gz
+python3 -I -m unittest discover -s scripts/world-data/tests
+```
+
+It writes into the folder it is given and refuses one under `public/`: a
+city's tracked contract file and its NOTICE are not written yet, and Sydney
+still has no contract. `--city` checks the city file against the digest its
+NOTICE records and the extract it names against the city's sources lock
+before reading it. Two runs give the same bytes.
+
+Every edge of every way is one two-point segment with the 30 keys the
+frozen file has; keys are unique and the file is sorted by them. A value
+comes from one of three tiers, which the build report counts by segment
+and by kilometre:
+
+| Tier | What | Where from |
+| --- | --- | --- |
+| survey | lanes, one-way, maxspeed, sidewalk, parking and cycleway sides, a footway's width | The way's own OpenStreetMap tags in the city file |
+| borrowed | every width and every default speed | An entry of the street-standards table, named by id in `eo_citydata/street-contract-rules.json` (for Sydney the California table, under the one "jurisdiction table not yet authored" record) |
+| INFERRED | the lane count of an untagged way, a footway on an untagged street, a class's street type, an unstated parking orientation, a footway held back to the building line, a signal moved onto its junction, the width of a way that carries no traffic and has no width tag | A rule of the builder, where the survey says nothing |
+
+So **a kerb-to-kerb width is an estimate**, lanes times the table's lane
+width plus the tagged bands, never a measured carriageway. There is no
+street dimension in the builder's Python: a test reads its tokens and
+allows a few structural integers only. The rules file holds the table ids,
+the class rules and, under `mirrors`, the engine constants the builder has
+to repeat (the speed parser's units, the State-route lane rule, the
+simulation's untagged lane count and its signal-to-junction distance);
+`tests/test_streets.py` asks the engine itself for each
+(`cargo run -p eo-data --example street_standards_probe`) over every
+table id, highway class and maxspeed of both city files and fails on a
+difference, or on a vehicle class the engine knows and the rules do not.
+The node snap, the narrowest drawn footway and the unpaved classes are
+read from `eo-street/data/street-options.json` at build time.
+
+What the builder does that the frozen file does not:
+
+- **Lanes are the simulation's.** The `lanes` tag, else two on a two-way
+  way and one on a one-way way, a two-way way carrying (n + 1) / 2 forward
+  and at least one back (`eo_sim::native`), so the drawn lanes are the
+  driven ones. The frozen file draws one shared lane on a narrow two-way
+  way; `lanes:forward`, `lanes:backward` and centre turn lanes are not
+  read.
+- **Ends are not moved.** A way's vertices stay where the city file has
+  them. Where two paved ways cross, or one ends on another's edge, with no
+  vertex in common, both are cut at one point (an existing vertex within
+  the node snap, else one computed point given to both), because the
+  street plan joins segment ends only.
+- **No street is upgraded.** A class has one street type; `alley` is never
+  inferred.
+- **Sides.** `sl`, `pl`, `cl`, `shl` are the negative-lateral side, which
+  is OpenStreetMap's right of the way's direction; the frozen file is the
+  same.
+- **Signals.** One junction record per vertex where three or more paved
+  segment ends meet and a signal lies on it or within the simulation's
+  junction distance; a signal moved there is inferred, one with no such
+  vertex is left out.
+- **Footways stop at buildings.** A footway is no wider than the ground
+  between the kerb and the nearest building outline of the city file,
+  sampled along each segment (`--no-footprint-clamp` leaves the table
+  width).
+- **Angled parking** has no depth in the table and gets no band; a
+  one-way way whose `cycleway` tag names no side gets none either. Both are
+  counted.
+
+Measured against the frozen file (the builder on San Francisco's city
+file read as OpenStreetMap alone, without the city's street survey, which
+Sydney has nothing like): 90,539 of its 90,541 edges are built; 87 % of its
+segments have a built segment on the same edge with both ends within 1 m
+(95 % within 3 m). Over its 40,453 vehicle-class segments: class, name,
+separation and maxspeed tag 100 %, one-way 98.9 %, footway presence by side
+95 %, cycle presence 96 %, parking presence 61 % (the frozen file took
+parking from the city's census), lane count 66 % (86 % on the street
+classes; 21 % on service ways, the shared-lane difference above), and
+**kerb-to-kerb width exactly equal on 29 %**, footway widths on 34 % (3 %
+on the street classes: the frozen widths are not the table's). Through the
+engine's loader and `build_plan` the built file gives 43,870 paved
+stretches, 14,864 nodes and 1,642 signalised nodes against the frozen
+file's 38,824, 10,521 and 1,073. The scorer has no pass mark and nothing
+was tuned to these numbers; they say how far an OpenStreetMap-only
+contract is from a surveyed one. The loader check loads and plans; it
+draws nothing, and none of this says how a built street looks.
+
 The title, the Start tile, the HUD objective and the pause map's plate name
 the city (`eo_data::city::display_name`). The title's credit line starts
 with the city's own map-data credit (`eo_data::CityId::map_credit`): San
@@ -1271,10 +1364,15 @@ first boot; each item names what it waits for.
 - **Drawn streets.** A drawn-street contract for Sydney, built from the
   city file's roads, its separately mapped sidewalks and crossings and its
   signal nodes, sized from the standards table. The seam it loads through
-  is in place ("Where a city's drawn streets come from" above): the file
-  is `public/data/sydney/sydney-street-city.json.gz`, and Sydney's
-  definition names it (`StreetContract::CityFile`) once the builder and the
-  file exist; until then Sydney has no contract. The `StreetContract` pack
+  is in place ("Where a city's drawn streets come from" above), and so is
+  the builder ("Building a city's contract"), which so far writes only
+  into a folder it is given: which ways of Sydney are left undrawn (its
+  bridge and tunnel ways, ways inside buildings, the pedestrian streets
+  until they can be drawn without paint or parking) is not decided in it,
+  and it writes every way. The file is
+  `public/data/sydney/sydney-street-city.json.gz`, and Sydney's
+  definition names it (`StreetContract::CityFile`) once the file and its
+  NOTICE exist; until then Sydney has no contract. The `StreetContract` pack
   stays San Francisco's export. A change to eo-street or eo-kit source
   changes San Francisco's cache keys and recooks its cache: ask the owner
   first. Turning Sydney's streets on moves its kit tile key and with it
