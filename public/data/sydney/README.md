@@ -359,15 +359,29 @@ What is in it, and what is not:
 - **Widths are estimates.** A kerb-to-kerb width is the way's lanes (its
   `lanes` tag, else the simulation's count for an untagged way) times a lane
   width of the standards table, plus the parking and cycle bands its tags
-  name. No carriageway was measured. The table is California's, read under
+  name. No carriageway was measured. A two-way way tagged `lanes=1` is
+  written with two lanes, as the simulation drives it: 539 segments of 155
+  ways (12.4 km), whose lane count is counted as inferred, not survey. The table is California's, read under
   the one "jurisdiction table not yet authored" record; a trunk or motorway
   class takes California's State-route lane width because the engine's rule
   reads the class.
 - **Footways are inferred where untagged**, and every footway is held back
   to the nearest building outline, to the other carriageway of a dual road
   (a one-way way of the same name running the other way), and left out on
-  the inside of a roundabout. Where the estimated carriageway itself reaches
-  a building outline nothing is narrowed; the NOTICE counts those sides.
+  the inside of a roundabout. A held-back footway is as wide as the ground
+  the estimate leaves: 3,007 segment sides carry a width that is no table
+  entry and no surveyed value (0.5 m to 4.57 m), which no recorded
+  deviation names; the owner has not decided whether they stand.
+- **The estimates run into buildings and into each other, and nothing is
+  narrowed for it.** The builder measures every segment side of the written
+  file, footway or none: the estimated kerb line is inside a building
+  outline on 16.1 km of the 333.1 km drawn (1,224 sides of 969 segments;
+  0.32 km in the walk corridor), 12.0 km of it on service ways; and the
+  carriageways of two different ways overlap by more than 0.5 m on 12.6 km
+  where the ways share no vertex (the halves of dual roads, ramps beside a
+  carriageway; 0.97 km in the corridor), 2.5 km far from a shared vertex and
+  5.6 km at one. The NOTICE has the figures by class, the worst ways and
+  pairs, and how each is measured.
 - **Signals are moved.** Most signal nodes are mapped on an approach. Each
   is given to the nearest vertex where three or more drawn segment ends
   meet, within the simulation's junction distance; a junction record's
