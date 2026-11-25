@@ -997,8 +997,10 @@ pub fn load_world(args: &Args) -> Result<World> {
         Some(j) => Some(j.join().map_err(|_| anyhow::anyhow!("street world thread panicked"))??),
         None => None,
     };
-    // the grade-separated roads over the street world (`--structures`), built beside the rest of the load.
-    let mut structures_job = street_world.as_ref().and_then(|sw| structures::spawn(args.structures, sw, &city, &standards));
+    // the grade-separated roads over the street world (`--structures`), built beside the rest of the load:
+    // only for a city whose structures can be built (`structures_built`: the exported contract). A city
+    // with a street world from its own contract file builds none, as `structures_off_line` says.
+    let mut structures_job = street_world.as_ref().and_then(|sw| structures::spawn(args.structures.filter(|_| paths.city.structures_built()), sw, &city, &standards));
     // with them the street is built again with their joins (stage A6:
     // junction legs, capped, raised and lowered stubs): that street world is
     // the one everything below stands on (street tiles, kit floors, terrain
