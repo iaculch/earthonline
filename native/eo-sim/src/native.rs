@@ -639,6 +639,55 @@ impl NativeSource {
         Some(n)
     }
 
+    /// Leave out the ways a city's own drawn-street contract does not draw.
+    /// `drawn`: the way ids of the contract's segments
+    /// (`eo_data::street_contract::drawn_way_ids`). Once a street world
+    /// exists nothing draws a ribbon for a way without a segment, so a lane
+    /// on one would carry cars over bare terrain, through whatever stands
+    /// there; those ways are dropped (`without_roads`) and the drawn streets
+    /// they met end there. A way the level table lists (`with_levels`: a
+    /// structure somebody built) is kept, so call this after `with_levels`.
+    ///
+    /// None, and nothing touched, when `drawn` is None: the exported
+    /// contract (San Francisco keeps every lane it has always had) and a
+    /// city without a contract (its ways are ribbons, and
+    /// `without_unbuilt_structures` is its rule). Otherwise the number of
+    /// ways dropped.
+    pub fn without_undrawn_ways(&mut self, drawn: Option<&std::collections::BTreeSet<String>>) -> Option<usize> {
+        let drawn = drawn?;
+        let levels = std::mem::take(&mut self.levels);
+        let n = self.without_roads(|r| !drawn.contains(&r.id) && !levels.contains_key(&r.id));
+        self.levels = levels;
+        Some(n)
+    }
+
+    /// `without_undrawn_ways` for the city `paths` names, by its own
+    /// definition (`CityId::street_contract`), in a world whose streets are
+    /// drawn (`streets`). With `streets` off (`--no-streets`) the city draws
+    /// every way as a ribbon again and every way keeps its traffic: None,
+    /// and no file read. The contract file is read only for a city that has
+    /// one of its own, and what was dropped is said once per process on
+    /// stderr. An unreadable contract file is an error: the street world of
+    /// such a city fails to load on the same file.
+    ///
+    /// Every holder of a source calls it beside
+    /// `without_unbuilt_structures` (eo-app's own simulation, its `--connect
+    /// local` server and its props' signal junctions, eo-server,
+    /// `sim_bench`), so they all build the same network.
+    pub fn without_undrawn_ways_of(&mut self, paths: &eo_data::DataPaths, streets: bool) -> anyhow::Result<Option<usize>> {
+        if !streets {
+            return Ok(None);
+        }
+        let drawn = eo_data::street_contract::drawn_way_ids(paths)?;
+        let before = self.roads.len();
+        let n = self.without_undrawn_ways(drawn.as_ref());
+        if let Some(n) = n {
+            static SAID: std::sync::Once = std::sync::Once::new();
+            SAID.call_once(|| eprintln!("sim: city {} draws {} of its {before} vehicle ways as streets: {n} undrawn ways carry no traffic", paths.city, before - n));
+        }
+        Ok(n)
+    }
+
     /// The directed runs of the vehicle ways named in `names`: every way split
     /// into its directions of travel (one-way tags respected), joined end to
     /// start where they share a vertex, the straightest continuation first;

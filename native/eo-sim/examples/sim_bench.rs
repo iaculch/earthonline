@@ -79,6 +79,8 @@ fn main() -> anyhow::Result<()> {
     // a city without drawn streets runs no traffic on its unbuilt bridge and
     // tunnel ways (as the game and the server; nothing for San Francisco).
     source.without_unbuilt_structures(&paths.city);
+    // nor on a way its own drawn-street contract does not draw (nothing for San Francisco).
+    source.without_undrawn_ways_of(&paths, true)?;
     println!("native source: {} vehicle ways, loaded in {:.2} s", source.road_count(), t0.elapsed().as_secs_f64());
 
     // Foci: signalised junctions spread over the city, at least 900 m apart, deterministic.
