@@ -15,6 +15,9 @@ For the city's folder `public/data/<id>/` this checks, and changes nothing:
     `<file> (sha256 <digest>)`) is that file's, where the file is in the
     repository;
   * every data file of the folder has a NOTICE;
+  * where the city has a tracked walk route (`native/shots/<id>-walk.json`,
+    a built file derived from the city's data and kept beside the shot
+    lists), it has a NOTICE beside it, checked the same way;
   * where the city has a sources lock
     (`scripts/world-data/cities/<id>.sources.lock.json`): every `Source
     sha256` of a NOTICE is a digest the lock pins, and every raw input that
@@ -263,6 +266,15 @@ def main():
         if os.path.isfile(path) and not name.endswith(".NOTICE.txt") and not name.endswith(".md") and not name.startswith("."):
             if os.path.normpath(path) not in covered:
                 report.fail(f"{rel(path)}: no NOTICE records its digest")
+    # the city's tracked walk route, where it has one: a built file outside the data folder, with a NOTICE of the same form.
+    route = os.path.join(REPO_ROOT, "native", "shots", f"{args.city}-walk.json")
+    route_notice = os.path.join(REPO_ROOT, "native", "shots", f"{args.city}-walk.NOTICE.txt")
+    if os.path.isfile(route_notice):
+        notices.append(route_notice)
+        if check_notice(route_notice, lock_digests, report) is None or not os.path.isfile(route):
+            report.fail(f"{rel(route_notice)}: {rel(route)} is not beside it")
+    elif os.path.isfile(route):
+        report.fail(f"{rel(route)}: no NOTICE records its digest")
     subfolders = sorted(n for n in os.listdir(folder) if os.path.isdir(os.path.join(folder, n)))
     if subfolders:
         report.note(f"{rel(folder)}: subfolder(s) {', '.join(subfolders)} are checked only where they hold a NOTICE of this form")
