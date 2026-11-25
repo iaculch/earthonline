@@ -282,8 +282,10 @@ entry of the street-standards table, or INFERRED by a formula of
 `scripts/world-data/eo_citydata/landmark-rules.json` whose constants are
 tags, measurements of cleared geometry, table ids or structural integers;
 nothing is a survey, and what a rule cannot give is left out and counted.
-Nothing reads them yet; they will be read only behind the opt-in
-`--city-landmarks`, off by default
+They are read only behind the opt-in `--city-landmarks`, off by
+default: the harbour bridge is built from the landmarks file's `bridge`
+(native/README.md, "The harbour bridge"), and nothing else of either
+file is read yet
 ([public/data/sydney/README.md](../public/data/sydney/README.md),
 "Landmarks and structures").
 
