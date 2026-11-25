@@ -2,8 +2,8 @@
 //! (`public/data/sydney/sydney-street-city.json.gz`, written by
 //! `scripts/world-data/build-streets.py --city sydney --write`) against
 //! Sydney's city file, read by path. No city is resolved here: the file is
-//! data, whichever city this process runs, and Sydney's definition does not
-//! name it yet (`CityId::street_contract` is still None for Sydney).
+//! data, whichever city this process runs. It is the file Sydney's
+//! definition names (`CityId::street_contract`).
 //!
 //! What is held: every segment names a way of the city file (`sid`, through
 //! `street_contract::way_of_street_id` and `sim_source::way_of_road_id`), a

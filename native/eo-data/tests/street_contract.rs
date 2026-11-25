@@ -42,12 +42,12 @@ fn san_franciscos_contract_is_the_frozen_export() {
     assert_eq!(drawn_way_ids_of(&paths, Some(StreetContract::Exported)).unwrap(), None);
 }
 
-/// Sydney (for now), the generated fixture and a city this build does not
-/// define have no contract: no drawn streets, no structures, no file named,
-/// no way left out. The pack lists are as they were.
+/// The generated fixture and a city this build does not define have no
+/// contract: no drawn streets, no structures, no file named, no way left
+/// out. The pack lists are as they were.
 #[test]
 fn a_city_without_a_contract_draws_no_streets() {
-    for id in [city::SYDNEY, fixture::CITY_ID, "testville"] {
+    for id in [fixture::CITY_ID, "testville"] {
         let c = CityId::parse(id).unwrap();
         assert_eq!(c.street_contract(), None, "{id}");
         assert!(!c.drawn_streets() && !c.structures_built(), "{id}");
@@ -57,6 +57,31 @@ fn a_city_without_a_contract_draws_no_streets() {
     }
     assert!(city::SYDNEY_PACKS.is_empty());
     assert!(Pack::ALL.contains(&Pack::StreetContract) && CityId::sf().packs() == Pack::ALL);
+}
+
+/// Sydney's contract is the file of its own data folder: its streets are
+/// drawn, no grade-separated road is built over them, the file is named
+/// from Sydney's folder and never San Francisco's, and the ways it draws
+/// are read from it. Sydney still holds no content pack: the
+/// `StreetContract` pack means the frozen export alone.
+#[test]
+fn sydneys_contract_is_the_file_of_its_own_folder() {
+    let c = CityId::parse(city::SYDNEY).unwrap();
+    assert_eq!(c.street_contract(), Some(StreetContract::CityFile(city::STREET_CONTRACT_KIND)));
+    assert!(c.drawn_streets() && !c.structures_built());
+    assert!(!c.has(Pack::StreetContract) && c.packs().is_empty());
+    // named without reading anything.
+    let nowhere = DataPaths { repo_root: PathBuf::from("/nowhere"), city: c.clone() };
+    let (rel, file) = nowhere.street_contract_file().unwrap();
+    assert_eq!(rel, "public/data/sydney/sydney-street-city.json.gz");
+    assert_eq!(file, PathBuf::from("/nowhere/public/data/sydney/sydney-street-city.json.gz"));
+    assert!(!rel.contains("/sf/") && !rel.contains("eo-street"));
+    // the tracked file: the ways it draws, as the simulation's rule reads them.
+    let root = DataPaths::discover_root().unwrap();
+    let paths = DataPaths::for_city(&root, city::SYDNEY).unwrap();
+    let ids = drawn_way_ids(&paths).unwrap().expect("Sydney's contract is a city file");
+    assert!(!ids.is_empty());
+    assert_eq!(ids, drawn_way_ids_in(&paths.street_contract_file().unwrap().1).unwrap());
 }
 
 /// A city's own contract file is named from its own folder, never San

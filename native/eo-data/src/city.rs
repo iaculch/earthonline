@@ -141,14 +141,19 @@ impl CityId {
     /// ([`StreetContract`]): San Francisco's is the frozen export beside
     /// eo-street (`Pack::StreetContract`, which keeps meaning that file and
     /// no other); a city this build gives a contract file of its own names
-    /// it here; None for every other city (Sydney for now, the generated
-    /// fixture, a city in a temporary root), which draws no streets, the
-    /// state `--no-streets` gives. A later city gets its contract here.
+    /// it here: Sydney's is `public/data/sydney/sydney-street-city.json.gz`,
+    /// built from its city file (`scripts/world-data/build-streets.py`);
+    /// None for every other city (the generated fixture, a city in a
+    /// temporary root), which draws no streets, the state `--no-streets`
+    /// gives. A later city gets its contract here.
     pub fn street_contract(&self) -> Option<StreetContract> {
         if self.has(Pack::StreetContract) {
             return Some(StreetContract::Exported);
         }
-        None
+        match self.0.as_str() {
+            SYDNEY => Some(StreetContract::CityFile(STREET_CONTRACT_KIND)),
+            _ => None,
+        }
     }
 
     /// Whether the city has a drawn-street contract of either kind
