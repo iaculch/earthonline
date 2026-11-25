@@ -62,6 +62,8 @@ SCRIPT = "scripts/world-data/build-streets.py"
 SF_CITY_FILE = "public/data/sf/sf-city.json.gz"
 OUTPUT_LINE = re.compile(r"^Output sha256:\s+([0-9a-f]{64})\b", re.M)
 RULE_INDENT = "          "
+PERCENT = 100
+ORIGIN_WORDS = {"tag": "the way's lanes tag", "untagged": "no lanes tag (the untagged count)", "tag-not-written": "a lanes tag not written"}
 
 
 def read_city_file(path):
@@ -114,6 +116,15 @@ def wrap(text, indent=""):
     return "\n".join(textwrap.wrap(text, initial_indent=indent, subsequent_indent=indent, break_long_words=False, break_on_hyphens=False))
 
 
+def share(part, whole):
+    """`part` of `whole` as a percentage with one decimal."""
+    return f"{round(PERCENT * part / whole, 1)}%" if whole else "none drawn"
+
+
+def pair_list(rows, key):
+    return "; ".join(f"{' / '.join(n or 'unnamed' for n in r['names'])} (ways {', '.join(r['ways'])}) {r[key]} m" for r in rows) or "none"
+
+
 def notice(city, entry, report, rules, table):
     """The contract's NOTICE: what verify-city-data.py checks (the output
     digests, the source digest the lock pins, the digest of every tracked
@@ -142,6 +153,10 @@ def notice(city, entry, report, rules, table):
     corridor = sel.get("corridor")
     moved = report["signalMoveMetres"]
     nw = report["lanesTagNotWritten"]
+    off, tol = report["footwaysOffTheTable"], report["measures"]["tolerances"]
+    ab, ac = report["measures"]["againstBuildings"], report["measures"]["againstCarriageways"]
+    below = report["measures"].get("againstBuildingsCountingOutlinesBelowGround")
+    apart = [r for r in ac["pairs"] if r["kind"] != "atSharedVertex"]
     paragraphs = [
         wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets of {common.rel(city.file('city.json.gz'))}, cut into one segment "
              f"per centreline edge, each with a cross-section, in local metres (x east, z south, {city.id}-frame-south-v1) for the extent lat {min_lat}..{max_lat}, "
@@ -178,8 +193,42 @@ def notice(city, entry, report, rules, table):
         wrap(f"Footways (inferred). A footway is held back to the nearest building outline of the city file ({topo.get('footway sides held back to a building', 0)} segment sides; "
              f"{topo.get('footway sides with no room before a building', 0)} with no room left, written as none), to the other carriageway of a dual road, a one-way way of the same name "
              f"running the other way ({topo.get('footway sides held back to the other carriageway of a dual road', 0)} sides), and left out on the inside of a roundabout "
-             f"({topo.get('footway sides left out inside a roundabout', 0)} sides). On {topo.get('segment sides whose carriageway meets a building outline', 0)} segment sides the estimated "
-             "carriageway itself reaches a building outline; nothing is narrowed for that."),
+             f"({topo.get('footway sides left out inside a roundabout', 0)} sides). On {topo.get('segment sides whose carriageway meets a building outline', 0)} of the sides this rule "
+             "tests the estimated carriageway itself reaches a building outline; the rule tests only a side that has a footway, so that is no count of carriageways "
+             "against buildings: every side is measured under 'Carriageways against buildings' below."),
+        wrap(f"Footway widths in no table. A held-back footway is as wide as the ground the estimate leaves it, so {off['segmentSides']} segment sides carry a footway width that is "
+             f"no entry of the table and no surveyed value: {off['distinctWidths']} distinct widths from {off['narrowestM']} m (the narrowest the engine draws) to {off['widestM']} m, "
+             f"where the table's footway widths read here are {', '.join(str(v) for v in off['tableWidthsM'])} m. They are the builder's inference, and the one "
+             "'jurisdiction table not yet authored' record of native/eo-data/src/standards.rs, which borrows the table whole, does not name them.") if off["segmentSides"] else None,
+        wrap("Carriageways against buildings (measured; nothing is narrowed or moved for it). Every written segment is sampled every "
+             f"{tol['sampleSpacingM']} m of its centreline, on both sides, whether or not it has a footway. The estimated kerb line (the centreline plus or minus half of `w`) is "
+             f"inside a building outline on {ab['all']['segmentSides']} segment sides of {ab['all']['segments']} segments: {ab['all']['kerbLineInsideKm']} km of the "
+             f"{ab['all']['drawnKm']} km drawn ({share(ab['all']['kerbLineInsideKm'], ab['all']['drawnKm'])}). The carriageway is {tol['deepInsideM']} m or more inside one on "
+             f"{ab['all']['insideByDeepOrMoreKm']} km and the centreline itself on {ab['all']['centrelineInsideKm']} km."
+             + (f" In the walk corridor: {ab['corridor']['segmentSides']} sides of {ab['corridor']['segments']} segments, {ab['corridor']['kerbLineInsideKm']} km of "
+                f"{ab['corridor']['drawnKm']} km ({share(ab['corridor']['kerbLineInsideKm'], ab['corridor']['drawnKm'])}), {ab['corridor']['insideByDeepOrMoreKm']} km at "
+                f"{tol['deepInsideM']} m or more, {ab['corridor']['centrelineInsideKm']} km of centreline." if "corridor" in ab else "")
+             + " By where the lane count, and so the width, comes from (kerb line inside, of the length drawn): "
+             + "; ".join(f"{ORIGIN_WORDS[o]} {row['kerbLineInsideKm']} of {row['drawnKm']} km ({share(row['kerbLineInsideKm'], row['drawnKm'])})" for o, row in ab["byLanesOrigin"].items())
+             + ". By class: " + "; ".join(f"{hw} {row['kerbLineInsideKm']} of {row['drawnKm']} km" for hw, row in ab["byClass"].items() if row["kerbLineInsideKm"])
+             + ". The ways with most of it: "
+             + "; ".join(f"{w['name'] or 'unnamed'} (way {w['way']}) {w['kerbLineInsideMetres']} of {w['drawnMetres']} m" for w in ab["ways"][:tol["noticeWorst"]]) + "."
+             + (f" The {below['outlinesBelowGround']} building outlines below ground are not counted; with them the kerb line is inside an outline on "
+                f"{below['all']['kerbLineInsideKm']} km ({below['all']['segmentSides']} sides of {below['all']['segments']} segments)"
+                + (f", {below['corridor']['kerbLineInsideKm']} km of it in the walk corridor, where the centreline is then inside one on {below['corridor']['centrelineInsideKm']} km"
+                   if "corridor" in below else "") + "." if below else "")),
+        wrap("Carriageways against each other (measured; nothing is narrowed or moved for it). At the same samples, a segment of another way that runs nearly parallel (cosine "
+             f"{tol['parallelMinCos']} or more, either direction) and whose kerb-to-kerb band overlaps this one's by more than {tol['overlapMinM']} m. Counted from both "
+             f"ways: {ac['all']['noSharedVertex']} km where the two ways share no vertex (the two halves of a dual road; a ramp beside a carriageway), "
+             f"{ac['all']['beyondSharedVertex']} km more than {tol['junctionReachM']} m from a vertex they share, and {ac['all']['atSharedVertex']} km within that distance of one "
+             "(two streets meeting)."
+             + (f" In the walk corridor: {ac['corridor']['noSharedVertex']} km, {ac['corridor']['beyondSharedVertex']} km and {ac['corridor']['atSharedVertex']} km." if "corridor" in ac else "")
+             + " By class, with no shared vertex or far from one: "
+             + "; ".join(f"{hw} {round(row['noSharedVertex'] + row['beyondSharedVertex'], rules.contract['metresDecimals'])} km" for hw, row in ac["byClass"].items() if row["noSharedVertex"] + row["beyondSharedVertex"])
+             + ". A way of a ramp class carries California's ramp shoulders on both sides and a way of a trunk or motorway class its State-route lane width; how "
+             "much of the overlap either accounts for was not measured. The largest pairs away from a shared vertex: " + pair_list(apart[:tol["noticeWorst"]], "allMetres")
+             + (". In the walk corridor: " + pair_list(sorted((r for r in apart if r["corridorMetres"]), key=lambda r: -r["corridorMetres"])[:tol["noticeWorst"]], "corridorMetres")
+                if "corridor" in ac else "") + "."),
         wrap(f"Signals (inferred positions). The city file carries {c['signalsInCityFile']} traffic-signal nodes, most of them mapped on an approach and not on the junction. "
              "Each is given to the nearest vertex where three or more drawn segment ends meet, within the simulation's own junction distance: "
              f"{topo.get('signals on their junction vertex (survey)', 0)} already lie on such a vertex (resolved, survey), {topo.get('signals moved onto a junction vertex (inferred)', 0)} "
@@ -196,7 +245,7 @@ def notice(city, entry, report, rules, table):
         f"{SCRIPT} ({rules.contract['version']}, rules {rules.doc['version']}), from {common.rel(city.file('city.json.gz'))}",
         [("Output sha256", f"{out['sha256']} ({out['file']}, {out['bytes']} bytes)"),
          ("JSON sha256", f"{out['jsonSha256']} (the JSON inside, {out['jsonBytes']} bytes)")],
-        paragraphs)
+        [p for p in paragraphs if p is not None])
 
 
 def main():
@@ -242,6 +291,14 @@ def main():
         inputs["streetOptions"] = {"file": rules.options_file, "sha256": rules.options_sha256}
         contract, report = streets.build(source, rules, table, clamp=not args.no_footprint_clamp)
         packed, raw = streets.contract_bytes(contract)
+        origins = {way["way"]: streets.lanes_origin(rules, way["oneway"], way["lanes"]) for way in source["ways"] if rules.fold(way["highway"]) in rules.vehicle_classes}
+        box = walk_corridor(city) if city is not None else None
+        report["measures"] = streets.measures(contract, source["buildings"], rules, corridor=box, origins=origins)
+        below = source.get("buildingsBelowGround") or []
+        if below:
+            also = streets.measures(contract, source["buildings"] + below, rules, corridor=box)["againstBuildings"]
+            report["measures"]["againstBuildingsCountingOutlinesBelowGround"] = dict({scope: also[scope] for scope in ("all", "corridor") if scope in also}, outlinesBelowGround=len(below))
+        report["footwaysOffTheTable"] = streets.footways_off_the_table(contract, rules, table)
         name = f"{source['city']}-street-city"
         report["producedBy"] = SCRIPT
         report["inputs"] = inputs

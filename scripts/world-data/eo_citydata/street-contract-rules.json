@@ -133,6 +133,15 @@
     "footprintSampleSpacingM": 4.0,
     "insideBuildingsShare": 0.5,
     "twinMinOpposingCos": 0.94,
-    "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line, and a way when its share inside building outlines is measured. insideBuildingsShare is the share of a way's samples inside building outlines at which the way is read as running through a building. twinMinOpposingCos is how nearly opposite two one-way carriageways of one name must run (the cosine of the angle between one and the other reversed) for the footway between them to be held back to the other carriageway."
+    "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line, and a way when its share inside building outlines is measured. insideBuildingsShare is the share of a way's samples inside building outlines at which the way is read as running through a building. twinMinOpposingCos is how nearly opposite two one-way carriageways of one name must run (the cosine of the angle between one and the other reversed) for the footway between them to be held back to the other carriageway.",
+    "measure": {
+      "sampleSpacingM": 2.0,
+      "deepInsideM": 1.0,
+      "overlapMinM": 0.5,
+      "parallelMinCos": 0.94,
+      "junctionReachM": 30.0,
+      "noticeWorst": 5,
+      "note": "Tolerances of the builder's measures of its own output (`streets.measures`): they are written to the report and the NOTICE and decide nothing in the contract. sampleSpacingM is how far apart a written segment is sampled. deepInsideM is how far inside its kerb line a carriageway is tested a second time against the building outlines. overlapMinM is the least overlap of two kerb-to-kerb bands that is counted, parallelMinCos how nearly parallel their segments must run (either direction), and junctionReachM the distance from a vertex the two ways share within which an overlap is read as two streets meeting. noticeWorst is how many of the worst ways and pairs the NOTICE names."
+    }
   }
 }

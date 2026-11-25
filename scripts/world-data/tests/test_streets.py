@@ -317,6 +317,88 @@ def sway(way_id, points, **over):
     return w
 
 
+class Measures(Base):
+    """`streets.measures`: what the written carriageways run into. It reads the contract back and changes nothing."""
+
+    def measured(self, ways, buildings=(), corridor=None, **kw):
+        contract, report = self.build(ways, buildings=buildings, **kw)
+        before = streets.contract_bytes(contract)[0]
+        out = streets.measures(contract, list(buildings), self.rules, corridor=corridor,
+                               origins={w["way"]: streets.lanes_origin(self.rules, w["oneway"], w["lanes"]) for w in ways})
+        self.assertEqual(streets.contract_bytes(contract)[0], before)
+        return contract, report, out
+
+    def test_a_side_with_no_footway_is_measured_against_buildings(self):
+        """A service way has no footway, so the footway rule never tests it
+        (its counter stays at nothing); the measure does. The building
+        covers 20 m of one kerb line and reaches more than the deep distance
+        inside the carriageway, not the centreline."""
+        half = self.build([way(1, [0, 0, 100, 0], highway="service")])[0]["segments"][0]["w"] / 2
+        deep = self.rules.joins["measure"]["deepInsideM"]
+        self.assertGreater(half, deep)
+        building = [40, half - deep - 0.5, 60, half - deep - 0.5, 60, half + 5, 40, half + 5]
+        contract, report, out = self.measured([way(1, [0, 0, 100, 0], highway="service"), way(2, [0, 500, 100, 500], lanes=1)], [building],
+                                              corridor=(0, -10, 50, 10))
+        self.assertEqual((contract["segments"][0]["sl"], contract["segments"][0]["sr"]), (0, 0))
+        self.assertNotIn("segment sides whose carriageway meets a building outline", report["topology"])
+        b = out["againstBuildings"]
+        self.assertEqual((b["all"]["segmentSides"], b["all"]["segments"]), (1, 1))
+        self.assertAlmostEqual(b["all"]["kerbLineInsideKm"], 0.02)
+        self.assertAlmostEqual(b["all"]["insideByDeepOrMoreKm"], 0.02)
+        self.assertEqual(b["all"]["centrelineInsideKm"], 0)
+        self.assertAlmostEqual(b["all"]["drawnKm"], 0.2)
+        # the corridor holds half of the first way and half of the building's length.
+        self.assertAlmostEqual(b["corridor"]["kerbLineInsideKm"], 0.01)
+        self.assertAlmostEqual(b["corridor"]["drawnKm"], 0.05)
+        self.assertEqual(b["corridor"]["segmentSides"], 1)
+        self.assertEqual(b["byClass"]["service"]["kerbLineInsideKm"], b["all"]["kerbLineInsideKm"])
+        self.assertEqual(b["byClass"]["residential"]["kerbLineInsideKm"], 0)
+        self.assertEqual(b["byLanesOrigin"]["untagged"]["kerbLineInsideKm"], b["all"]["kerbLineInsideKm"])
+        self.assertEqual(b["byLanesOrigin"]["tag-not-written"]["kerbLineInsideKm"], 0)
+        self.assertEqual([(w["way"], w["kerbLineInsideMetres"]) for w in b["ways"]], [("1", 20.0)])
+
+    def test_a_building_clear_of_the_kerb_line_is_not_counted(self):
+        half = self.build([way(1, [0, 0, 100, 0], highway="service")])[0]["segments"][0]["w"] / 2
+        _, _, out = self.measured([way(1, [0, 0, 100, 0], highway="service")], [[40, half + 0.5, 60, half + 0.5, 60, half + 5, 40, half + 5]])
+        self.assertEqual((out["againstBuildings"]["all"]["segmentSides"], out["againstBuildings"]["all"]["kerbLineInsideKm"]), (0, 0))
+        self.assertEqual(out["againstBuildings"]["ways"], [])
+
+    def test_carriageways_that_overlap_are_counted_by_how_their_ways_meet(self):
+        m = self.rules.joins["measure"]
+        w = self.build([way(1, [0, 0, 100, 0], oneway=1)])[0]["segments"][0]["w"]
+        # two parallel ways with no vertex in common, their bands overlapping by more than the least: both lengths count.
+        apart = w - m["overlapMinM"] - 0.5
+        _, _, out = self.measured([way(1, [0, 0, 100, 0], oneway=1), way(2, [100, apart, 0, apart], oneway=1)])
+        c = out["againstCarriageways"]
+        self.assertAlmostEqual(c["all"]["noSharedVertex"], 0.2)
+        self.assertEqual((c["all"]["beyondSharedVertex"], c["all"]["atSharedVertex"]), (0, 0))
+        self.assertEqual([(r["ways"], r["kind"], r["allMetres"]) for r in c["pairs"]], [(["1", "2"], "noSharedVertex", 200.0)])
+        # bands that touch by less than the least, and ways that cross square, are not counted.
+        _, _, out = self.measured([way(1, [0, 0, 100, 0], oneway=1), way(2, [100, w - m["overlapMinM"] + 0.1, 0, w - m["overlapMinM"] + 0.1], oneway=1),
+                                   way(3, [50, -50, 50, 50], oneway=1)])
+        self.assertEqual(out["againstCarriageways"]["all"], {kind: 0 for kind in streets.OVERLAP_KINDS})
+        # two ways leaving one vertex at a narrow angle: an overlap near the vertex is two streets meeting, further off it is not.
+        reach = m["junctionReachM"]
+        far = 4 * reach
+        _, _, out = self.measured([way(1, [0, 0, far, 0], oneway=1), way(2, [0, 0, far, w / 4], oneway=1)])
+        c = out["againstCarriageways"]["all"]
+        self.assertEqual(c["noSharedVertex"], 0)
+        self.assertAlmostEqual(c["atSharedVertex"], 2 * reach / 1000, delta=2 * m["sampleSpacingM"] / 1000)
+        self.assertAlmostEqual(c["beyondSharedVertex"], 2 * (far - reach) / 1000, delta=2 * m["sampleSpacingM"] / 1000)
+
+    def test_a_held_back_footway_is_a_width_of_no_table(self):
+        table = self.table()
+        full = self.build([way(1, [0, 0, 100, 0])])[0]["segments"][0]
+        self.assertGreater(full["sl"], 0)
+        self.assertEqual(streets.footways_off_the_table({"segments": [full]}, self.rules, table)["segmentSides"], 0)
+        edge = full["w"] / 2 + full["sl"] - 1
+        contract, _ = self.build([way(1, [0, 0, 100, 0])], buildings=[[-10, edge, 110, edge, 110, edge + 20, -10, edge + 20], [-10, -edge, 110, -edge, 110, -edge - 20, -10, -edge - 20]])
+        off = streets.footways_off_the_table(contract, self.rules, table)
+        self.assertEqual((off["segmentSides"], off["distinctWidths"]), (2, 1))
+        self.assertAlmostEqual(off["narrowestM"], full["sl"] - 1, places=2)
+        self.assertIn(full["sl"], off["tableWidthsM"])
+
+
 class Selection(Base):
     def pick(self, ways, **kw):
         buildings = kw.pop("buildings", ())
@@ -459,6 +541,31 @@ class TrackedContract(Base):
         self.assertIn(f"Lane counts that are not the way's tag. {len(tagged) - len(as_tagged)} segments ", flat)
         for rule in self.rules.selection["order"]:
             self.assertRegex(notice, rf"(?m)^  {re.escape(rule)}\s+\d+ ways")
+
+    def test_the_notice_carries_the_measures_of_the_tracked_file(self):
+        """Carriageways against buildings and against each other, and footway
+        widths of no table: the NOTICE's figures are the measures of the
+        tracked contract, every segment side, footway or none."""
+        rings, _ = streets.building_rings(self.doc, {"building outlines below ground (not a building line)": 0})
+        measured = streets.measures(self.contract, rings, self.rules, corridor=self.corridor)
+        b, c = measured["againstBuildings"], measured["againstCarriageways"]
+        off = streets.footways_off_the_table(self.contract, self.rules, self.table())
+        with open(self.NOTICE, encoding="utf-8") as f:
+            flat = " ".join(f.read().split())
+        for needed in (
+            f"inside a building outline on {b['all']['segmentSides']} segment sides of {b['all']['segments']} segments: {b['all']['kerbLineInsideKm']} km of the {b['all']['drawnKm']} km drawn",
+            f"In the walk corridor: {b['corridor']['segmentSides']} sides of {b['corridor']['segments']} segments, {b['corridor']['kerbLineInsideKm']} km of {b['corridor']['drawnKm']} km",
+            "whether or not it has a footway",
+            f"Counted from both ways: {c['all']['noSharedVertex']} km where the two ways share no vertex",
+            f"In the walk corridor: {c['corridor']['noSharedVertex']} km, {c['corridor']['beyondSharedVertex']} km and {c['corridor']['atSharedVertex']} km.",
+            f"so {off['segmentSides']} segment sides carry a footway width that is no entry of the table and no surveyed value: {off['distinctWidths']} distinct widths",
+            "nothing is narrowed or moved for it",
+        ):
+            self.assertIn(needed, flat)
+        # the footway rule's own counter is far under the measure: it never tests a side without a footway.
+        self.assertGreater(b["all"]["segmentSides"], 0)
+        footwayless = sum(1 for s in self.contract["segments"] if not (s["sl"] or s["sr"]))
+        self.assertGreater(footwayless, 0)
 
     def test_every_segment_is_an_at_grade_vehicle_way_of_the_city_file(self):
         roads = {}

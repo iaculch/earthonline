@@ -799,6 +799,161 @@ def build(source, rules, table, clamp=True):
 
 
 # --------------------------------------------------------------------------
+# measures: what the written carriageways run into (report only)
+# --------------------------------------------------------------------------
+
+OVERLAP_KINDS = ("noSharedVertex", "beyondSharedVertex", "atSharedVertex")
+SIDE_NAMES = ("l", "r")
+
+
+def measures(contract, buildings, rules, corridor=None, origins=None):
+    """What the estimated kerb-to-kerb bands of the written segments run
+    into, read back from the contract itself. It changes nothing: the
+    figures go to the report and the NOTICE.
+
+    Every segment is sampled along its centreline (`joins.measure`), every
+    side of it, whether or not it has a footway:
+
+      buildings      the kerb line (centreline plus or minus half of `w`)
+                     inside a building outline; the carriageway inside by
+                     `deepInsideM` or more; the centreline itself inside
+      carriageways   another way's segment running nearly parallel whose
+                     kerb-to-kerb band overlaps this one's by more than
+                     `overlapMinM`, by whether the two ways share a vertex
+                     and how far off it is. Each length is counted from
+                     both ways.
+
+    Lengths are metres of centreline. `corridor` (min x, min z, max x, max z)
+    gives the same figures for the samples inside a box; `origins`
+    ({way id: `lanes_origin`}) splits the building figures by where the lane
+    count, and so the width, comes from."""
+    m, places, prefix = rules.joins["measure"], rules.contract["metresDecimals"], rules.contract["streetIdPrefix"]
+    spacing, deep, least, min_cos, reach = m["sampleSpacingM"], m["deepInsideM"], m["overlapMinM"], m["parallelMinCos"], m["junctionReachM"]
+    inside = inside_rings(buildings, rules)
+    grid = Grid(rules.joins["indexCellM"])
+    geo, vertices = [], collections.defaultdict(set)
+    for seg in contract["segments"]:
+        a, b = (seg["p"][0], seg["p"][1]), (seg["p"][2], seg["p"][3])
+        length = math.hypot(b[0] - a[0], b[1] - a[1])
+        way = seg["sid"][len(prefix):]
+        vertices[way].update((a, b))
+        grid.add(a[0], a[1], b[0], b[1], len(geo))
+        geo.append((way, a, b, length, ((b[0] - a[0]) / length, (b[1] - a[1]) / length), seg["w"] / 2, seg))
+    widest = max((half for _, _, _, _, _, half, _ in geo), default=0)
+    scopes = ("all", "corridor") if corridor is not None else ("all",)
+
+    def building_tally():
+        return {"sides": 0, "segments": 0, "kerb": 0, "deep": 0, "centre": 0, "drawn": 0}
+    against = {scope: building_tally() for scope in scopes}
+    by_class = collections.defaultdict(building_tally)
+    by_origin = collections.defaultdict(building_tally)
+    by_way = collections.defaultdict(lambda: [0, 0, ""])
+    over = {scope: {kind: 0 for kind in OVERLAP_KINDS} for scope in scopes}
+    over_class = collections.defaultdict(lambda: {kind: 0 for kind in OVERLAP_KINDS})
+    pairs = collections.defaultdict(lambda: {scope: 0 for scope in scopes})
+    shared = {}
+
+    def shared_vertices(x, y):
+        key = (x, y) if x < y else (y, x)
+        if key not in shared:
+            shared[key] = sorted(vertices[x] & vertices[y])
+        return shared[key]
+
+    for index, (way, a, b, length, unit, half, seg) in enumerate(geo):
+        count = max(math.ceil(length / spacing), 1)
+        step = length / count
+        normal = (-unit[1], unit[0])
+        origin = (origins or {}).get(way)
+        hit_sides = {scope: set() for scope in scopes}
+        by_way[way][2] = seg["n"]
+        for i in range(count):
+            f = (2 * i + 1) / (2 * count)
+            p = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
+            here = [scope for scope in scopes if scope == "all" or (corridor[0] <= p[0] <= corridor[2] and corridor[1] <= p[1] <= corridor[3])]
+            # buildings: each side's kerb point, the point `deep` inside it, and the centreline.
+            kerb = [side for side, sign in zip(SIDE_NAMES, (1, -1)) if inside((p[0] + sign * normal[0] * half, p[1] + sign * normal[1] * half))]
+            deeper = half > deep and any(inside((p[0] + sign * normal[0] * (half - deep), p[1] + sign * normal[1] * (half - deep))) for sign in (1, -1))
+            centre = inside(p)
+            tallies = [against[scope] for scope in here] + [by_class[seg["hw"]]] + ([by_origin[origin]] if origin else [])
+            for tally in tallies:
+                tally["drawn"] += step
+                tally["kerb"] += step if kerb else 0
+                tally["deep"] += step if deeper or centre else 0
+                tally["centre"] += step if centre else 0
+            for scope in here:
+                hit_sides[scope].update(kerb)
+            by_way[way][0] += step
+            by_way[way][1] += step if kerb else 0
+            # carriageways: the worst kind of overlap at this sample, and each pair's length.
+            found = {}
+            around = half + widest
+            for j in grid.query(p[0] - around, p[1] - around, p[0] + around, p[1] + around):
+                other_way, c, d, other_length, other_unit, other_half, _ = geo[j]
+                if other_way == way or abs(unit[0] * other_unit[0] + unit[1] * other_unit[1]) < min_cos:
+                    continue
+                s = (p[0] - c[0]) * other_unit[0] + (p[1] - c[1]) * other_unit[1]
+                if not 0 <= s <= other_length:
+                    continue
+                apart = abs((p[0] - c[0]) * other_unit[1] - (p[1] - c[1]) * other_unit[0])
+                if half + other_half - apart <= least:
+                    continue
+                common_vertices = shared_vertices(way, other_way)
+                if not common_vertices:
+                    kind = 0
+                else:
+                    kind = 1 if min(math.hypot(v[0] - p[0], v[1] - p[1]) for v in common_vertices) > reach else 2
+                found[other_way] = min(found.get(other_way, kind), kind)
+            if found:
+                worst = OVERLAP_KINDS[min(found.values())]
+                for scope in here:
+                    over[scope][worst] += step
+                over_class[seg["hw"]][worst] += step
+                for other_way, kind in found.items():
+                    cell = pairs[(min(way, other_way, key=int), max(way, other_way, key=int), OVERLAP_KINDS[kind])]
+                    for scope in here:
+                        cell[scope] += step
+        for scope in scopes:
+            if hit_sides[scope]:
+                against[scope]["sides"] += len(hit_sides[scope])
+                against[scope]["segments"] += 1
+
+    def km(metres_):
+        return round(metres_ / MM_PER_M, places)
+
+    def building_row(tally, counts=True):
+        row = {"drawnKm": km(tally["drawn"]), "kerbLineInsideKm": km(tally["kerb"]), "insideByDeepOrMoreKm": km(tally["deep"]), "centrelineInsideKm": km(tally["centre"])}
+        if counts:
+            row = dict(row, segmentSides=tally["sides"], segments=tally["segments"])
+        return row
+    names = {way: row[2] for way, row in by_way.items()}
+    worst_ways = sorted(((way, row) for way, row in by_way.items() if row[1] > 0), key=lambda item: (-item[1][1], int(item[0])))
+    pair_rows = [dict({"ways": [x, y], "names": [names[x], names[y]], "kind": kind}, **{f"{scope}Metres": round(cell[scope], 1) for scope in scopes})
+                 for (x, y, kind), cell in pairs.items()]
+    pair_rows.sort(key=lambda r: (-r["allMetres"], [int(w) for w in r["ways"]], r["kind"]))
+    return {
+        "note": "Measured on the written segments; nothing is narrowed or moved for any of it. Lengths are centreline lengths. A carriageway overlap is counted from both ways.",
+        "tolerances": {key: value for key, value in m.items() if key != "note"},
+        "againstBuildings": dict({scope: building_row(against[scope]) for scope in scopes},
+                                 byClass={hw: building_row(t, False) for hw, t in sorted(by_class.items())},
+                                 byLanesOrigin={o: building_row(t, False) for o, t in sorted(by_origin.items())},
+                                 ways=[{"way": way, "name": row[2], "drawnMetres": round(row[0], 1), "kerbLineInsideMetres": round(row[1], 1)} for way, row in worst_ways]),
+        "againstCarriageways": dict({scope: {kind: km(over[scope][kind]) for kind in OVERLAP_KINDS} for scope in scopes},
+                                    byClass={hw: {kind: km(t[kind]) for kind in OVERLAP_KINDS} for hw, t in sorted(over_class.items())},
+                                    pairs=pair_rows),
+    }
+
+
+def footways_off_the_table(contract, rules, table):
+    """The footway widths written that are no entry of the table: how many
+    segment sides, how many distinct widths, the narrowest and the widest.
+    Each is a footway held back by `clamp_footways` (INFERRED)."""
+    entries = {ceil_cm(rules, table.value(ref)) for ref in rules.ids["sidewalkByStreetType"].values()}
+    found = [round(seg[key] * CM_PER_M) for seg in contract["segments"] for key in ("sl", "sr") if seg[key] and round(seg[key] * CM_PER_M) not in entries]
+    return {"segmentSides": len(found), "distinctWidths": len(set(found)), "narrowestM": metres(min(found), CM_PER_M) if found else None,
+            "widestM": metres(max(found), CM_PER_M) if found else None, "tableWidthsM": [metres(cm, CM_PER_M) for cm in sorted(entries)]}
+
+
+# --------------------------------------------------------------------------
 # selection: which ways of a city file are streets of its tracked contract
 # --------------------------------------------------------------------------
 
@@ -1018,13 +1173,14 @@ def tag_number(rules, raw):
 
 
 def building_rings(city_file, stats):
-    rings = []
+    """(the building outlines at or above the ground, the ones below it)."""
+    rings, below = [], []
     for b in city_file.get("detailBuildings", []):
+        if len(b.get("points", [])) > 2 * 2:
+            (below if str(b.get("layer", "0")).startswith("-") else rings).append(b["points"])
         if str(b.get("layer", "0")).startswith("-"):
             stats["building outlines below ground (not a building line)"] += 1
-        elif len(b.get("points", [])) > 2 * 2:
-            rings.append(b["points"])
-    return rings
+    return rings, below
 
 
 def crossing_nodes(city_file):
@@ -1077,10 +1233,10 @@ def source_of_osm_city_file(city_file, rules):
             "junction": first.get("junction", ""), "tags": {key: tags[key] for key in rules.selection["wayTagKeys"] if key in tags},
         })
     ways.sort(key=lambda w: int(w["way"]))
-    rings = building_rings(city_file, stats)
+    rings, below = building_rings(city_file, stats)
     return {"city": city_file["meta"]["city"]["id"], "ways": ways, "signals": city_file["signals"], "unnamed": "",
             "crossings": [{"points": c["points"], "crossing": c.get("crossing") or ""} for c in city_file["crossingWays"]],
-            "crossingNodes": crossing_nodes(city_file), "buildings": rings,
+            "crossingNodes": crossing_nodes(city_file), "buildings": rings, "buildingsBelowGround": below,
             "adapter": {"shape": "city-file-v2 (OpenStreetMap keys)", "notes": dict(sorted(stats.items())), "buildingOutlines": len(rings)}}
 
 
@@ -1125,10 +1281,10 @@ def source_of_sf_city_file(city_file, rules):
             "bridge": bool(road.get("bridge")), "tunnel": bool(road.get("tunnel")), "layer": str(road.get("layer", "")), "junction": "", "tags": {},
         })
     ways.sort(key=lambda w: int(w["way"]))
-    rings = building_rings(city_file, stats)
+    rings, below = building_rings(city_file, stats)
     return {"city": "sf", "ways": ways, "signals": city_file["signals"], "unnamed": "SF Rd {way}",
             "crossings": [{"points": c["points"], "crossing": c.get("crossing") or ""} for c in city_file["crossingWays"]],
-            "crossingNodes": crossing_nodes(city_file), "buildings": rings,
+            "crossingNodes": crossing_nodes(city_file), "buildings": rings, "buildingsBelowGround": below,
             "adapter": {"shape": "San Francisco's city file, OpenStreetMap layers only", "notes": dict(sorted(stats.items())), "buildingOutlines": len(rings)}}
 
 
