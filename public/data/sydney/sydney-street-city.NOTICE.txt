@@ -1,4 +1,4 @@
-sydney-street-city.json.gz - Sydney drawn streets: every at-grade vehicle street as centreline segments with an estimated cross-section, the signalised junctions and the crossings
+sydney-street-city.json.gz - Sydney drawn streets: the at-grade vehicle streets the selection rules leave drawn, as centreline segments with an estimated cross-section, the signalised junctions and the crossings
 
 Source:        OpenStreetMap Sydney extract (bbbike)
 Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
