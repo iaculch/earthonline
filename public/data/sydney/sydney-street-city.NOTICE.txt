@@ -26,7 +26,7 @@ Inputs, all tracked (the extract above is read only through the city file
 built from it):
   (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
   (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
-  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 8ead4c802b5ac387881988585961e3f0c63e1958ffa1deacbde3c47f02826ff6)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 ccf7cfce542511093b29d6699d06503f50a77d48d1271933a7989f9f4ade7790)
   (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
   scripts/world-data/cities/sydney.json, for the walk corridor named below and nothing else
 
@@ -136,9 +136,76 @@ Footways (inferred). A footway is held back to the nearest building
 outline of the city file (3032 segment sides; 555 with no room left,
 written as none), to the other carriageway of a dual road, a one-way
 way of the same name running the other way (579 sides), and left out
-on the inside of a roundabout (545 sides). On 384 segment sides the
-estimated carriageway itself reaches a building outline; nothing is
-narrowed for that.
+on the inside of a roundabout (545 sides). On 384 of the sides this
+rule tests the estimated carriageway itself reaches a building
+outline; the rule tests only a side that has a footway, so that is no
+count of carriageways against buildings: every side is measured under
+'Carriageways against buildings' below.
+
+Footway widths in no table. A held-back footway is as wide as the
+ground the estimate leaves it, so 3007 segment sides carry a footway
+width that is no entry of the table and no surveyed value: 403
+distinct widths from 0.5 m (the narrowest the engine draws) to 4.57 m,
+where the table's footway widths read here are 1.83, 2.75, 3.66, 4.58
+m. They are the builder's inference, and the one 'jurisdiction table
+not yet authored' record of native/eo-data/src/standards.rs, which
+borrows the table whole, does not name them.
+
+Carriageways against buildings (measured; nothing is narrowed or moved
+for it). Every written segment is sampled every 2.0 m of its
+centreline, on both sides, whether or not it has a footway. The
+estimated kerb line (the centreline plus or minus half of `w`) is
+inside a building outline on 1224 segment sides of 969 segments:
+16.094 km of the 333.148 km drawn (4.8%). The carriageway is 1.0 m or
+more inside one on 5.96 km and the centreline itself on 0.115 km. In
+the walk corridor: 36 sides of 31 segments, 0.319 km of 15.179 km
+(2.1%), 0.085 km at 1.0 m or more, 0.0 km of centreline. By where the
+lane count, and so the width, comes from (kerb line inside, of the
+length drawn): the way's lanes tag 0.541 of 130.679 km (0.4%); a lanes
+tag not written 3.32 of 12.379 km (26.8%); no lanes tag (the untagged
+count) 12.234 of 190.09 km (6.4%). By class: living_street 0.868 of
+6.728 km; motorway 0.039 of 4.706 km; motorway_link 0.048 of 8.424 km;
+primary 0.09 of 18.984 km; residential 2.478 of 115.625 km; secondary
+0.02 of 23.183 km; secondary_link 0.011 of 1.458 km; service 12.012 of
+85.484 km; tertiary 0.038 of 31.882 km; trunk 0.034 of 5.295 km;
+unclassified 0.456 of 26.934 km. The ways with most of it: Beauchamp
+Lane (way 173850350) 202.5 of 242.3 m; Belmore Lane (way 247995591)
+177.3 of 249.4 m; Systrum Street (way 2761540) 158.3 of 181.2 m;
+Shepherd Lane (way 10629148) 137.5 of 158.0 m; Wemyss Lane (way
+245027916) 124.6 of 136.8 m. The 12 building outlines below ground are
+not counted; with them the kerb line is inside an outline on 16.297 km
+(1256 sides of 989 segments), 0.428 km of it in the walk corridor,
+where the centreline is then inside one on 0.107 km.
+
+Carriageways against each other (measured; nothing is narrowed or
+moved for it). At the same samples, a segment of another way that runs
+nearly parallel (cosine 0.94 or more, either direction) and whose
+kerb-to-kerb band overlaps this one's by more than 0.5 m. Counted from
+both ways: 12.601 km where the two ways share no vertex (the two
+halves of a dual road; a ramp beside a carriageway), 2.532 km more
+than 30.0 m from a vertex they share, and 5.644 km within that
+distance of one (two streets meeting). In the walk corridor: 0.971 km,
+0.239 km and 0.66 km. By class, with no shared vertex or far from one:
+motorway 1.944 km; motorway_link 3.219 km; primary 3.649 km;
+primary_link 0.154 km; residential 0.287 km; secondary 0.665 km;
+secondary_link 0.107 km; service 0.774 km; tertiary 0.21 km;
+tertiary_link 0.287 km; trunk 3.724 km; trunk_link 0.007 km;
+unclassified 0.105 km. A way of a ramp class carries California's ramp
+shoulders on both sides and a way of a trunk or motorway class its
+State-route lane width; how much of the overlap either accounts for
+was not measured. The largest pairs away from a shared vertex: Oxford
+Street / Oxford Street (ways 172427430, 575654571) 777.9 m; Oxford
+Street / Oxford Street (ways 202503241, 575654573) 729.8 m; Parramatta
+Road / Parramatta Road (ways 175777080, 324785025) 690.1 m; Oxford
+Street / Oxford Street (ways 835637785, 835637786) 675.8 m; Cahill
+Expressway / Cahill Expressway (ways 3188239, 64377997) 387.4 m. In
+the walk corridor: Bradfield Highway Onramp / unnamed (ways 295950855,
+702243203) 260.8 m; Western Distributor Onramp / Western Distributor
+Onramp (ways 47108035, 1388936491) 128.3 m; Western Distributor / York
+Street Offramp (ways 47108034, 764873133) 107.2 m; York Street Offramp
+/ Western Distributor (ways 764873133, 1107272866) 101.7 m; Western
+Distributor Onramp / Western Distributor Onramp (ways 8281098,
+1388936491) 71.4 m.
 
 Signals (inferred positions). The city file carries 1016
 traffic-signal nodes, most of them mapped on an approach and not on
