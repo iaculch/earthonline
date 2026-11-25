@@ -1424,7 +1424,10 @@ frame is over 10 ms on `fog_elevated_sweep` in every round (as it is
 without them) and within 0.6 ms of it on three more paths in the quietest
 rounds; in the review's two loaded rounds it was over on three and on six
 of the nine paths, and the binary's own budget check failed in one of
-them (`elevated_sweep` 11.0 ms). Whether
+them (`elevated_sweep` 11.0 ms). Two more rounds after the review, same
+binary, load average 3.6 to 6.5: over on two and on six of the nine
+paths, the budget check failing in the second (`elevated_sweep` 11.2 ms);
+without streets only `fog_elevated_sweep` was over in all four. Whether
 Sydney keeps its streets on by default before both conditions are met, or
 they wait behind an opt-in switch, is the owner's decision and has not
 been made; `--no-streets` gives the first boot's world and cost.
