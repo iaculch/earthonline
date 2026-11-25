@@ -1196,18 +1196,28 @@ ways written, the class taken out of `exclude_highways` and put into
 drawing it would give. The lane rules behave: no lane paint and no parking
 term on any of the 576 stretches, and within their width no rule-placed
 prop but seven tactile pads, with one parked car on or beside one. The junction and surface code does not read the
-class:
+class (the counts below are taken from the built tile mesh and the placed
+props, not from a copy of the mesh's rules):
 
 - `mesh.rs` `emit_approach_paint` paints a limit line on every approach
   that traffic can arrive by at a junction that earns paint, and a
   crosswalk where `plan.rs` marks the leg (`crossing_painted`, which a
-  signalised junction sets on every leg): 17 mall mouths get a limit line
-  and 6 a crosswalk across the mall, two of them on George Street. The only options that would stop it
+  signalised junction sets on every leg): the built mesh holds a limit
+  line on 15 legs of the class and a crosswalk across 6 (14 and 5 of them
+  at a mouth onto another street, one of those on George Street). The only options that would stop it
   (`stop_bar_depth`, the crosswalk depths) are one value for every street.
 - The stretch is laid as a carriageway between kerbs (`Layer::Carriageway`
   at its centreline), not as paving flush with the footways.
+- At each of the 6 signalised junctions with a leg of the class the
+  signal rules hang vehicle heads that hold the mall's traffic (11 heads
+  in all), beside the pedestrian heads.
 - `eo-agents` `Carriageways` takes every stretch of the plan for a
-  carriageway and moves walkers off it.
+  carriageway, but moves a walker only onto a footway the stretch has.
+  Written without footways, as the scout writes the class, a mall keeps
+  its walkers (`cargo run --release -p eo-agents --example
+  pedestrian_carriageways_probe -- <contract>`: the rule leaves 1,721 of
+  1,728 points asked on the 576 stretches alone), standing on a surface
+  laid as carriageway.
 
 Zero paint at a mall mouth cannot be reached through `StreetOptions`'
 public fields or a contract field (writing a mall as one-way streets
@@ -1472,8 +1482,8 @@ first boot; each item names what it waits for.
   line and no crosswalk on a leg of the class (`plan.rs` where
   `crossing_painted` is set, `mesh.rs` `emit_approach_paint`), and the
   stretch laid as paving flush with the footways and not as a kerbed
-  carriageway (`mesh.rs`); then `Carriageways` in eo-agents leaving such a
-  stretch to walkers, the option edits for a city file in
+  carriageway (`mesh.rs`), and no vehicle signal head for its traffic
+  (eo-props `signals.rs`, which is not under `eo-street/src`); then the option edits for a city file in
   `eo_structures::contract::option_edits`, a `--no-pedestrian-streets`
   switch, the builder writing the class (width from the tag, held to the
   frontage), and the George Street connector between Bond Street and
