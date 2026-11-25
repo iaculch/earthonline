@@ -429,6 +429,17 @@ are described in [native/README.md](../../../native/README.md) ("Tracked
 shot lists", "Measuring Sydney"). No shot or timing here is a statement
 about visual quality.
 
+`native/shots/sydney-landmarks.json` is a second tracked list, fourteen
+views (names 21 to 34) of where the harbour bridge, the Opera House, the
+viaducts over Circular Quay and the quay edge stand or will stand; each
+pose is a place of `sydney-city.json.gz` (a way's vertex, a point beside
+an outline), and a test in eo-app holds each to its anchors computed from
+that file (native/README.md, "Tracked shot lists"). The pose over the
+Bradfield Highway's line has a placeholder altitude until a deck exists.
+Today these views show what is missing: open water where the bridge
+crosses, a block of its outline for the Opera House, no viaduct, no quay
+wall.
+
 `native/shots/sydney-walk.json` is the tracked walk route: George Street
 through the walk corridor of `scripts/world-data/cities/sydney.json`, from
 just south of Martin Place north to Circular Quay, as legs that name their
@@ -500,6 +511,19 @@ What a player still sees wrong, from the data's side:
   figures only.
 - Traffic keeps to the right, and the street values are California's under
   one blanket record, until a New South Wales table exists.
+
+Two files of this directory are named by the engine and not built yet:
+`sydney-landmarks.json.gz` (the harbour bridge, the Opera House and the
+quay edge) and `sydney-structures.json.gz` (the grade-separated road
+segments the street contract leaves out, in the contract's layout).
+`eo_data::CityId::landmarks_file()` and `structures_file()` name them for
+Sydney alone; nothing reads them, and their builder
+(`scripts/world-data/build-landmarks.py`) does not exist yet. They will be
+read only behind the opt-in `--city-landmarks` (or `EO_CITY_LANDMARKS=1`),
+which is off by default and has no effect today (native/README.md, "The
+landmark opt-in"). Each will have a NOTICE written by its builder, and
+`verify-city-data.py --city sydney` will check it as it checks every
+NOTICE it finds here.
 
 What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need", and by stage under it): a
