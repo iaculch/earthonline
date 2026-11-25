@@ -1126,18 +1126,106 @@ from that city's city file by
 (`eo_citydata/streets.py`; Python 3 standard library, run with `-I`):
 
 ```sh
-python3 -I scripts/world-data/build-streets.py --city sydney --out <folder>   # <id>-street-city.json.gz and a build report
-python3 -I scripts/world-data/build-streets.py --score-sf --out <folder>      # the same rules on San Francisco's city file
+python3 -I scripts/world-data/build-streets.py --city sydney --write          # public/data/sydney/sydney-street-city.json.gz and its NOTICE
+python3 -I scripts/world-data/build-streets.py --city sydney --out <folder>   # the same bytes and a build report, in a scratch folder
+python3 -I scripts/world-data/build-streets.py --score-sf --out <folder>      # the same core on San Francisco's city file
 python3 -I scripts/verify/score-street-contract.py <built> eo-street/data/street-city.json.gz --json <out.json>
 cargo run --release -p eo-structures --example street_contract_check -- <built> eo-street/data/street-city.json.gz
 python3 -I -m unittest discover -s scripts/world-data/tests
+cargo test --release -p eo-data --test sydney_street_contract -- --nocapture
+cargo test --release -p eo-structures --test sydney_contract -- --nocapture
 ```
 
-It writes into the folder it is given and refuses one under `public/`: a
-city's tracked contract file and its NOTICE are not written yet, and Sydney
-still has no contract. `--city` checks the city file against the digest its
-NOTICE records and the extract it names against the city's sources lock
-before reading it. Two runs give the same bytes.
+`--write` writes a city's tracked contract and its NOTICE; `--out` writes
+the same bytes into a folder outside `public/` (one under it is refused),
+and `--out --all-ways` the core's output for every way of the city file,
+which is no city's contract. `--city` checks the city file against the
+digest its NOTICE records and the extract it names against the city's
+sources lock before reading it; the NOTICE of the contract carries that
+extract's digest as its source, and the sources lock is not changed (a
+contract is a built file, not a raw input). Two runs give the same bytes.
+
+**Sydney's file exists and the engine does not load it yet.**
+`public/data/sydney/sydney-street-city.json.gz` is tracked with its NOTICE,
+and `verify-city-data.py --city sydney` checks it. Sydney's definition
+still names no contract (`CityId::street_contract` is None), so Sydney
+runs as before, with ribbons; the two tests above read the file by its
+path, the second through `contract::load_file` and `build_plan`. It holds
+20,575 segments of 4,684 ways and 411 junction records, and plans to
+13,236 paved stretches, 3,105 nodes and 404 signalised nodes.
+
+**Which ways get a street.** A city's tracked contract holds its at-grade
+vehicle streets. `selection` in the rules file lists the rules that leave
+a way undrawn, tried in order; the NOTICE counts each, with the at-grade
+vehicle road it takes. That road is drawn as a plain ribbon for a city
+with no contract and no ribbon is drawn once the city has one
+(`eo-render/src/scene.rs`), so it is road the city shows without streets
+and loses with them. For Sydney, of 19,787 ways (5,564 of them at-grade
+vehicle ways, 356.5 km):
+
+| Rule | Ways | At-grade vehicle road it takes |
+| --- | --- | --- |
+| `class`: not a vehicle way (footways, paths, steps, cycleways, corridors, pedestrian streets, bus-only ways, tracks) | 13,853 | none |
+| `structure`: a bridge or a tunnel, of every class | 370 | none (never a ribbon) |
+| `enclosed`: tagged indoor, or on a level other than the ground's | 21 | 0.85 km |
+| `inside-buildings`: a passage through a building, or half its centreline inside building outlines | 101 | 2.57 km |
+| `sliver`: shorter than the node snap | 2 | 1 m |
+| `structure-only`: controlled-access ways joined only to bridges, tunnels and each other | 33 | 2.58 km |
+| `driveway-stub`: a driveway with an end that meets no other drawn way | 723 | 17.37 km |
+| drawn | 4,684 | (333.1 km drawn) |
+
+Inside the walk corridor of `scripts/world-data/cities/sydney.json`
+(George Street from Martin Place to Circular Quay and the blocks beside
+it) the rules take 1,772 m of at-grade vehicle road: 104 m enclosed, 228 m
+inside buildings, 493 m of expressway between structures and 947 m of
+driveway stubs. All of it would lose its ribbon, so the bar "no road is
+lost inside the corridor" is not met; what is lost is service ways (two
+of them named lanes: a level of Wynyard Lane and the passage of Bridge
+Lane through a building) and pieces of the Cahill Expressway, the
+Bradfield Highway and the Western Distributor, and no other named street. A way with a layer tag and neither bridge nor
+tunnel is drawn on the ground (72 ways; the NOTICE lists them): the tag
+alone moves nothing. `covered=yes` is not a rule: George Street under the
+railway at Circular Quay is a street on the ground.
+
+**Pedestrian streets are not drawn**, in any city. The street options
+leave the class out of the paved classes, and a scout
+(`cargo run --release -p eo-props --example pedestrian_street_probe --
+<contract>`, on a scratch contract with all 281 of Sydney's pedestrian
+ways written, the class taken out of `exclude_highways` and put into
+`unmarked_highways` through the options' public fields) shows what
+drawing it would give. The lane rules behave: no lane paint and no parking
+term on any of the 576 stretches, and within their width no rule-placed
+prop but seven tactile pads, with one parked car on or beside one. The junction and surface code does not read the
+class:
+
+- `mesh.rs` `emit_approach_paint` paints a limit line on every approach
+  that traffic can arrive by at a junction that earns paint, and a
+  crosswalk where `plan.rs` marks the leg (`crossing_painted`, which a
+  signalised junction sets on every leg): 17 mall mouths get a limit line
+  and 6 a crosswalk across the mall, two of them on George Street. The only options that would stop it
+  (`stop_bar_depth`, the crosswalk depths) are one value for every street.
+- The stretch is laid as a carriageway between kerbs (`Layer::Carriageway`
+  at its centreline), not as paving flush with the footways.
+- `eo-agents` `Carriageways` takes every stretch of the plan for a
+  carriageway and moves walkers off it.
+
+Zero paint at a mall mouth cannot be reached through `StreetOptions`'
+public fields or a contract field (writing a mall as one-way streets
+flowing away from each junction would stop the limit lines and would be a
+false survey value). So the class stays undrawn, the contract loader's
+option edits are unchanged, and no `--no-pedestrian-streets` switch
+exists. What it costs Sydney: George Street between Martin Place and
+Alfred Street, Martin Place and Pitt Street Mall have no drawn surface,
+and the vehicle streets that cross them meet no junction there, so 15 of
+the 72 signalised junctions a first prototype placed in the walk corridor
+have no junction record (35 records are in it). Drawing the class needs an
+edit under `eo-street/src` (see "What the later stages need"), which
+changes San Francisco's cache keys.
+
+George Street between Bond Street and Grosvenor Street has no highway line
+in OpenStreetMap: the mall is mapped there as an area, with the light
+rail's track through it. A connector record inferred from that geometry
+would be a pedestrian street; none is written while the class is undrawn.
 
 Every edge of every way is one two-point segment with the 30 keys the
 frozen file has; keys are unique and the file is sorted by them. A value
@@ -1148,7 +1236,7 @@ and by kilometre:
 | --- | --- | --- |
 | survey | lanes, one-way, maxspeed, sidewalk, parking and cycleway sides, a footway's width | The way's own OpenStreetMap tags in the city file |
 | borrowed | every width and every default speed | An entry of the street-standards table, named by id in `eo_citydata/street-contract-rules.json` (for Sydney the California table, under the one "jurisdiction table not yet authored" record) |
-| INFERRED | the lane count of an untagged way, a footway on an untagged street, a class's street type, an unstated parking orientation, a footway held back to the building line, a signal moved onto its junction, the width of a way that carries no traffic and has no width tag | A rule of the builder, where the survey says nothing |
+| INFERRED | the lane count of an untagged way, a footway on an untagged street, a class's street type, an unstated parking orientation, a footway held back to the building line or to the other carriageway of a dual road, no footway inside a roundabout, a signal moved onto its junction, which ways are streets at all where geometry decides it, the width of a way that carries no traffic and has no width tag | A rule of the builder, where the survey says nothing |
 
 So **a kerb-to-kerb width is an estimate**, lanes times the table's lane
 width plus the tagged bands, never a measured carriageway. There is no
@@ -1185,7 +1273,18 @@ What the builder does that the frozen file does not:
 - **Signals.** One junction record per vertex where three or more paved
   segment ends meet and a signal lies on it or within the simulation's
   junction distance; a signal moved there is inferred, one with no such
-  vertex is left out.
+  vertex is left out. Each record says which (`tier`, `moved`; the loader
+  reads neither). Sydney: 1,016 signal nodes, 15 on a vertex, 897 moved
+  (median 12.6 m), 104 left out. Seven of the 411 records mark no node of
+  the plan: each is where a ramp or slip lane joins a street, which the
+  plan draws as a mouth and not as a junction
+  (`eo-structures/tests/sydney_contract.rs` lists them).
+- **Dual roads and roundabouts.** A footway is held back to the other
+  carriageway of a dual road (a one-way way of the same name running the
+  other way) and left out on the inside of a roundabout. On San
+  Francisco's data the dual-road rule moves footway presence by side from
+  97.95 % to 97.71 % of all the frozen file's segments: the frozen file
+  more often keeps that footway. It was not tuned.
 - **Footways stop at buildings.** A footway is no wider than the ground
   between the kerb and the nearest building outline of the city file,
   sampled along each segment (`--no-footprint-clamp` leaves the table
@@ -1361,19 +1460,25 @@ first boot; each item names what it waits for.
 
 **What the later stages need.** Recorded here so nothing is rediscovered.
 
-- **Drawn streets.** A drawn-street contract for Sydney, built from the
-  city file's roads, its separately mapped sidewalks and crossings and its
-  signal nodes, sized from the standards table. The seam it loads through
-  is in place ("Where a city's drawn streets come from" above), and so is
-  the builder ("Building a city's contract"), which so far writes only
-  into a folder it is given: which ways of Sydney are left undrawn (its
-  bridge and tunnel ways, ways inside buildings, the pedestrian streets
-  until they can be drawn without paint or parking) is not decided in it,
-  and it writes every way. The file is
-  `public/data/sydney/sydney-street-city.json.gz`, and Sydney's
-  definition names it (`StreetContract::CityFile`) once the file and its
-  NOTICE exist; until then Sydney has no contract. The `StreetContract` pack
-  stays San Francisco's export. A change to eo-street or eo-kit source
+- **Drawn streets.** Sydney's drawn-street contract is built and tracked
+  (`public/data/sydney/sydney-street-city.json.gz` with its NOTICE;
+  "Building a city's contract" above), and the seam it loads through is in
+  place ("Where a city's drawn streets come from"). What is left is to
+  name it in Sydney's definition (`StreetContract::CityFile`) and to bring
+  the tests that hold Sydney to "no streets" along; until then Sydney has
+  no contract. The `StreetContract` pack stays San Francisco's export.
+  **Pedestrian streets** need an edit under `eo-street/src` before any
+  city can draw one ("Pedestrian streets are not drawn" above): no limit
+  line and no crosswalk on a leg of the class (`plan.rs` where
+  `crossing_painted` is set, `mesh.rs` `emit_approach_paint`), and the
+  stretch laid as paving flush with the footways and not as a kerbed
+  carriageway (`mesh.rs`); then `Carriageways` in eo-agents leaving such a
+  stretch to walkers, the option edits for a city file in
+  `eo_structures::contract::option_edits`, a `--no-pedestrian-streets`
+  switch, the builder writing the class (width from the tag, held to the
+  frontage), and the George Street connector between Bond Street and
+  Grosvenor Street from the mapped pedestrian area and the light-rail
+  track. A change to eo-street or eo-kit source
   changes San Francisco's cache keys and recooks its cache: ask the owner
   first. Turning Sydney's streets on moves its kit tile key and with it
   its far-level key, so its tiles cook again (about 2.5 GB and 0.25 GB at
