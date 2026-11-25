@@ -24,5 +24,19 @@
   { "name": "12-edge-east", "what": "the east edge of the first window (longitude 151.232) at its middle, seen from inside looking east across it",
     "geo": { "lat": -33.866, "lon": 151.232, "alt": 20, "range": 700, "heading": 90, "tilt": 72, "fov": 50 }, "time_of_day": 12, "weather": "clear" },
   { "name": "13-edge-west", "what": "the west edge of the first window (longitude 151.185) at its middle, seen from inside looking west across it",
-    "geo": { "lat": -33.866, "lon": 151.185, "alt": 20, "range": 700, "heading": 270, "tilt": 72, "fov": 50 }, "time_of_day": 12, "weather": "clear" }
+    "geo": { "lat": -33.866, "lon": 151.185, "alt": 20, "range": 700, "heading": 270, "tilt": 72, "fov": 50 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "14-walk-south-of-martin-place", "what": "eye level on the east footway of George Street's drawn stretch south of Martin Place (way 1245722036, the walk route's first leg), looking north along the route",
+    "geo": { "lat": -33.8677895, "lon": 151.2070722, "alt": 23.5, "range": 60, "heading": 3.8, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "15-walk-martin-place", "what": "eye level on George Street's line at Martin Place looking north along the walk route (the mall, a pedestrian street: not drawn, the ground is the terrain)",
+    "geo": { "lat": -33.8672231, "lon": 151.2071167, "alt": 21.7, "range": 60, "heading": 5.2, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "16-walk-hunter-street", "what": "eye level on George Street's line south of Hunter Street looking north along the walk route (the mall: not drawn)",
+    "geo": { "lat": -33.8656405, "lon": 151.2072931, "alt": 12.7, "range": 60, "heading": 5.2, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "17-walk-bond-bridge", "what": "eye level on George Street's line north of Bond Street looking north toward Bridge Street and Grosvenor Street (the stretch with no record in the city file: a connector of the walk route, not drawn)",
+    "geo": { "lat": -33.8639218, "lon": 151.2074671, "alt": 14.3, "range": 60, "heading": 4.8, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "18-walk-alfred-street", "what": "eye level on the drawn west footway of George Street north of Essex Street, looking along the walk route toward Alfred Street",
+    "geo": { "lat": -33.8613733, "lon": 151.2081814, "alt": 15.8, "range": 60, "heading": 27.5, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" },
+  { "name": "19-walk-alfred-street-night", "what": "the same view at 21 h, clear",
+    "geo": { "lat": -33.8613733, "lon": 151.2081814, "alt": 15.8, "range": 60, "heading": 27.5, "tilt": 90, "fov": 60 }, "time_of_day": 21, "weather": "clear" },
+  { "name": "20-walk-quay", "what": "eye level on the drawn footway of George Street at the north end of the walk route, looking north toward the quay",
+    "geo": { "lat": -33.8602305, "lon": 151.2087001, "alt": 9.8, "range": 60, "heading": 11.6, "tilt": 90, "fov": 60 }, "time_of_day": 12, "weather": "clear" }
 ]
