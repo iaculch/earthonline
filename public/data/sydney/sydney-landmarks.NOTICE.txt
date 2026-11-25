@@ -1,0 +1,304 @@
+sydney-landmarks.json.gz - Sydney landmark data: the harbour bridge (outlines, pylon parts, carried ways, an inferred deck top and arch), the Opera House (podium and shell rings with inferred rises), the quay's shore edges and piers, and the station that stands on a viaduct
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Source:        Copernicus DEM GLO-30 (2021 release), cloud-optimised tile S34 E151
+Source file:   https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S34_00_E151_00_DEM/Copernicus_DSM_COG_10_S34_00_E151_00_DEM.tif
+Retrieved:     2026-11-23 (server file dated Mon, 09 May 2022 15:04:28 GMT)
+Source sha256: 6e20871096986cd00fc3903ea95670a0d83860236a0e4f1360ac9ac67def485d (20882213 bytes)
+Licence:       Licence for Copernicus DEM instance COP-DEM-GLO-30-F Global 30m Full, Free & Open, https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM
+Attribution:   produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved - https://doi.org/10.5270/ESA-c5d3d65
+               Read only through the tracked elevation grid built from it (its heights are in this file's heights).
+
+Source:        Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10 m gridsize (Wilson and Power, 2018)
+Source file:   https://store.pangaea.de/Publications/WilsonK_etal_2018/Sydney.zip
+Retrieved:     2026-11-24 (server file dated Mon, 15 Jan 2018 15:47:06 GMT)
+Source sha256: 514a968bfce1d1faa04a2ddd2556c87e81f620320813f20c2b3c3a6ceb1216fd (35529304 bytes)
+Licence:       Creative Commons Attribution 3.0 Unported (CC BY 3.0), https://creativecommons.org/licenses/by/3.0/
+Attribution:   Wilson, K. M.; Power, H. E. (2018): Seamless bathymetry and topography dataset for Sydney Harbour (Port Jackson) at 10m gridsize. PANGAEA, https://doi.org/10.1594/PANGAEA.885014; described in Wilson, K. M. and Power, H. E. (2018), Scientific Data 5, 180115, https://doi.org/10.1038/sdata.2018.115 - https://doi.org/10.1594/PANGAEA.885014
+               Read only through the tracked elevation grid built from it (its heights are in this file's heights).
+
+Produced by:   scripts/world-data/build-landmarks.py (eo-city-landmarks-v1, rules landmark-rules-v1), from the pinned extract and public/data/sydney/sydney-city.json.gz
+Output sha256: 59b9f67079a3b37b5d49dd21e504f35d023bd92f687e19efa58066e5a9d27f81 (sydney-landmarks.json.gz, 21379 bytes)
+JSON sha256:   c533b43dadf938e1d706863968fdcdc8c06694684cd7459349004252967203a7 (the JSON inside, 77563 bytes)
+
+This file is a Derivative Database of OpenStreetMap: outlines, ways
+and tags of the pinned extract (through
+public/data/sydney/sydney-city.json.gz and directly), with heights
+worked out from the tracked elevation grid by the rules below, in the
+city's frame (sydney-frame-south-v1). The derived database is offered
+under the ODbL 1.0. Any public use must keep the attribution above and
+share derivative databases under the ODbL. No contributor name, user
+id or changeset of the extract is read or kept. The elevation grid and
+the pier file are tracked files with their own sources and NOTICEs
+beside them (the grid: a radar surface model and a harbour bathymetry,
+each under its own licence and attribution, which this file's heights
+inherit).
+
+Inputs, all tracked:
+  (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
+  (public/data/sydney/sydney-elevation.bin.gz, sha256 a8d883a94f205e6b60d0f28f20c76c7f775ae42297e4358bcd4efe7a9702777e)
+  (public/data/sydney/sydney-street-city.json.gz, sha256 a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e)
+  (public/data/sydney/sydney-map-citywide.json.gz, sha256 4958d00ea9171fb7a9cb510534e5c6dc9fc01352fadad655d775fe4d0d801644)
+  (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
+  (scripts/world-data/eo_citydata/landmark-rules.json, sha256 a2ccf2df84c676bca75470ef0306da61a8e142ca3966a8311fddbcdbcaaea1cf)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 ccf7cfce542511093b29d6699d06503f50a77d48d1271933a7989f9f4ade7790)
+  (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
+
+NOTHING HERE IS A SURVEY OF THE REAL STRUCTURES. Three tiers: survey
+(an OpenStreetMap tag or geometry), borrowed (an entry of
+scripts/world-data/sources/california-street-standards.json,
+California's table, under the one 'jurisdiction table not yet
+authored' record of native/eo-data/src/standards.rs) and INFERRED (a
+formula of scripts/world-data/eo_citydata/landmark-rules.json, each
+constant of which is a tag, a measurement of cleared geometry, a table
+id or a structural integer). Heights are metres above the elevation
+grid's datum (AHD); the ground under them is that grid's ESTIMATE (see
+its NOTICE), so every height that stands on the ground carries the
+estimate's error. 434 sampled ground points are listed in the file
+(`gridSamples`), each rounded before it was sampled, so the engine's
+sampler gives the written height at the written point
+(native/eo-data/tests/sydney_landmark_samples.rs).
+
+The harbour bridge (relation 3178788, bridge:structure=arch). 3
+outlines; 46 carried ways, every way of the extract whose bridge:name
+is the relation's name (28 carriageway; 2 cycleway; 5 footway; 10
+rail; 1 steps), widths from: gauge tag: 10; lanes tag x table lane
+width: 27; table footway (borrowed): 8; untagged-lanes rule x table
+lane width (INFERRED): 1. Pylon parts accounted: 6 (4 towers, 2 bases
+written). Each base is its mapped ring less the transport corridor:
+part 1169740767 keeps 388.783 of 1690.47 m2 in 2 pieces outside
+offsets -22.318..23.804 m; part 1169740768 keeps 306.889 of 1602.4 m2
+in 2 pieces outside offsets -24.05..23.556 m.
+
+The deck top (INFERRED). Laid along 1630.628 m of centreline (ways
+1530533294, 1530532875, 1530532878, 171978153, 1530530701, 1530530700,
+1530531824, 1530531818) as 4 rows, straight between them. Highest
+48.172 m. Deck depth 5.587 m = 0.04 x 139.683 m, barrier 0.61 m wide
+and 1.067 m high (table). Touch-downs: start at (-191.3, -771): ground
+36.756 + roadLift 0.45, deck top 37.207; end at (315.1, -2256.6):
+ground 31.478 + roadLift 0.45, deck top 31.928. Floors from drawn
+streets crossed (7): Argyle Street at 27.602 m (ground 36.691,
+clearance 4.572, floor 47.301); Cumberland Street at 281.235 m (ground
+28.54, clearance 4.572, floor 39.149); George Street at 306.011 m
+(ground 25.384, clearance 4.572, floor 35.993); George Street at
+316.299 m (ground 24.2, clearance 4.572, floor 34.809); Hickson Road
+at 608.749 m (ground 3.938, clearance 4.572, floor 14.547); Olympic
+Drive at 1087.607 m (ground 4.693, clearance 4.572, floor 15.303);
+Fitzroy Street at 1421.574 m (ground 37.562, clearance 4.572, floor
+48.172). Surface strip (the deck on the ground, no soffit, no pier):
+192.969 m, stations 0..15.469, 1453.128..1630.628. STEEPEST GRADE
+0.3657 against the table's limits 0.04 (rolling) and 0.06
+(mountainous): OVER THE LIMIT. A touch-down is ground + roadLift and
+the floor over a drawn street is that street's ground + roadLift +
+clearance + deck depth; the nearest crossed street is Argyle Street,
+27.6 m from a touch-down, so on the estimated ground the rule cannot
+both touch down and clear it within the limit. The deck is therefore
+for the picture and for standing on only: no traffic level is to be
+given to a way it carries.
+
+The arch (INFERRED). Top chord through [[0, 64.133], [281.71, 141],
+[563.419, 63.751]], lower chord through [[11.705, 4.55], [281.181,
+81.693], [550.657, 4.72]] (stations along the axis, heights above the
+datum); crown from the ele tag 141 of way 142518149 (AMBIGUOUS: an ele
+tag on a footway the bridge carries; read as the top chord's crown);
+truss depth at the pylon line 59.307 m, carried unchanged to the
+crown, which is this builder's assumption and no source's. Members are
+strips 0.61 m wide (the table's barrier width); no bracing. Panel
+members at the profile way's mapped vertices between the pylon lines:
+1 hanger, 2 post. Approach piers at mapped vertices outside the pylon
+lines: 25 written; dropped: 4 in a surface-strip stretch; 2 inside a
+building outline.
+
+Bridge rules, with where each constant comes from:
+  bridge.deckTop (INFERRED): the lowest concave profile along the
+  profile centreline that is nowhere below ground + roadLift at a land
+  sample and, where the centreline crosses a drawn street of the
+  tracked contract, nowhere below that street's datum (ground +
+  roadLift at the crossing) + the vertical clearance + the deck depth.
+    - ground: cleared measurement: the tracked elevation grid sampled
+    as eo_data::ElevationGrid::sample samples it
+    - roadLift: engine option
+    native/eo-street/data/street-options.json options.roadLift (the
+    street datum's own definition)
+    - vertical clearance: table id
+    structure-vertical-clearance-freeway over a State-route class,
+    structure-vertical-clearance-local over any other
+    - deck depth: see bridge.deckDepth
+    - rejected: pylon ground + the pylons' min_height tag (59) as the
+    deck level: the tag is the height the tower parts start at, which
+    no source calls the deck
+    - rejected: a straight chord between the two touch-downs: it runs
+    under the ground of both shores
+  bridge.deckDepth (INFERRED): the depth ratio times the longest
+  stretch between two mapped vertices of the profile centreline
+  outside the main-span outline (the approaches' longest mapped span).
+    - depth ratio: table id superstructure-depth-min-span-ratio
+    [cipBoxContinuous], the ratio eo-structures reads
+    - longest mapped span: cleared measurement: vertices of the
+    profile centreline's ways in the pinned extract
+  bridge.surfaceStrip (INFERRED): the stretches of the deck table
+  where deck top - (ground + roadLift) is under the deck depth: there
+  the deck lies on the ground as a strip with no soffit and no pier.
+    - deck depth: see bridge.deckDepth
+  bridge.carriedWidth (survey, borrowed or INFERRED by kind): a
+  carriageway: the street contract's own cross-section
+  (eo_citydata/streets.py `cross_section`: its lanes tag, else the
+  untagged rule, times a table lane width, plus ramp shoulders). A
+  footway or cycleway: its width tag, else the table's footway beside
+  a State highway. A railway track: its gauge tag.
+    - lanes, width, gauge: OpenStreetMap tags of the carried way
+    - lane width, shoulders: table ids of
+    eo_citydata/street-contract-rules.json `tableIds`
+    - footway: table id sidewalk-width-state-highway
+    [contiguousToCurb]
+  bridge.pylonTower (survey on INFERRED ground): each of the four
+  tower parts is a prism on its own mapped ring from pylon ground +
+  its min_height tag to pylon ground + its height tag; pylon ground is
+  the grid's ground at the centroid of the pylon outline the part
+  belongs to.
+    - height, min_height: OpenStreetMap tags of ways 142518160,
+    142518161, 142518162, 142518163 (through buildingParts of the
+    tracked city file)
+    - pylon ground: cleared measurement: the tracked elevation grid
+  bridge.pylonBase (survey ring, INFERRED cut): each base part's
+  mapped ring minus the transport corridor, from pylon ground to pylon
+  ground + the towers' min_height tag. The corridor is the band across
+  the axis that holds every carried way inside the base's bounds at
+  its width plus a barrier width each side; a base whose remainder is
+  a sliver or not a clean polygon set is left out.
+    - ring: OpenStreetMap ways 1169740767 and 1169740768 (through
+    buildingParts of the tracked city file)
+    - carried widths: see bridge.carriedWidth
+    - barrier width: table id concrete-barrier-type-60m-base-width
+  bridge.archTopChord (INFERRED): a parabola along the axis through
+  three points: at each pylon line (the axis station of the pylon
+  outline's centroid) pylon ground + the towers' min_height tag, and
+  midway between them the crown, the ele tag of the one carried way
+  that has one.
+    - crown: OpenStreetMap tag ele of way 142518149 (a footway carried
+    by the bridge; AMBIGUOUS: the tag is on a walkway and names no
+    part of the arch)
+    - min_height: OpenStreetMap tag of the tower parts
+    - three points: structural integer
+  bridge.archLowerChord (INFERRED): the top chord lowered by the truss
+  depth at the pylon line, that depth carried unchanged to the crown:
+  a parabola through the two springings (shore ground: the grid's
+  ground at the axis stations of the main-span outline's two ends) and
+  a crown at the top chord's crown minus (the mean of the top chord's
+  two pylon-line heights minus the mean of the two springings).
+    - springings: cleared measurement: the tracked elevation grid at
+    the ends of way 205149952, the main-span outline of relation
+    3178788
+    - top chord: see bridge.archTopChord
+  bridge.archMemberWidth (borrowed): chords and hangers are strips one
+  barrier width wide; no bracing and no laced member is drawn.
+    - barrier width: table id concrete-barrier-type-60m-base-width
+  bridge.hangers (survey positions): one member at each mapped vertex
+  of the profile way strictly between the two pylon lines, between the
+  lower chord and the deck top: a hanger where the chord is above the
+  deck, a post where it is below; fewer than two such vertices and no
+  member is written.
+    - vertices: OpenStreetMap way 171978153
+    - two: structural integer
+  bridge.approachPiers (survey positions): one pier at each mapped
+  vertex of the profile centreline outside the pylon lines; a pier
+  inside a building outline of the city file, on a drawn carriageway
+  of the tracked contract, or in a surface-strip stretch is dropped
+  and counted.
+    - vertices: OpenStreetMap ways of the profile centreline
+
+The Opera House (record r9596872). Podium top 7.536 m = ground 1.136 +
+level 2 x storey 3.2. 90 shell rings by roof:shape: None 4; circular
+10; round 42; spherical 34. Written with a rise: circular 10; round
+42; spherical 34. Left out: 4 (no roof:shape tag and no height tag). 4
+groups of rings that share vertices, tiers (layer tags) [3, 4, 5]: 61
+rings stand on the podium, 25 on the tier below. Highest top 44.904 m.
+The shape rules give a rise from a ring's plan alone; no profile of a
+real shell is in any cleared source.
+
+Opera House rules:
+  operaHouse.podiumTop (INFERRED): ground at the centroid of the
+  building outline + the Upper Podium's level tag times the storey of
+  the elevation grid's builder.
+    - level: OpenStreetMap tag level of relation 9596870 (Upper
+    Podium)
+    - storey: city builder's storey rule: the tracked elevation grid's
+    header, method.constants.storeyM, the storey the city's own ground
+    estimate reads a levels tag with
+    - ground: cleared measurement: the tracked elevation grid
+  operaHouse.ringRise (INFERRED): by the ring's roof:shape tag. round:
+  half of the ring's span across its long axis (a half barrel).
+  spherical: the ring's circumradius about its centroid (a cap on the
+  circle through its farthest vertex). circular: as round (AN
+  ASSUMPTION: the tag says the shape is an arc and not which). No
+  roof:shape and no height tag: left out.
+    - roof:shape: OpenStreetMap tag of the part relation (through
+    buildingParts of the tracked city file)
+    - span, circumradius: cleared measurement: the ring
+    - half: structural integer
+  operaHouse.ringBase (INFERRED): tiers are the parts' layer tags in
+  rising order. A ring of the lowest tier of its group stands on the
+  podium top; a ring of a higher tier stands on the highest top (base
+  + rise) of the rings of the next tier down in its group that share a
+  vertex with it, else on the podium top.
+    - layer: OpenStreetMap tag layer of the part relation or way, read
+    from the pinned extract
+
+The quay. The box 'Circular Quay and Sydney Cove' is TYPED BY HAND
+(2026-11-26) to select the place. 1 shore run(s) of the city file's
+boundary rings inside it, 2287.273 m, crest 1..7.31 m, foot
+-8.78..-0.65 m. 14 piers of
+public/data/sydney/sydney-map-citywide.json.gz with a vertex in the
+box, joined to the extract by the OpenStreetMap id the pier file
+carries for each: 5 piers with a deck height; 1 piers with
+floating=no; 2 piers with floating=untagged; 11 piers with
+floating=yes; 9 piers with no deck height (touch no shore edge). A
+pier with no deck height is written with its outline and nothing to
+build it from.
+
+Quay rules:
+  quay.crest (INFERRED): the grid's ground height of the land cell
+  nearest the edge sample (the cell the sample is in, else the nearest
+  of the cells round it).
+    - ground: cleared measurement: the tracked elevation grid (itself
+    an estimate)
+  quay.foot (INFERRED): the grid's seabed height of the water cell
+  nearest the edge sample.
+    - seabed: cleared measurement: the tracked elevation grid's seabed
+    plane (harbour bathymetry)
+  quay.pierDeck (INFERRED): the crest of the nearest shore edge sample
+  where a vertex of the pier lies within `tolerances.quayTouchM` of a
+  shore edge; a pier that touches no shore edge of the box has no deck
+  height written.
+    - crest: see quay.crest
+
+The station floor. 1 building record of the city file stands on a
+viaduct (51065527): its outline is handed over as a floor over the
+street. No railway structure is in this file.
+
+What would give the true figures (public sources that are NOT cleared for this repository; the owner clears a source before it is read):
+  bridge.deckTop, bridge.archTopChord, bridge.archLowerChord,
+  bridge.pylonTower: the New South Wales State Heritage Register
+  listing of the Sydney Harbour Bridge and the bridge's published
+  general arrangement drawings (Transport for NSW): deck level, arch
+  crown and springing levels, chord depths at crown and springing,
+  pylon height, panel count.
+  operaHouse.podiumTop, operaHouse.ringRise, operaHouse.ringBase: the
+  Sydney Opera House Conservation Management Plan and the published
+  shell geometry (Sydney Opera House Trust): podium level, ridge
+  heights and the radius of the sphere the shells are cut from.
+  quay.crest, quay.foot: NSW Spatial Services 1 m lidar elevation
+  model (ELVIS) for the quay's ground, and Port Authority of New South
+  Wales wharf drawings for deck and seawall levels.
+
+Rebuild: python3 -I scripts/world-data/build-landmarks.py --city sydney --write
+         (the same inputs give the same bytes)
+Check:   python3 -I scripts/verify/verify-city-data.py --city sydney

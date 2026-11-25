@@ -1,0 +1,239 @@
+sydney-structures.json.gz - Sydney grade-separated road segments: the bridge ways the at-grade drawn-street contract leaves out and the partition rules keep, as separated centreline segments with an estimated cross-section
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   scripts/world-data/build-landmarks.py (eo-street-city-v1, rules landmark-rules-v1 and street-contract-rules-v1), from public/data/sydney/sydney-city.json.gz
+Output sha256: 97fd2348f814a7fc98a289574fc4a996faed6e9f88cc69279e149b7d26a84096 (sydney-structures.json.gz, 16714 bytes)
+JSON sha256:   5ff799787ea4fe7fbaecd5ff9dfca35bd70f86ababff85f71a9cb394c1a67ac0 (the JSON inside, 295148 bytes)
+
+This file is a Derivative Database of OpenStreetMap: the
+grade-separated vehicle ways of public/data/sydney/sydney-city.json.gz
+that the at-grade drawn-street contract
+(public/data/sydney/sydney-street-city.json.gz) leaves out and the
+rules below keep, cut into one segment per centreline edge, each with
+a cross-section and every one marked separated, in the contract's own
+layout (eo-street-city-v1) and frame. The derived database is offered
+under the ODbL 1.0. Any public use must keep the attribution above and
+share derivative databases under the ODbL. No contributor name, user
+id or changeset of the extract is read or kept.
+
+Inputs, all tracked (the extract above is read through the city file built from it, and directly
+for the tags the city file does not carry):
+  (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
+  (public/data/sydney/sydney-street-city.json.gz, sha256 a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e)
+  (public/data/sydney/sydney-elevation.bin.gz, sha256 a8d883a94f205e6b60d0f28f20c76c7f775ae42297e4358bcd4efe7a9702777e)
+  (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
+  (scripts/world-data/eo_citydata/landmark-rules.json, sha256 a2ccf2df84c676bca75470ef0306da61a8e142ca3966a8311fddbcdbcaaea1cf)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 ccf7cfce542511093b29d6699d06503f50a77d48d1271933a7989f9f4ade7790)
+  (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
+
+Kept: 683 segments of 176 ways. Segment ids are
+`sydney-structure-<n>`, so none repeats an id of the at-grade
+contract; no junction record, crossing or crossing node is in this
+file.
+
+The partition. The city file has 370 bridge and tunnel ways of a
+vehicle class (44.771 km). 146 (16.231 km) are kept. Left out, by the
+first rule that takes the way:
+  tunnel-undrawn              162 ways   23.777 km
+          a tunnel: undrawn, unlevelled and without traffic, as before
+          this file. The engine's tunnel builder is San Francisco's
+          (--tunnels), cuts the terrain and was looked at for no
+          Sydney tunnel
+  service-structure            54 ways     2.98 km
+          a bridge of the service class: car-park ramps, decks and
+          yard accesses, most of them inside or on a building
+  cut-by-extent                 2 ways    0.841 km
+          a bridge with a vertex on or outside the extent: the city's
+          edge cuts it and what is left ends in the air
+  through-a-building            6 ways    0.942 km
+          a bridge whose swept deck (its estimated kerb-to-kerb width
+          plus a barrier each side) lies inside building outlines over
+          at least `tolerances.throughBuildingShare` of its length. An
+          outline of `elements.stationRecords` is not counted, nor one
+          whose own height (its height tag, else its levels times the
+          storey of the elevation grid's builder) is under the table's
+          local vertical clearance: a deck that clears a street clears
+          it
+  unconnected-after-pruning     0 ways      0.0 km
+          a bridge left, after the rules above, in a group of kept
+          ways that reaches neither a drawn street of the tracked
+          contract nor the harbour bridge: nothing leads onto it
+
+Kept and left out add up: 146 + 162 + 54 + 2 + 6 + 0 = 370 ways,
+16231.2 + 23776.8 + 2980.3 + 840.7 + 941.6 + 0.0 m of 44770.6 m.
+
+At-grade pieces. The at-grade controlled-access ways the street
+contract's `structure-only` rule leaves undrawn are kept where they
+share a vertex with a kept bridge way or with another kept one of them
+(they are the at-grade pieces of the road the bridges carry), each
+written as a separated segment; the rest are left out and counted.
+They are not among the bridge and tunnel ways the partition counts. Of
+the 33 such ways (2.576 km), 30 (2.015 km) are kept and 3 left out
+(joined to no kept bridge: 3). The engine reads a separated segment
+whose road is neither a bridge nor a tunnel as a deck on layer 1
+(eo-structures chains.rs `level_of`), which follows the ground where
+nothing is under it.
+
+Through a building. The swept deck is tested against 9792 building
+outlines of the city file (12 below ground or degenerate (not
+counted); 974 lower than the local vertical clearance (not counted); 1
+station records (not counted)). Left out by the rule: way 47108013
+(share 0.595, outlines 554229567); way 64624494 (share 0.978, outlines
+1069460235, 1069460237); way 101916902 (share 0.909, outlines
+501890909); way 179207160 (share 0.549, outlines 501890909); way
+322859082 (share 0.642, outlines 501890909); way 322859102 (share
+0.978, outlines 1069460235, 1069460237). Kept with part of their swept
+deck inside an outline: 30 ways, the largest share 0.48.
+
+Ends. A kept way's end whose continuation is left out is a dead end:
+the engine closes a deck's end with its barrier, and the simulation
+ends the lane there exactly as it ends a lane where a drawn street
+meets an undrawn way today (eo_sim::native
+`without_unbuilt_structures`: a way without a level carries no lane).
+A chain the engine holds stays unbuilt and unlevelled and is counted
+by its reason. Ends of kept ways: 22 dead ends at a way that is left
+out or undrawn; 64 meet a drawn street; 266 meet another kept way.
+
+WIDTHS ARE ESTIMATES AND INHERIT THE STREET CONTRACT'S UNSETTLED
+RULES. No deck was measured. A kerb-to-kerb width is the way's lane
+count times a lane width of the street-standards table plus ramp
+shoulders, by the same function the street contract uses
+(eo_citydata/streets.py `cross_section`), with no footway held back to
+a building line. Where the lane count comes from: the way's lanes tag:
+168 ways, 660 segments (17.117 km); no lanes tag (the untagged rule,
+INFERRED): 8 ways, 23 segments (1.13 km). Two-way ways tagged lanes=1,
+which the street contract writes two lanes wide: 0 ways, 0 segments.
+Lane counts written that are not the way's tag: 0 ways, 0 segments.
+Both rules are open questions of the street contract
+(public/data/sydney/sydney-street-city.NOTICE.txt); this file takes
+whatever they are settled as when it is rebuilt.
+
+Borrowed values. Every dimension is an entry of
+scripts/world-data/sources/california-street-standards.json,
+California's table, read under the one 'jurisdiction table not yet
+authored' record of native/eo-data/src/standards.rs: the values are
+California's, not New South Wales's. Table values read:
+bike-lane-class-ii-width-min = 1.219;
+concrete-barrier-type-60m-base-width = 0.61;
+concrete-barrier-type-60m-height = 1.067; freeway-profile-grade-max
+[mountainous] = 0.06; freeway-profile-grade-max [rolling] = 0.04;
+ramp-shoulder-width [left] = 1.219; ramp-shoulder-width [right] =
+2.438; sidewalk-width-sf-commercial-throughway [recommended] = 4.572;
+sidewalk-width-sf-mixed-use [recommended] = 4.572;
+sidewalk-width-sf-neighborhood-residential [recommended] = 3.658;
+sidewalk-width-state-highway [contiguousToCurb] = 1.829;
+speed-max-statewide [max] = 29.058;
+speed-prima-facie-business-residence = 11.18;
+structure-vertical-clearance-local = 4.572;
+superstructure-depth-min-span-ratio [cipBoxContinuous] = 0.04;
+travel-lane-clearance-at-bulbout-auto-sf = 3.048;
+travel-lane-width-state-highway-min = 3.658.
+
+The engine gate (2026-11-26, engine at commit 269fa0c3; a record of
+one run of the engine's structures census on this file's segments,
+added to the at-grade contract, kept in the rules file and printed
+here; it is not a property of the data and a later engine may build
+more or less). 683 separated segments read, none unjoined, 102 on the
+landmark deck; 91 chains: 48 built, 6 landmark decks, 37 held (end too
+low for clearance 16, grade 15, unknown crossing 5, no bent room 1).
+By class, km built / held / landmark: motorway 4.67 / 1.27 / 5.43,
+motorway link 2.16 / 3.48 / 0, other 0.65 / 0.59 / 0; all 7.48 / 5.34
+/ 5.43. 104 crossings under built decks, none under the clearance
+asked; steepest built grade 0.08 at its limit.
+
+Chains by family (built / held by reason, metres):
+  A1 Harbour Bridge deck (bridge:name tag): landmark deck 6 chains
+  5426 m
+  A2 Bradfield Highway approach bridges (no bridge:name): built 1
+  chains 10 m; held: grade 4 chains 66 m
+  A2 Bradfield Highway approach bridges (no bridge:name) + SO at-grade
+  pieces (structure-only rule): built 2 chains 144 m; held: grade 1
+  chains 78 m
+  B1 Cahill Expressway viaduct and ramps: built 6 chains 969 m; held:
+  end too low for clearance 3 chains 555 m
+  B1 Cahill Expressway viaduct and ramps + SO at-grade pieces
+  (structure-only rule): built 2 chains 551 m
+  C1 Western Distributor viaducts and ramps: built 17 chains 4027 m;
+  held: end too low for clearance 6 chains 2108 m; held: grade 2
+  chains 217 m; held: no bent room 1 chains 109 m; held: unknown
+  crossing 2 chains 737 m
+  C1 Western Distributor viaducts and ramps + SO at-grade pieces
+  (structure-only rule): built 3 chains 560 m
+  C3 other motorway bridges (named otherwise or unnamed): held: end
+  too low for clearance 1 chains 23 m; held: grade 3 chains 183 m
+  C3 other motorway bridges (named otherwise or unnamed) + SO at-grade
+  pieces (structure-only rule): held: end too low for clearance 1
+  chains 35 m; held: grade 1 chains 74 m; held: unknown crossing 1
+  chains 125 m
+  D1 street bridges (primary..residential): built 9 chains 654 m;
+  held: end too low for clearance 5 chains 482 m; held: grade 4 chains
+  104 m
+  SO at-grade pieces (structure-only rule): built 8 chains 560 m;
+  held: unknown crossing 2 chains 448 m
+
+Decisions taken at the gate:
+  - Tunnels (162 ways, 23.777 km) are left out by the builder's rule
+  and stay undrawn, unlevelled and without traffic. Read at the gate:
+  with San Francisco's --tunnels the engine solved the scratch tunnels
+  as chains, but its tunnel builder cuts the terrain, --tunnels and
+  --structures keep their pinned Sydney behaviour, and no Sydney
+  tunnel was looked at.
+  - A separated segment whose road is neither bridge nor tunnel (the
+  at-grade pieces of the street contract's structure-only rule) is
+  solved as a deck on layer 1 (chains.rs level_of): its floor is
+  ground + roadLift, a paved end is held at the street, and it rises
+  only where something is under it. 30 of the 33 are kept; alone they
+  made 8 built chains (560 m) and 2 held ones (448 m, unknown
+  crossing).
+  - A clearance floor under a building record (the Circular Quay
+  station, record 51065527) cannot be asked of the solver today: its
+  floors are the ground, drawn streets and lower chains only
+  (solve.rs), and the list is closed inside solve::build. It can be
+  added without moving San Francisco's census as one more list of
+  obstacles that is empty for a city with none; that is an edit to
+  eo-structures/src/solve.rs (not a file hashed into any San Francisco
+  cache key) for a later step. The data carries the record as
+  `stationFloor`.
+  - The harbour bridge's carried carriageways CAN be a landmark chain:
+  landmark.rs `specs` is the one seam (ways, chainage, c0..c1, top),
+  and a scratch spec fed this file's deck table turned all 28 carried
+  carriageways into 6 landmark-deck chains (5.426 km) and let 5 more
+  neighbouring chains build. The segments of the carried carriageways
+  are therefore IN this file. They must never be solved as ordinary
+  decks: without the spec the engine built 2 of their chains (882 m)
+  as decks on bents and held 4 for want of a navigation clearance.
+  - The bridge deck carries NO traffic level: the deck table's
+  steepest grade is 0.3657 against the table's 0.06 at most. It is the
+  picture and a surface to stand on (a landmark chain has collision
+  and no mesh of its own), with its ends closed by the barrier; the
+  builder writes `overTheGradeLimit` and the engine is to give no way
+  it carries a level while that is true.
+  - The Cahill Expressway viaduct and ramps (B1) are kept: 8 chains
+  built (1,520 m with the at-grade pieces), 3 held (555 m, end too low
+  for clearance). There is no railway family in this file: rail is not
+  generated and the station record stands in.
+  - A chain the engine holds stays in the file, unbuilt and
+  unlevelled, and is counted by its reason; nothing is rescued. Held
+  at the gate with the bridge as a landmark: 37 chains of 91 (end too
+  low for clearance 16, grade 15, unknown crossing 5, no bent room 1).
+  - End rule: a kept way's end whose continuation is left out is a
+  dead end. The deck's end is closed by its barrier; the simulation
+  ends the lane there as it ends one where a drawn street meets an
+  undrawn way today, because a way without a level carries no lane
+  (eo_sim::native without_unbuilt_structures). 22 ends of kept ways
+  are such dead ends.
+  - Nothing decided here needed an edit under eo-street/src or to a
+  file hashed into a San Francisco cache key. San Francisco's census
+  was the same before the scratch edits and after they were reverted.
+
+Rebuild: python3 -I scripts/world-data/build-landmarks.py --city sydney --write
+         (the same inputs give the same bytes)
+Check:   python3 -I scripts/verify/verify-city-data.py --city sydney
