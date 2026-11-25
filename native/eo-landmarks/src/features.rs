@@ -12,6 +12,178 @@ pub fn landmarks_pack() -> bool {
     eo_data::city::has(eo_data::city::Pack::Landmarks)
 }
 
+/// The opt-in switch of a city's landmark set built from its own data file
+/// (`eo_data::CityId::landmarks_file`: Sydney's harbour bridge, viaducts,
+/// Opera House and quay edge). Off by default: the set becomes a default
+/// only under the conditions of AGENTS.md "Kill switches".
+pub const CITY_LANDMARKS_SWITCH: &str = "--city-landmarks";
+/// The same opt-in from the environment (`EO_CITY_LANDMARKS=1`), for a test
+/// or a process started without the switch; any other value is off.
+pub const CITY_LANDMARKS_ENV: &str = "EO_CITY_LANDMARKS";
+
+/// The parts of a city's landmark set, each with its own kill switch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CityFeature {
+    /// The harbour bridge: arch, pylons, deck and approach spans.
+    HarbourBridge,
+    /// The grade-separated road structures the at-grade street contract left out.
+    Viaducts,
+    /// The Opera House's podium and shells in place of its record's kit block.
+    OperaHouse,
+    /// The quay wall, promenade edge and wharf decks.
+    QuayEdge,
+}
+
+impl CityFeature {
+    pub const ALL: [CityFeature; 4] = [CityFeature::HarbourBridge, CityFeature::Viaducts, CityFeature::OperaHouse, CityFeature::QuayEdge];
+
+    /// The switch that turns the part off (with the opt-in on).
+    pub fn switch(self) -> &'static str {
+        match self {
+            CityFeature::HarbourBridge => "--no-harbour-bridge",
+            CityFeature::Viaducts => "--no-viaducts",
+            CityFeature::OperaHouse => "--no-opera-house",
+            CityFeature::QuayEdge => "--no-quay-edge",
+        }
+    }
+
+    /// The part's name in a message.
+    pub fn words(self) -> &'static str {
+        match self {
+            CityFeature::HarbourBridge => "the harbour bridge",
+            CityFeature::Viaducts => "the viaducts",
+            CityFeature::OperaHouse => "the Opera House",
+            CityFeature::QuayEdge => "the quay edge",
+        }
+    }
+}
+
+/// The five switches of a city's landmark set, as eo-app and eo-server accept them.
+pub const CITY_SWITCHES: [&str; 5] = [CITY_LANDMARKS_SWITCH, "--no-harbour-bridge", "--no-viaducts", "--no-opera-house", "--no-quay-edge"];
+
+static CITY_LANDMARKS: AtomicBool = AtomicBool::new(false);
+static CITY_LANDMARKS_ALLOWED: AtomicBool = AtomicBool::new(true);
+static CITY_FEATURES: [AtomicBool; 4] = [AtomicBool::new(true), AtomicBool::new(true), AtomicBool::new(true), AtomicBool::new(true)];
+
+/// Where the opt-in came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OptIn {
+    /// `--city-landmarks`.
+    Switch,
+    /// `EO_CITY_LANDMARKS=1`.
+    Environment,
+}
+
+impl OptIn {
+    pub fn words(self) -> &'static str {
+        match self {
+            OptIn::Switch => CITY_LANDMARKS_SWITCH,
+            OptIn::Environment => "EO_CITY_LANDMARKS=1",
+        }
+    }
+}
+
+/// Whether the environment's value is the opt-in: exactly `1`.
+pub fn city_landmarks_env_in(value: Option<&str>) -> bool {
+    value.map(str::trim) == Some("1")
+}
+
+/// Whether a run asked for the city's landmark set, and how: the switch
+/// (`set_city_landmarks`), else the environment. None by default.
+pub fn city_landmarks_asked() -> Option<OptIn> {
+    if CITY_LANDMARKS.load(Ordering::Relaxed) {
+        Some(OptIn::Switch)
+    } else if city_landmarks_env_in(std::env::var(CITY_LANDMARKS_ENV).ok().as_deref()) {
+        Some(OptIn::Environment)
+    } else {
+        None
+    }
+}
+
+pub fn set_city_landmarks(on: bool) {
+    CITY_LANDMARKS.store(on, Ordering::Relaxed);
+}
+
+/// `--no-landmarks` and `--no-landmarks2` turn the city's set off whatever
+/// the opt-in says (eo-app builds and claims its landmarks under both).
+pub fn set_city_landmarks_allowed(on: bool) {
+    CITY_LANDMARKS_ALLOWED.store(on, Ordering::Relaxed);
+}
+
+pub fn set_city_feature(f: CityFeature, on: bool) {
+    CITY_FEATURES[f as usize].store(on, Ordering::Relaxed);
+}
+
+/// Whether `city` can have a landmark set of its own data: it names a
+/// landmarks file and does not hold the landmark pack (a city with the pack,
+/// San Francisco, keeps its compiled set and nothing here touches it).
+pub fn city_landmarks_defined_for(city: &eo_data::CityId) -> bool {
+    !city.has(eo_data::city::Pack::Landmarks) && city.landmarks_file().is_some()
+}
+
+/// Whether the landmark set of `city`'s own data is on: asked for
+/// ([`city_landmarks_asked`]), not turned off with the landmarks
+/// ([`set_city_landmarks_allowed`]) and defined for the city. Off by default.
+pub fn city_landmarks_in(city: &eo_data::CityId) -> bool {
+    CITY_LANDMARKS_ALLOWED.load(Ordering::Relaxed) && city_landmarks_asked().is_some() && city_landmarks_defined_for(city)
+}
+
+/// Whether the part `f` of `city`'s landmark set is on: the set is
+/// ([`city_landmarks_in`]) and the part's own switch has not turned it off.
+pub fn city_feature_in(city: &eo_data::CityId, f: CityFeature) -> bool {
+    CITY_FEATURES[f as usize].load(Ordering::Relaxed) && city_landmarks_in(city)
+}
+
+/// [`city_landmarks_in`] for this process's city. A process whose packs are
+/// pinned (a test running San Francisco's data without them) has none: the
+/// city it names has no landmarks file.
+pub fn city_landmarks() -> bool {
+    !landmarks_pack() && eo_data::city::requested().is_ok_and(|c| city_landmarks_in(&c))
+}
+
+/// [`city_feature_in`] for this process's city.
+pub fn city_feature(f: CityFeature) -> bool {
+    CITY_FEATURES[f as usize].load(Ordering::Relaxed) && city_landmarks()
+}
+
+/// Read the five switches (and `--no-landmarks`, `--no-landmarks2`) from a
+/// command line into the process's settings, before any thread starts. A
+/// line without them changes nothing.
+pub fn apply_city_switches(args: &[String]) {
+    let has = |name: &str| args.iter().any(|a| a == name);
+    if has(CITY_LANDMARKS_SWITCH) {
+        set_city_landmarks(true);
+    }
+    if has("--no-landmarks") || has("--no-landmarks2") {
+        set_city_landmarks_allowed(false);
+    }
+    for f in CityFeature::ALL {
+        if has(f.switch()) {
+            set_city_feature(f, false);
+        }
+    }
+}
+
+/// What a run says once about the opt-in, whether it came by the switch or
+/// by the environment. None when it was not asked for. One line.
+pub fn city_landmarks_line(city: &eo_data::CityId) -> Option<String> {
+    city_landmarks_line_of(city, city_landmarks_asked()?, CITY_LANDMARKS_ALLOWED.load(Ordering::Relaxed), CityFeature::ALL.map(|f| CITY_FEATURES[f as usize].load(Ordering::Relaxed)))
+}
+
+/// [`city_landmarks_line`] over given settings: how it was asked, whether
+/// the landmarks are allowed, and each part's switch in [`CityFeature::ALL`]'s order.
+pub fn city_landmarks_line_of(city: &eo_data::CityId, asked: OptIn, allowed: bool, parts: [bool; 4]) -> Option<String> {
+    let how = asked.words();
+    if !city_landmarks_defined_for(city) {
+        return Some(format!("city: {city} has no landmark set of its own data: {how} has no effect"));
+    }
+    if !allowed {
+        return Some(format!("city: {city} landmark set asked for ({how}) and off: --no-landmarks and --no-landmarks2 turn it off"));
+    }
+    let list = CityFeature::ALL.iter().zip(parts).map(|(f, on)| if on { format!("{} on", f.words()) } else { format!("{} off ({})", f.words(), f.switch()) }).collect::<Vec<_>>().join(", ");
+    Some(format!("city: {city} landmark set on ({how}): {list}; none of them builds anything yet"))
+}
+
 static FERRY_BUILDING: AtomicBool = AtomicBool::new(true);
 
 /// The Ferry Building (ferry_building.rs) in place of its record's plain box

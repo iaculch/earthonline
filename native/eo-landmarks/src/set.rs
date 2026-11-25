@@ -181,6 +181,9 @@ pub fn claimed_records() -> std::collections::HashSet<String> {
 /// `claimed_records`, with the skyline towers' records when `opts.skyline`
 /// (skyline.rs draws them; the kit and the far boxes do not).
 pub fn claimed_records_with(opts: Options) -> std::collections::HashSet<String> {
+    if crate::features::city_landmarks() {
+        return crate::city_set::claimed_records(); // a city on its own landmarks file: the records that set draws
+    }
     let mut c = if opts.buildings { claimed_records() } else { Default::default() };
     if opts.skyline && crate::features::landmarks_pack() {
         c.extend(crate::skyline::claims());
@@ -645,6 +648,10 @@ impl LandmarkSet {
     /// dock or press) and none of the city's files is read.
     pub fn build_with(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards, opts: Options) -> Result<Self> {
         if !paths.city.has(eo_data::city::Pack::Landmarks) {
+            // a city with a landmarks file of its own and the opt-in on (city_set.rs); else empty.
+            if crate::features::city_landmarks_in(&paths.city) {
+                return crate::city_set::build(paths, height_at, ca);
+            }
             return Ok(Self::default());
         }
         let t0 = Instant::now();
