@@ -419,11 +419,15 @@ about visual quality.
 through the walk corridor of `scripts/world-data/cities/sydney.json`, from
 just south of Martin Place north to Circular Quay, as legs that name their
 OpenStreetMap ways and waypoints placed from `sydney-city.json.gz` and the
-plan of `sydney-street-city.json.gz`. It is not a file of this directory
-and has no NOTICE of its own: it is written by `cargo run --release -p
-eo-player --example walk_route` from those two files, a test holds it to
-that command's output byte for byte, and its `source` field carries the
-OpenStreetMap attribution (ODbL 1.0). The play bench and two bench paths
+plan of `sydney-street-city.json.gz`. It is not a file of this directory,
+and it is a built file derived from these two: `cargo run --release -p
+eo-player --example walk_route` writes it and, beside it,
+`native/shots/sydney-walk.NOTICE.txt` (the extract's source, licence,
+attribution and digest, the digest of each tracked input and the route's
+own). A test holds both to that command's output byte for byte, and
+`verify-city-data.py --city sydney` checks the NOTICE with the ones of
+this directory. Rebuild both after either data file is rebuilt: the
+contract's digest is in the NOTICE. The play bench and two bench paths
 walk it, and a test walks it and counts what is under the feet
 (native/README.md, "Tracked walk routes" and "George Street on foot").
 Of its 891 m of legs the contract draws 252 m; the mall and the stretch
@@ -484,10 +488,26 @@ What a player still sees wrong, from the data's side:
   one blanket record, until a New South Wales table exists.
 
 What later work needs from this directory is listed in the same section of
-native/README.md ("What the later stages need"): a way to draw a
-pedestrian street, a level table for the bridge and tunnel ways, the
-pylon and Opera House outlines for their generators, the pier outlines for
-decks, a loader for `buildingParts`, and a wider extent with far terrain.
+native/README.md ("What the later stages need", and by stage under it): a
+way to draw a pedestrian street, a level table for the 370 bridge and
+tunnel ways, the pylon and Opera House outlines for their generators, the
+pier outlines for decks, a loader for `buildingParts`, and a wider extent
+with far terrain. Three things the builders here do not write yet and
+that work will ask for: mapped pedestrian areas (plazas, and George
+Street between Bond Street and Grosvenor Street), which `build-city.py`
+counts and leaves out; bus-lane tags, which a road record does not carry;
+and trees mapped as rows. The street points (8,266 tree nodes, 2,542
+benches, 1,587 street lamps among them), the 2,522 mapped sidewalk ways
+and the 243 light-rail records are in `sydney-city.json.gz` and are read
+by nothing but the builders' own checks.
+
+The contract writes one two-point segment per centreline edge, as San
+Francisco's frozen file does. The engine closes a bend only inside a
+segment, so a bend between two segments can leave a wedge with no paving
+on its outside (three such holes are in George Street's drawn footways).
+A builder change that joined a way's edges into longer segments closed
+them and moved some simulated lanes off their drawn carriageway; it is
+not in the tree (native/README.md, "Tried and not adopted").
 
 ## Checks
 
