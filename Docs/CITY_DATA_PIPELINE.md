@@ -268,19 +268,31 @@ is rebuilt.
 `scripts/verify/score-street-contract.py` measures such a file against San
 Francisco's frozen contract and has no pass mark.
 
-Two more files of `public/data/sydney/` are named by the engine and not
-built yet: `sydney-landmarks.json.gz` and `sydney-structures.json.gz`
-(`eo_data::CityId::landmarks_file`, `structures_file`). Nothing reads
-them; they will be read only behind the opt-in `--city-landmarks`, off by
-default, and each will be written with its NOTICE by a tracked builder
-before the engine loads it
-([public/data/sydney/README.md](../public/data/sydney/README.md), "The
-city as it runs today").
+Two more files of `public/data/sydney/` are named by the engine
+(`eo_data::CityId::landmarks_file`, `structures_file`) and built by
+`scripts/world-data/build-landmarks.py --city sydney --write`, which runs
+last because it reads the city file, the elevation grid, the street
+contract and the pier file (each checked against its own NOTICE) and the
+pinned extract through the city builder's region cache:
+`sydney-structures.json.gz`, the bridge ways the contract leaves out and
+a partition keeps, as separated segments in the contract's layout, and
+`sydney-landmarks.json.gz`, the harbour bridge, the Opera House, the quay
+and the station on the viaduct. Every figure is an OpenStreetMap tag, an
+entry of the street-standards table, or INFERRED by a formula of
+`scripts/world-data/eo_citydata/landmark-rules.json` whose constants are
+tags, measurements of cleared geometry, table ids or structural integers;
+nothing is a survey, and what a rule cannot give is left out and counted.
+Nothing reads them yet; they will be read only behind the opt-in
+`--city-landmarks`, off by default
+([public/data/sydney/README.md](../public/data/sydney/README.md),
+"Landmarks and structures").
 
 | File | Contents | Licence |
 | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn, and `nonBuildingOutlines`: the outlines tagged as buildings that are not (canopies, ships, and the Harbour Bridge pylon outlines the city config lists by id), kept out of the buildings and drawn by nothing | ODbL 1.0 (OSM) |
 | `sydney-street-city.json.gz` | The drawn-street contract built from `sydney-city.json.gz`: its at-grade vehicle streets as centreline segments with a cross-section whose widths are **estimated** from the street-standards table, the signalised junctions (positions inferred) and the crossings. Sydney's definition names it, so the engine builds Sydney's streets from it | ODbL 1.0 (OSM) |
+| `sydney-structures.json.gz` | The grade-separated road segments the contract leaves out and a partition keeps (146 of 370 bridge and tunnel ways, and 30 at-grade pieces between them), separated, in the contract's layout, widths **estimated**; read by nothing yet | ODbL 1.0 (OSM) |
+| `sydney-landmarks.json.gz` | The harbour bridge, the Opera House, the quay's shore edge and piers, the station on the viaduct: outlines and tags, with heights **inferred** on the estimated ground by stated rules; read by nothing yet | ODbL 1.0 (OSM); heights from the elevation grid's sources |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (OSM) |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the `piers` and `pierLines` layers of the citywide map, and no other layer of it | ODbL 1.0 (OSM) |
 | `sydney-elevation.bin.gz` | 8 m grid of the extent plus 1,500 m, AHD: a seabed from the Sydney Harbour 10 m bathymetry compilation in every water cell, and in every land cell a ground that is **estimated** from a 30 m surface model with buildings and trees in it, not surveyed | Copernicus DEM licence (GLO-30), CC BY 3.0 (bathymetry), ODbL 1.0 (land and water split, building outlines) |
