@@ -18,7 +18,7 @@ size (ground scale 1.0).
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
 | `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey.** The engine builds Sydney's streets from it (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
 | `sydney-structures.json.gz` | The grade-separated road segments the street contract leaves out and a partition keeps: 146 of the 370 bridge and tunnel ways and 30 at-grade pieces between them, as separated segments in the contract's layout. **Every width is an estimate.** Nothing reads it yet (see Landmarks and structures below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-structures.NOTICE.txt` |
-| `sydney-landmarks.json.gz` | The harbour bridge (outlines, pylon parts, carried ways, a deck top, arch chords), the Opera House (podium and shell rings), the quay's shore edge and piers, and the station on the viaduct. **Every height that is not an OpenStreetMap tag is inferred on an estimated ground; nothing is a survey.** Nothing reads it yet | ODbL 1.0 (© OpenStreetMap contributors); heights from the elevation grid (Copernicus DEM licence, CC BY 3.0) | `sydney-landmarks.NOTICE.txt` |
+| `sydney-landmarks.json.gz` | The harbour bridge (outlines, pylon parts, carried ways, a deck top, arch chords), the Opera House (podium and shell rings), the quay's shore edge and piers, and the station on the viaduct. **Every height that is not an OpenStreetMap tag is inferred on an estimated ground; nothing is a survey.** Its `bridge` is read behind the opt-in `--city-landmarks`; nothing reads the rest yet | ODbL 1.0 (© OpenStreetMap contributors); heights from the elevation grid (Copernicus DEM licence, CC BY 3.0) | `sydney-landmarks.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -406,12 +406,25 @@ What is in it, and what is not:
 ## Landmarks and structures
 
 Two files hold what the window needs to read as Sydney from the water and
-what the at-grade street contract leaves out. **Nothing reads either file
-yet**: the engine names them (`eo_data::CityId::landmarks_file()`,
-`structures_file()`) and will read them only behind the opt-in
-`--city-landmarks` (or `EO_CITY_LANDMARKS=1`), which is off by default and
-has nothing behind it today (native/README.md, "The landmark opt-in").
-Writing them moved no cache key of either city.
+what the at-grade street contract leaves out. The engine names them
+(`eo_data::CityId::landmarks_file()`, `structures_file()`) and reads them
+only behind the opt-in `--city-landmarks` (or `EO_CITY_LANDMARKS=1`),
+which is off by default. **One part is read: the `bridge` of the
+landmarks file**, from which the harbour bridge is drawn and its pylons
+made walls (native/README.md, "The harbour bridge": what is drawn from
+which figure, the bars it is held to, and what looks wrong). The Opera
+House, the quay and the station floor of that file, and the whole
+structures file, are read by nothing yet. Writing them moved no cache key
+of either city.
+
+Two things a reader of the landmarks file must know, both found when the
+bridge was built from it. Its heights are metres above the elevation
+grid's datum, not the game's y: on this grid the game's y is 0.55 m lower
+(the engine derives that from the file's own `gridSamples` and refuses a
+ground on which they disagree). And the bridge as built from it meets
+four building records of the city file (1069460235, 1069460237,
+1441556448, 152762463): the deck's levels are inferred, and nothing here
+moves a building.
 
 ```sh
 python3 -I scripts/world-data/build-landmarks.py --city sydney --write
@@ -703,15 +716,17 @@ What a player still sees wrong, from the data's side:
 - Traffic keeps to the right, and the street values are California's under
   one blanket record, until a New South Wales table exists.
 
-Two files of this directory are built and read by nothing yet:
+Two files of this directory are read only behind an opt-in:
 `sydney-landmarks.json.gz` (the harbour bridge, the Opera House and the
 quay edge) and `sydney-structures.json.gz` (the grade-separated road
 segments the street contract leaves out, in the contract's layout); see
 "Landmarks and structures" above. `eo_data::CityId::landmarks_file()` and
-`structures_file()` name them for Sydney alone. They will be read only
-behind the opt-in `--city-landmarks` (or `EO_CITY_LANDMARKS=1`), which is
-off by default and has no effect today (native/README.md, "The landmark
-opt-in"): the city runs exactly as it did before they were written. Each
+`structures_file()` name them for Sydney alone. The opt-in is
+`--city-landmarks` (or `EO_CITY_LANDMARKS=1`), off by default; with it the
+harbour bridge is built from the first file's `bridge`, and nothing else
+of either file is read yet (native/README.md, "The landmark opt-in" and
+"The harbour bridge"). Without it the city runs exactly as it did before
+they were written. Each
 has a NOTICE written by its builder, and `verify-city-data.py --city
 sydney` checks it as it checks every NOTICE it finds here.
 
