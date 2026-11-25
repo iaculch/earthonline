@@ -16,7 +16,7 @@ size (ground scale 1.0).
 | File | What it is | Licence | Notice |
 | --- | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
-| `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey**, and the engine does not load it yet (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
+| `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey.** The engine builds Sydney's streets from it (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -325,10 +325,15 @@ street options and the walk corridor of `cities/sydney.json`; no raw
 download and no network. Two runs give the same bytes. The NOTICE carries
 the digests, the counts of everything below, and the tier of each value.
 
-**The engine does not load the file yet.** Sydney's definition
-(`eo_data::city::CityId::street_contract`) still names no contract, so
-Sydney runs as "The city as it runs today" says, with flat ribbons. The
-tests above read the file by its path.
+**The engine builds Sydney's streets from this file.** Sydney's definition
+(`eo_data::city::CityId::street_contract`) names it, so `--city sydney`
+draws, collides and simulates on these segments, and `--no-streets` gives
+the plain ground and flat ribbons again. A change to the file's bytes
+changes the key of Sydney's cooked kit tiles and far levels, which then
+cook again (about 2.5 GB and 0.25 GB). The tests above read the file by
+its path; what the engine makes of it inside the walk corridor is held by
+the tests native/README.md lists under "The first walk", which take their
+denominators from `sydney-city.json.gz`.
 
 What is in it, and what is not:
 
@@ -342,8 +347,9 @@ What is in it, and what is not:
   node snap; it is a controlled-access way joined only to bridges, tunnels
   and other such ways; it is a driveway with a loose end. The NOTICE counts
   each rule and says how much at-grade vehicle road each takes: the engine
-  draws such a road as a plain ribbon today and draws no ribbon once a city
-  has a contract, so that length is road Sydney shows now and will lose.
+  draws such a road as a plain ribbon only without streets and draws no
+  ribbon for a city with a contract, so that length is road Sydney shows
+  with `--no-streets` and has lost with its streets on.
   Some of it lies in the walk corridor (car-park ways, passages through
   buildings, driveways, and at-grade pieces of the expressways); the NOTICE
   gives the metres per rule.
@@ -441,14 +447,20 @@ What a player still sees wrong, from the data's side:
 
 - The bridge and tunnel ways are in `roads` and are neither drawn nor
   driven: the harbour crossing is open water and the expressways are gaps.
-- The separately mapped sidewalks and crossings, the street points and the
-  signal nodes wait for the engine to load the drawn-street contract: the
-  ground is plain, with flat road ribbons.
+- The streets are drawn from `sydney-street-city.json.gz`, and what that
+  file leaves out is missing: every pedestrian street (George Street's
+  mall, Martin Place, Pitt Street Mall) is bare ground with no ribbon, and
+  so are the 89 at-grade vehicle ways of the walk corridor its rules take
+  (service ways and pieces of the expressways). Every width is an estimate.
+  The street points of the city file (benches, bollards, bus stops,
+  hydrants) are read by nothing: the furniture drawn is placed by rules
+  written for San Francisco.
 - `buildingParts`, `nonBuildingOutlines` and the piers of
   `sydney-map-citywide.json.gz` are written and not drawn: towers cover
   their podiums, the Opera House is a block of its outline, and there is no
   quay wall or pier deck.
-- The greens are flat, with no tree.
+- The greens have rule-placed trees only with streets on, and none in the
+  streets; no tree is from a survey.
 - The extent's straight edges are the end of the world: the land beyond is
   bare ground, with no far shore.
 - The ground is an estimate, and the tower heights are OpenStreetMap
@@ -457,10 +469,7 @@ What a player still sees wrong, from the data's side:
   one blanket record, until a New South Wales table exists.
 
 What later work needs from this directory is listed in the same section of
-native/README.md ("What the later stages need"): the engine switched to the
-drawn-street contract (`sydney-street-city.json.gz`, see Drawn streets
-above; the loader for a city's own contract file exists and the file is
-here, but Sydney's definition does not name it yet), a way to draw a
+native/README.md ("What the later stages need"): a way to draw a
 pedestrian street, a level table for the bridge and tunnel ways, the
 pylon and Opera House outlines for their generators, the pier outlines for
 decks, a loader for `buildingParts`, and a wider extent with far terrain.
