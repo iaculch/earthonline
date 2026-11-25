@@ -54,16 +54,29 @@ who maintains the road.
 
 Where each value comes from, by segments and length. survey: the way's
 own OpenStreetMap tag. borrowed: an entry of the table. inferred: a
-rule of the builder where the survey says nothing.
+rule of the builder where the survey says nothing, or where it writes
+something other than the survey's value.
   cycle          borrowed 681 segments (11.195 km)
   laneWidth      borrowed 20575 segments (333.148 km)
-  lanes          survey 9001 segments (143.057 km), inferred 11574 segments (190.09 km)
+  lanes          survey 8462 segments (130.679 km), inferred 12113 segments (202.469 km)
   parking        borrowed 486 segments (10.717 km), inferred 238 segments (5.121 km)
   shoulder       borrowed 690 segments (8.53 km)
   sidewalkL      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
   sidewalkR      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
   sidewalkWidth  borrowed 10211 segments (150.618 km), inferred 3433 segments (77.252 km)
   speed          survey 11519 segments (185.112 km), borrowed 9056 segments (148.035 km)
+Lane counts that are not the way's tag. 539 segments (12.379 km) of
+155 ways carry a `lanes` tag and are written with another count,
+because the simulation drives a two-way way with at least one lane
+each way whatever its tag says (eo_sim::native) and the drawn lanes
+are the driven ones. They are counted above as inferred, not survey:
+living_street tagged lanes=1 written 2: 19 segments (0.358 km);
+motorway tagged lanes=1 written 2: 10 segments (0.379 km); residential
+tagged lanes=1 written 2: 218 segments (4.686 km); service tagged
+lanes=1 written 2: 271 segments (6.66 km); tertiary tagged lanes=1
+written 2: 9 segments (0.094 km); unclassified tagged lanes=1 written
+2: 12 segments (0.203 km). Their kerb-to-kerb width is the written
+count's, wider than the tag's.
 
 Selection. 19787 ways (924.495 km) are in the city file; 4684 (333.145
 km) are drawn. Of the 5564 at-grade vehicle ways (356.501 km: a
