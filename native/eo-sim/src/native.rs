@@ -49,7 +49,9 @@ use crate::signals::{AxisInput, JunctionInput, MemberInput, cluster_axes};
 use crate::standards::{SignalTiming, StreetDims};
 
 /// `SIGNAL_TIMING.JUNCTION_NODE_MAX_M`, `SPLIT_JUNCTION_M`, `APPROACH_MIN_CLOSURE_M`.
-const JUNCTION_NODE_MAX_M: f64 = 25.0;
+/// Public for a test that holds a street plan's signalised nodes to the
+/// junctions built here (how far a signal record may stand from the node it controls).
+pub const JUNCTION_NODE_MAX_M: f64 = 25.0;
 const SPLIT_JUNCTION_M: f64 = 20.0;
 const APPROACH_MIN_CLOSURE_M: f64 = 5.5;
 
