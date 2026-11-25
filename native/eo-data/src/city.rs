@@ -172,6 +172,30 @@ impl CityId {
         self.street_contract() == Some(StreetContract::Exported)
     }
 
+    /// The city's landmarks file, by kind (`public/data/<id>/<id>-<kind>`),
+    /// where this build gives the city one: Sydney's
+    /// (`sydney-landmarks.json.gz`: the harbour bridge, the Opera House and
+    /// the quay edge as a tracked builder writes them from the city's cleared
+    /// data, `scripts/world-data/build-landmarks.py`). None for San
+    /// Francisco, whose landmark set is its content pack
+    /// (`Pack::Landmarks`, compiled into eo-landmarks), and for every other
+    /// city. It names the file only: whether it is read is the opt-in of
+    /// `eo_landmarks::features` (`--city-landmarks`), off by default.
+    pub fn landmarks_file(&self) -> Option<&'static str> {
+        (self.0 == SYDNEY).then_some(LANDMARKS_KIND)
+    }
+
+    /// The city's file of grade-separated road segments, by kind, where
+    /// this build gives the city one: Sydney's (`sydney-structures.json.gz`:
+    /// the separated segments its at-grade street contract leaves out, in
+    /// the contract's own layout). None for San Francisco, whose separated
+    /// segments are in its exported contract ([`CityId::structures_built`],
+    /// which this does not change), and for every other city. As
+    /// [`CityId::landmarks_file`], it names the file only.
+    pub fn structures_file(&self) -> Option<&'static str> {
+        (self.0 == SYDNEY).then_some(STRUCTURES_KIND)
+    }
+
     /// The content packs this build holds for the city ([`Pack`]): all of
     /// them for San Francisco, none for any other city, whose loaders and
     /// tables then come back empty, off or on their documented neutral
@@ -377,6 +401,12 @@ pub enum StreetContract {
 /// The kind of a city's own contract file, `<id>-street-city.json.gz`
 /// (the name a city's definition passes to [`StreetContract::CityFile`]).
 pub const STREET_CONTRACT_KIND: &str = "street-city.json.gz";
+/// The kind of a city's landmarks file, `<id>-landmarks.json.gz`
+/// ([`CityId::landmarks_file`]).
+pub const LANDMARKS_KIND: &str = "landmarks.json.gz";
+/// The kind of a city's file of grade-separated road segments,
+/// `<id>-structures.json.gz` ([`CityId::structures_file`]).
+pub const STRUCTURES_KIND: &str = "structures.json.gz";
 /// The exported contract, from the workspace's `native/` folder.
 pub const EXPORTED_STREET_CONTRACT: &str = "eo-street/data/street-city.json.gz";
 
@@ -465,6 +495,19 @@ pub fn drawn_streets() -> bool {
 /// ([`CityId::structures_built`]).
 pub fn structures_built() -> bool {
     street_contract() == Some(StreetContract::Exported)
+}
+
+/// The landmarks file of this process's city, by kind
+/// ([`CityId::landmarks_file`]): the resolved city's, else the one `EO_CITY`
+/// names. Not cached, as [`street_contract`].
+pub fn landmarks_file() -> Option<&'static str> {
+    CITY.get().cloned().or_else(|| requested().ok())?.landmarks_file()
+}
+
+/// The file of grade-separated road segments of this process's city, by
+/// kind ([`CityId::structures_file`]), found as [`landmarks_file`].
+pub fn structures_file() -> Option<&'static str> {
+    CITY.get().cloned().or_else(|| requested().ok())?.structures_file()
 }
 
 /// The name of this process's city for a message (`EO_CITY`, else the default).
