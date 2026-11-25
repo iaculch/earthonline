@@ -1,0 +1,127 @@
+//! Loading a city's drawn-street contract: the one place outside eo-street
+//! that decides which file a street world is built from.
+//!
+//! eo-street's own `StreetCity::load` reads the export frozen beside it, San
+//! Francisco's, and nothing else. Which contract a city has is the city's
+//! definition (`eo_data::city::CityId::street_contract`): the frozen export,
+//! a file of the city's own data folder, or none. [`load`] follows it for
+//! this process's city, through `StreetCity::load_gz` and
+//! `StreetCity::apply_ground_scale`, exactly the two steps
+//! `StreetCity::load` takes; a city without a contract gets that function's
+//! error, and never another city's streets. [`load_file`] reads a contract
+//! by its path, for a test or a tool.
+//!
+//! Every host that builds a street world (eo-app, eo-player's ground,
+//! eo-props' loader) starts here; a source scan in eo-app's tests
+//! (`tests/street_contract_seam.rs`) keeps `StreetCity::load` and
+//! `StreetCity::available` out of every other crate's `src`.
+//!
+//! The street options (`eo_street::StreetOptions`) are the ones compiled
+//! into eo-street for every city. A city whose contract needs some of them
+//! set differently gets [`OptionEdit`]s here, applied to the loaded options,
+//! and [`option_tag`] names what they changed, so a cache that stands on the
+//! street surface (the kit tiles: eo-render `kit::inputs_key_with`) is keyed
+//! by it. No city has an edit today: the tag is empty and every key is as it
+//! was.
+
+use anyhow::{Context, Result};
+use eo_data::city::StreetContract;
+use eo_street::{StreetCity, StreetOptions};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+/// What a street world is built from.
+pub struct Loaded {
+    pub options: StreetOptions,
+    pub city: StreetCity,
+    /// What the edits changed in the options ([`option_tag`]); empty when
+    /// nothing was changed.
+    pub option_tag: String,
+}
+
+/// One change to the compiled street options for a city's contract. Each
+/// names a public field of `StreetOptions` and adds one highway class to it;
+/// no street dimension can be set this way.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OptionEdit {
+    /// Add a class to `exclude_highways`: its segments are not drawn.
+    ExcludeHighway(String),
+    /// Add a class to `unmarked_highways`: its segments get no paint.
+    UnmarkHighway(String),
+}
+
+/// The option edits of a contract source: none for the exported contract
+/// (San Francisco's options are the compiled ones, untouched) and none yet
+/// for a city file. A city whose contract needs one gets it here.
+pub fn option_edits(source: StreetContract) -> Vec<OptionEdit> {
+    match source {
+        StreetContract::Exported | StreetContract::CityFile(_) => vec![],
+    }
+}
+
+/// Apply `edits` to `o`. An edit that names a class the field already holds
+/// changes nothing.
+pub fn apply_edits(o: &mut StreetOptions, edits: &[OptionEdit]) {
+    for e in edits {
+        match e {
+            OptionEdit::ExcludeHighway(h) => o.exclude_highways.insert(h.clone()),
+            OptionEdit::UnmarkHighway(h) => o.unmarked_highways.insert(h.clone()),
+        };
+    }
+}
+
+/// The tag of options that differ from the compiled ones in a field an
+/// [`OptionEdit`] can change: `street-options-v1` and, for each such field
+/// in a fixed order, its name and the sorted classes it gained or lost.
+/// Empty when none differs, so a key that takes it is unchanged. It reads
+/// the options as they are, whoever changed them, so it is the same for the
+/// options [`load`] returns and for those of the street world built from
+/// them (`StreetWorld::o`).
+pub fn option_tag(o: &StreetOptions) -> Result<String> {
+    let base = StreetOptions::load().context("the compiled street options")?;
+    let mut parts = vec![];
+    for (name, now, was) in [("exclude_highways", &o.exclude_highways, &base.exclude_highways), ("unmarked_highways", &o.unmarked_highways, &base.unmarked_highways)] {
+        let added: BTreeSet<&str> = now.difference(was).map(String::as_str).collect();
+        let removed: BTreeSet<&str> = was.difference(now).map(String::as_str).collect();
+        if added.is_empty() && removed.is_empty() {
+            continue;
+        }
+        let list = |sign: &str, set: &BTreeSet<&str>| set.iter().map(|h| format!("{sign}{h}")).collect::<Vec<_>>();
+        parts.push(format!("{name}={}", [list("+", &added), list("-", &removed)].concat().join(",")));
+    }
+    Ok(if parts.is_empty() { String::new() } else { format!("street-options-v1:{}", parts.join(";")) })
+}
+
+/// The contract and options of this process's city
+/// (`eo_data::city::street_contract`): San Francisco's frozen export with
+/// the compiled options, as `StreetOptions::load` and `StreetCity::load`
+/// gave them; a city's own contract file with its edits; an error that names
+/// the city for a city without a contract (a caller that can run without
+/// streets asks `eo_data::city::drawn_streets` first).
+pub fn load() -> Result<Loaded> {
+    let Some(source) = eo_data::city::street_contract() else {
+        // the words of `StreetCity::load`, which a city without a contract has always been told.
+        anyhow::bail!("city {}: no drawn-street contract for this city (run without streets; the contract beside eo-street is San Francisco's)", eo_data::city::name());
+    };
+    let path = match source {
+        // where eo-street reads it: no repository needs finding.
+        StreetContract::Exported => eo_data::native_dir().join(eo_data::city::EXPORTED_STREET_CONTRACT),
+        StreetContract::CityFile(_) => {
+            let paths = eo_data::DataPaths::discover()?;
+            source.file(&paths.city, &paths.repo_root)
+        }
+    };
+    load_file(&path, &option_edits(source))
+}
+
+/// The contract file at `path` (gzip JSON, the schema `StreetCity::load_gz`
+/// reads) on this process's ground plan, with the compiled options under
+/// `edits`.
+pub fn load_file(path: &Path, edits: &[OptionEdit]) -> Result<Loaded> {
+    let mut options = StreetOptions::load()?;
+    apply_edits(&mut options, edits);
+    let mut city = StreetCity::load_gz(path)?;
+    city.apply_ground_scale();
+    let option_tag = option_tag(&options)?;
+    Ok(Loaded { options, city, option_tag })
+}

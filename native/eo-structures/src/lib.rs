@@ -93,6 +93,7 @@ mod bents;
 mod census;
 mod chains;
 mod clear;
+pub mod contract; // which drawn-street contract a city's street world is built from, and its option tag
 mod index;
 mod joins;
 mod landmark;
