@@ -205,7 +205,9 @@ pub fn make_renderer(ctx: &GpuContext, world: &World, args: &Args, format: wgpu:
     }
     // the opt-in features' shader code: what is off at start is compiled out of every pipeline (stage P1;
     // `EO_SHADER_FEATURES=all`, a diagnostic: every feature's code compiled in, as before the stage).
-    let features = eo_render::look::ShaderFeatures::of(&args.look, crate::structures::drawn(world).is_some(), args.structures.as_ref().is_some_and(|s| s.tunnels), args.facade_clutter > 0);
+    // (the tunnels' code only for a city whose grade-separated roads can be built: a city on its own contract file,
+    // or without one, has no bore to shade, whatever `--tunnels` asked.)
+    let features = eo_render::look::ShaderFeatures::of(&args.look, crate::structures::drawn(world).is_some(), eo_data::city::structures_built() && args.structures.as_ref().is_some_and(|s| s.tunnels), args.facade_clutter > 0);
     // the playable house's materials, lights and optics: with the house loaded (`--beaver-house`, `--house-*`).
     let features = eo_render::look::ShaderFeatures { house: world.house.is_some(), ..features };
     // other players' ground contact: in an online session that draws it (net.rs, `--no-player-contact`).

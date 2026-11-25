@@ -1564,8 +1564,11 @@ fn city_flag(a: &[String]) -> Result<()> {
         if !missing.is_empty() {
             eprintln!("city: {city} has no content pack for: {} (each is empty, off or on its neutral value)", missing.join(", "));
         }
-        if !city.drawn_streets() {
-            eprintln!("city: {city} has no drawn-street contract: streets are off, as with --no-streets");
+        match city.street_contract() {
+            None => eprintln!("city: {city} has no drawn-street contract: streets are off, as with --no-streets"),
+            // a contract file of the city's own: say which, once, so a run names what its streets were built from.
+            Some(c @ eo_data::city::StreetContract::CityFile(_)) => eprintln!("city: {city} draws its streets from its own contract {} (--no-streets turns them off)", c.rel_file(&city)),
+            Some(eo_data::city::StreetContract::Exported) => {}
         }
         // the street-standards table the city reads (eo-data `standards::table_for`).
         match eo_data::standards::table_of(&city)? {

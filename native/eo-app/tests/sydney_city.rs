@@ -238,21 +238,26 @@ fn the_landmark_registry_and_the_survey_tables_are_empty() {
     assert!(js.trees.data.is_empty() && js.signs.posts.is_empty() && js.signs.plates.is_empty());
 }
 
-/// Sydney ships no drawn-street contract: it runs as 'no drawn streets', the
-/// state `--no-streets` gives, and the world a player and a server stand in
-/// is built on the terrain whatever the caller asked for.
+/// Sydney holds no `StreetContract` pack (that is San Francisco's frozen
+/// export, which Sydney must never be handed), and its streets come from the
+/// contract file of its own folder: asked for streets, the world a player
+/// and a server stand in is built on them; without streets it is built on
+/// the terrain, as it was before Sydney had a contract.
 #[test]
-fn no_street_contract_means_no_drawn_streets_and_a_world_on_the_terrain() {
+fn sydneys_streets_come_from_its_own_contract_and_without_them_the_world_is_on_the_terrain() {
     let p = paths();
     assert!(!p.city.has(Pack::StreetContract));
     assert!(!eo_street::StreetCity::available());
     let e = format!("{:#}", eo_street::StreetCity::load().err().expect("no contract for this city"));
     assert!(e.contains("city sydney") && e.contains("no drawn-street contract"), "{e}");
-    assert!(eo_props::load_street_world(&p).is_err() && eo_props::load_world(&p).is_err());
+    // the street world is built from Sydney's own contract file.
+    assert_eq!(p.city.street_contract(), Some(eo_data::city::StreetContract::CityFile(eo_data::city::STREET_CONTRACT_KIND)));
+    let street = eo_props::load_street_world(&p).expect("Sydney's street world");
+    assert!(eo_props::load_world(&p).is_ok());
     assert!(eo_street::StreetOptions::load().is_ok());
 
-    // asked for streets, the game world stands on the elevation grid.
-    let game = eo_net::game::GameWorld::load(&p, true).expect("the game world without streets");
+    // without streets (`--no-streets`), the game world stands on the elevation grid.
+    let game = eo_net::game::GameWorld::load(&p, false).expect("the game world without streets");
     assert!(!game.streets && game.structures.is_none() && game.decks.is_none());
     assert_eq!(game.city.buildings.len(), 10_774);
     let grid = eo_data::ElevationGrid::load(&p).unwrap();
@@ -260,12 +265,29 @@ fn no_street_contract_means_no_drawn_streets_and_a_world_on_the_terrain() {
     let (y, want) = (game.ground.ground_y(spawn[0], spawn[1]), grid.sample(spawn[0], spawn[1]).unwrap());
     assert!((y - want).abs() < 0.05, "the ground at the spawn is the terrain: {y} against {want}");
     assert!(want > eo_data::SEA_LEVEL_Y, "the spawn is on land");
-    // and so does a server's: the world and the simulation source together.
-    // Its source leaves out the bridge and tunnel ways nobody draws or builds
-    // (`the_simulation_runs_no_traffic_on_sydneys_unbuilt_structures`).
-    let (g, src) = eo_server::load(true).expect("a server's world");
+    // asked for streets, it stands on the drawn street: the spawn (a vertex of Pitt Street) is on a
+    // carriageway, and the surface a body stands on there is the street's, not the terrain's carpet.
+    let on = eo_net::game::GameWorld::load(&p, true).expect("the game world on its streets");
+    assert!(on.streets && on.structures.is_none() && on.decks.is_none());
+    assert_eq!(on.city.buildings.len(), 10_774);
+    assert_eq!(street.paved_layer_at(spawn[0], spawn[1]), Some(eo_street::Layer::Carriageway), "the spawn is on a drawn carriageway");
+    let mut collision = eo_player::CollisionWorld::new(on.ground.clone(), on.buildings.clone(), 2);
+    collision.load_blocking(glam::DVec3::new(spawn[0], want, spawn[1]), eo_player::world::LOAD_RADIUS_M);
+    let (stood, paved) = (collision.surface_y(spawn[0], spawn[1]), street.paved_at(spawn[0], spawn[1]).unwrap());
+    assert!((stood - paved).abs() < 0.05, "a body at the spawn stands on the street surface: {stood} against {paved}");
+    // a server's world and simulation source together. Without streets its source leaves out the
+    // bridge and tunnel ways nobody draws or builds
+    // (`the_simulation_runs_no_traffic_on_sydneys_unbuilt_structures`) and nothing else.
+    let (g, src) = eo_server::load(false).expect("a server's world without streets");
     assert!(!g.streets);
     assert_eq!(src.road_count(), 5_937 - structure_vehicle_ways());
+    // with streets it also leaves out the vehicle ways the contract does not draw.
+    let (g, src) = eo_server::load(true).expect("a server's world on its streets");
+    assert!(g.streets);
+    let drawn = eo_data::street_contract::drawn_way_ids(&p).unwrap().expect("a contract file");
+    let drawn_records = city().roads.iter().filter(|r| eo_data::standards::is_vehicle_way(&r.highway) && drawn.contains(eo_data::sim_source::way_of_road_id(&r.id))).count();
+    assert_eq!(src.road_count(), drawn_records);
+    assert!(drawn_records > 4_000 && drawn_records < 5_937 - structure_vehicle_ways(), "{drawn_records}");
 }
 
 /// Sydney's vehicle ways tagged as a bridge or a tunnel, from the file.
@@ -476,7 +498,7 @@ fn the_shoreline_probes_hold_through_the_engines_loader_and_the_water_bakes() {
 
 /// The binary on Sydney. An unknown mode switch stops it after the city is
 /// resolved: the run names the city, its clock, its missing content, the
-/// streets being off and the blanket record, and reads nothing of San Francisco's.
+/// contract its streets come from and the blanket record, and reads nothing of San Francisco's.
 #[test]
 fn the_binary_starts_on_sydney() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_eo-app"))
@@ -492,7 +514,8 @@ fn the_binary_starts_on_sydney() {
     assert!(e.contains("unknown argument --no-such-switch"), "{e}");
     assert!(e.contains("city: sydney (EO_CITY / --city): -33.866 N 151.2085 E, clock UTC+11"), "{e}");
     assert!(e.contains("has no content pack for:") && e.contains("StreetContract") && e.contains("Landmarks"), "{e}");
-    assert!(e.contains("city: sydney has no drawn-street contract: streets are off, as with --no-streets"), "{e}");
+    assert!(e.contains("city: sydney draws its streets from its own contract public/data/sydney/sydney-street-city.json.gz (--no-streets turns them off)"), "{e}");
+    assert!(!e.contains("has no drawn-street contract"), "{e}");
     assert!(e.contains("city: sydney reads the street standards of \"california\" under the 'jurisdiction table not yet authored' record of \"nsw\" (approved 2026-11-23;"), "{e}");
     assert!(!e.contains("public/data/sf"), "{e}");
 }
@@ -500,36 +523,51 @@ fn the_binary_starts_on_sydney() {
 /// The whole program on Sydney, offscreen: `--bench` on one short path at
 /// the city's own spawn, without the optional external sets or a cache. It
 /// loads the world, cooks the kit buildings, draws frames and exits 0, with
-/// no drawn street and nothing of San Francisco's. Needs a GPU, as the
-/// crate's other bench tests do. It checks that the run finishes, not how
-/// the frames look or what they cost.
+/// nothing of San Francisco's: once with `--no-streets` (no drawn street, as
+/// before Sydney had a contract) and once as it starts (its streets drawn,
+/// traffic only on the ways they draw). Needs a GPU, as the crate's other
+/// bench tests do. It checks that the run finishes, not how the frames look
+/// or what they cost.
 #[test]
 fn the_bench_reaches_its_frames_on_sydney() {
-    let out_dir = std::env::temp_dir().join(format!("eo-sydney-city-bench-{}", std::process::id()));
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_eo-app"))
-        .args(["--bench", "--frames", "8", "--warmup", "2", "--segments", "street_walk", "--width", "640", "--height", "360", "--no-external", "--no-cache", "--out"])
-        .arg(&out_dir)
-        .env("EO_REPO_ROOT", root())
-        .env("EO_CITY", ID)
-        .env_remove("EO_GROUND_SCALE")
-        .env_remove("EO_HEIGHT_SCALE")
-        .output()
-        .expect("run eo-app --bench");
-    let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert!(out.status.success(), "eo-app --bench did not finish on sydney:\n{text}");
-    assert!(text.contains("ground plan x1 (surveyed"), "{text}");
-    assert!(text.contains("city sydney has no named bench paths: running street_walk and elevated_sweep at its spawn"), "{text}");
-    assert!(text.contains("farshore: no far terrain for city sydney"), "{text}");
-    assert!(text.contains("first frame at") && text.contains("[street_walk] 8 frames after 2 warm-up"), "{text}");
-    // the simulation says once that the unbuilt structure ways carry no traffic.
-    assert_eq!(text.matches("sim: city sydney has no built structures: 370 bridge and tunnel ways carry no traffic").count(), 1, "{text}");
-    assert_eq!(text.matches("has no built structures").count(), 1, "{text}");
-    assert!(text.contains("street objects/frame   median 0"), "no street is drawn:\n{text}");
-    assert!(text.contains("models: 0 resident"), "no hand-built building:\n{text}");
-    let cooked = text.lines().find(|l| l.contains("kit at the first path")).unwrap_or_else(|| panic!("no kit line:\n{text}"));
-    assert!(!cooked.contains(" 0 cooked"), "sydney's buildings are kit buildings: {cooked}");
-    assert!(!text.contains("public/data/sf") && !text.contains("sf-city"), "{text}");
-    let _ = std::fs::remove_dir_all(&out_dir);
+    for streets in [false, true] {
+        let out_dir = std::env::temp_dir().join(format!("eo-sydney-city-bench-{}-{streets}", std::process::id()));
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_eo-app"))
+            .args(["--bench", "--frames", "8", "--warmup", "2", "--segments", "street_walk", "--width", "640", "--height", "360", "--no-external", "--no-cache"])
+            .args(if streets { &[][..] } else { &["--no-streets"][..] })
+            .arg("--out")
+            .arg(&out_dir)
+            .env("EO_REPO_ROOT", root())
+            .env("EO_CITY", ID)
+            .env_remove("EO_GROUND_SCALE")
+            .env_remove("EO_HEIGHT_SCALE")
+            .output()
+            .expect("run eo-app --bench");
+        let text = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "eo-app --bench did not finish on sydney (streets {streets}):\n{text}");
+        assert!(text.contains("ground plan x1 (surveyed"), "{text}");
+        assert!(text.contains("city sydney has no named bench paths: running street_walk and elevated_sweep at its spawn"), "{text}");
+        assert!(text.contains("farshore: no far terrain for city sydney"), "{text}");
+        assert!(text.contains("first frame at") && text.contains("[street_walk] 8 frames after 2 warm-up"), "{text}");
+        // the simulation says once that the unbuilt structure ways carry no traffic.
+        assert_eq!(text.matches("sim: city sydney has no built structures: 370 bridge and tunnel ways carry no traffic").count(), 1, "{text}");
+        assert_eq!(text.matches("has no built structures").count(), 1, "{text}");
+        let objects = text.lines().find(|l| l.contains("street objects/frame")).unwrap_or_else(|| panic!("no street objects line:\n{text}"));
+        if streets {
+            // its streets are drawn, and the ways they do not draw carry no traffic (said once).
+            assert!(!objects.contains("street objects/frame   median 0 "), "sydney's streets are drawn: {objects}");
+            assert_eq!(text.matches("sim: city sydney draws ").count(), 1, "{text}");
+            assert!(text.contains(" of its 5567 vehicle ways as streets: ") && text.contains(" undrawn ways carry no traffic"), "{text}");
+        } else {
+            assert!(text.contains("street objects/frame   median 0"), "no street is drawn:\n{text}");
+            assert!(!text.contains("sim: city sydney draws "), "every way keeps its traffic without streets:\n{text}");
+        }
+        assert!(text.contains("models: 0 resident"), "no hand-built building:\n{text}");
+        let cooked = text.lines().find(|l| l.contains("kit at the first path")).unwrap_or_else(|| panic!("no kit line:\n{text}"));
+        assert!(!cooked.contains(" 0 cooked"), "sydney's buildings are kit buildings: {cooked}");
+        assert!(!text.contains("public/data/sf") && !text.contains("sf-city"), "{text}");
+        let _ = std::fs::remove_dir_all(&out_dir);
+    }
 }
 
 /// The binary on Sydney with `args`: (exit code, stdout, stderr).

@@ -84,7 +84,9 @@ fn root_of(city: &str) -> &'static PathBuf {
 enum Said {
     /// At start, every mode: the packs the city lacks.
     Packs,
-    /// At start, every mode: no drawn-street contract, so streets are off.
+    /// At start, every mode: where the city's streets come from (Sydney: its
+    /// own contract file), or that it has no drawn-street contract and its
+    /// streets are off (the fixture).
     Streets,
     /// At start, every mode: where the street standards are read from.
     Standards,
@@ -111,6 +113,8 @@ impl Said {
         let sydney = city == SYDNEY;
         match self {
             Said::Packs => format!("city: {city} has no content pack for: "),
+            // Sydney's streets come from the contract file of its own folder; the fixture has none.
+            Said::Streets if sydney => "city: sydney draws its streets from its own contract public/data/sydney/sydney-street-city.json.gz (--no-streets turns them off)".into(),
             Said::Streets => format!("city: {city} has no drawn-street contract: streets are off, as with --no-streets"),
             Said::Standards if sydney => "city: sydney reads the street standards of \"california\" under the 'jurisdiction table not yet authored' record of \"nsw\"".into(),
             Said::Standards => format!("city: {city} is the generated test fixture and names no street-standards jurisdiction"),
