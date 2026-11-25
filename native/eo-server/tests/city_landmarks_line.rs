@@ -39,7 +39,7 @@ fn no_line_without_the_opt_in() {
 
 #[test]
 fn one_line_on_sydney_by_the_switch_or_by_the_environment() {
-    let on = "the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; none of them builds anything yet";
+    let on = "the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; of them only the harbour bridge builds anything yet";
     let lines = start_lines(&["--city", "sydney", "--city-landmarks"], None);
     assert_eq!(landmark_lines(&lines), [&format!("city: sydney landmark set on (--city-landmarks): {on}")], "{lines:?}");
     let lines = start_lines(&["--city", "sydney"], Some("1"));
@@ -49,7 +49,7 @@ fn one_line_on_sydney_by_the_switch_or_by_the_environment() {
     assert_eq!(landmark_lines(&lines), [&format!("city: sydney landmark set on (--city-landmarks): {on}")], "{lines:?}");
     // a part's switch is named on the same line.
     let lines = start_lines(&["--city", "sydney", "--city-landmarks", "--no-viaducts", "--no-opera-house"], None);
-    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (--city-landmarks): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House off (--no-opera-house), the quay edge on; none of them builds anything yet"], "{lines:?}");
+    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (--city-landmarks): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House off (--no-opera-house), the quay edge on; of them only the harbour bridge builds anything yet"], "{lines:?}");
 }
 
 #[test]

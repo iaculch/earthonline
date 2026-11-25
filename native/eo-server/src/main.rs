@@ -21,7 +21,8 @@
 //! `--no-quay-edge` for its parts. One line says what the opt-in gives
 //! (nothing on a city without such a set). The parts that change the
 //! collision world ride the handshake beside the structures: a client or
-//! bot with other ones is refused. No generator has landed: no effect yet.
+//! bot with other ones is refused. Of the parts the harbour bridge is built
+//! (its pylons are walls of the collision world); the others build nothing yet.
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
