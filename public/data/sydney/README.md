@@ -17,6 +17,8 @@ size (ground scale 1.0).
 | --- | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
 | `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey.** The engine builds Sydney's streets from it (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
+| `sydney-structures.json.gz` | The grade-separated road segments the street contract leaves out and a partition keeps: 146 of the 370 bridge and tunnel ways and 30 at-grade pieces between them, as separated segments in the contract's layout. **Every width is an estimate.** Nothing reads it yet (see Landmarks and structures below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-structures.NOTICE.txt` |
+| `sydney-landmarks.json.gz` | The harbour bridge (outlines, pylon parts, carried ways, a deck top, arch chords), the Opera House (podium and shell rings), the quay's shore edge and piers, and the station on the viaduct. **Every height that is not an OpenStreetMap tag is inferred on an estimated ground; nothing is a survey.** Nothing reads it yet | ODbL 1.0 (© OpenStreetMap contributors); heights from the elevation grid (Copernicus DEM licence, CC BY 3.0) | `sydney-landmarks.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -35,6 +37,8 @@ Python 3, standard library only. From the repository root:
 python3 -I scripts/world-data/fetch-sources.py --city sydney   # raw inputs into external/world-data/sydney/raw/
 python3 -I scripts/world-data/build-city.py --city sydney      # the three .json.gz files, each with its NOTICE
 python3 -I scripts/world-data/build-terrain.py --city sydney   # elevation and land cover, each with its NOTICE
+python3 -I scripts/world-data/build-streets.py --city sydney --write     # the drawn-street contract (Drawn streets below)
+python3 -I scripts/world-data/build-landmarks.py --city sydney --write   # landmarks and structures (below), last: it reads the others
 ```
 
 `build-terrain.py` reads the land rings from the built `sydney-city.json.gz`
@@ -399,6 +403,170 @@ What is in it, and what is not:
   mall is mapped there as an area); nothing is written for it.
 - **Crossings** (`crossings`, `crossingNodes`) are the city file's, unchanged.
 
+## Landmarks and structures
+
+Two files hold what the window needs to read as Sydney from the water and
+what the at-grade street contract leaves out. **Nothing reads either file
+yet**: the engine names them (`eo_data::CityId::landmarks_file()`,
+`structures_file()`) and will read them only behind the opt-in
+`--city-landmarks` (or `EO_CITY_LANDMARKS=1`), which is off by default and
+has nothing behind it today (native/README.md, "The landmark opt-in").
+Writing them moved no cache key of either city.
+
+```sh
+python3 -I scripts/world-data/build-landmarks.py --city sydney --write
+```
+
+It runs after `build-city.py`, `build-terrain.py` and `build-streets.py`,
+whose files it reads (each checked against its own NOTICE first), and
+again whenever one of them changes: both NOTICEs record the digest of
+every input. It reads the pinned OpenStreetMap extract too, through the
+region `build-city.py` caches under `external/world-data/sydney/work/`,
+for the tags the city file does not carry (`bridge:name`, `ele`, `gauge`,
+`layer` and `level` of the Opera House parts, `floating`). It makes no
+download. `--out <folder>` writes a scratch build and no NOTICE.
+
+**No figure is a survey of the real structures.** Each is one of three
+tiers, and the NOTICE says which:
+
+- **survey**: an OpenStreetMap tag or geometry (the pylon towers' `height`
+  89 and `min_height` 59, a way's `lanes`, a track's `gauge`, an outline);
+- **borrowed**: an entry of California's street-standards table, read
+  under the one "jurisdiction table not yet authored" record of
+  `native/eo-data/src/standards.rs` (lane width, barrier, vertical
+  clearance, depth ratio, grade limits, footway);
+- **INFERRED**: a formula of
+  `scripts/world-data/eo_citydata/landmark-rules.json` (`dimensions`),
+  every constant of which is a tag, a measurement of cleared geometry, a
+  table id or a structural integer. The rules file was written before the
+  generator code, and `scripts/world-data/tests/test_landmarks.py` holds
+  the builder's Python to a few structural integers and the rules file's
+  numbers to element ids, sampling steps, tolerances, decimals, mirrored
+  constants, one typed selection box and the record of one engine run.
+
+Heights are metres above the elevation grid's datum (AHD), on that grid's
+**estimated** ground, so each carries the estimate's error. Every point
+whose ground feeds a written height is rounded first, then sampled, and
+listed in the file (`gridSamples`, 434 points);
+`native/eo-data/tests/sydney_landmark_samples.rs` asks the engine's own
+sampler at each and gets the written height.
+
+### `sydney-structures.json.gz`
+
+The bridge ways the builder keeps, as separated segments in the street
+contract's own layout (`eo-street-city-v1`, `sep` 1 on every segment), so
+the engine can read it with the loader it reads the contract with: 683
+segments of 176 ways. Segment ids are `sydney-structure-<n>`; none repeats
+an id of the contract. Of the city file's 370 bridge and tunnel ways of a
+vehicle class (44.771 km):
+
+| Rule, in order | Ways | Length |
+| --- | --- | --- |
+| `tunnel-undrawn`: a tunnel. Undrawn, unlevelled and without traffic, as before | 162 | 23.777 km |
+| `service-structure`: a bridge of the service class (car-park ramps and decks) | 54 | 2.980 km |
+| `cut-by-extent`: a vertex on the extent (the Anzac Bridge's two carriageways) | 2 | 0.841 km |
+| `through-a-building`: at least half of its swept deck inside building outlines | 6 | 0.942 km |
+| `unconnected-after-pruning`: in a group nothing leads onto | 0 | 0 |
+| kept | 146 | 16.231 km |
+
+With them are 30 of the 33 at-grade ways the street contract's
+`structure-only` rule leaves undrawn (2.015 of 2.576 km): the pieces of
+the same roads between their bridges. The six ways through a building are
+pieces of the Western Distributor inside the outline of the convention
+centre, one of them inside an industrial outline, and the Cahill
+Expressway's two carriageways inside two outlines north of the bridge; the
+Circular Quay station record (51065527, a station on the viaduct) is not
+counted as a building for this rule, and neither is an outline lower than
+the table's local vertical clearance. Tunnels stay out: the engine's
+tunnel builder is San Francisco's, cuts the terrain, and was looked at for
+no Sydney tunnel. There is no railway structure in either file.
+
+Widths are estimates, by the function the street contract uses
+(`eo_citydata/streets.py` `cross_section`), and **inherit that contract's
+unsettled rules**: the lane count where the tag is absent (8 ways, 23
+segments; 168 ways carry the tag) and a two-way way tagged one lane (none
+among these). A kept way's end whose continuation is left out is a dead
+end (22 of them).
+
+**The engine gate.** Before either file was written, the engine's
+structures census was run in scratch on these segments added to the
+at-grade contract, to see which families it builds. The record is in the
+rules file (`gate`) and printed in the NOTICE; it is one run on one
+commit, not a property of the data. With the harbour bridge's carriageways
+as a landmark deck: 91 chains, 48 built, 6 landmark decks, 37 held (end
+too low for clearance 16, grade 15, unknown crossing 5, no bent room 1);
+7.48 km built, 5.34 km held, 5.43 km on the bridge. A chain the engine
+holds stays unbuilt and unlevelled and is counted by its reason. The
+segments of the bridge's 28 carriageways are in the file so the engine can
+carry them on the landmark's deck; they must never be solved as ordinary
+decks (without the landmark deck the engine built two of their chains on
+bents).
+
+### `sydney-landmarks.json.gz`
+
+- **`bridge`** (relation 3178788): its three outlines; the axis between
+  the two pylon outlines' centroids; the six pylon parts as four towers
+  (each on its mapped ring from pylon ground + 59 to pylon ground + 89,
+  both tags) and two bases, each its mapped ring less the corridor of
+  everything the bridge carries; the 46 carried ways (28 carriageways, 10
+  rail tracks, 5 footways, 2 cycleways, 1 flight of steps), each with its
+  width and where the width comes from; a deck-top table along 1,630.6 m
+  of the Bradfield Highway's centreline; arch chords; three panel members
+  at the mapped vertices between the pylon lines; 25 approach piers at
+  mapped vertices (6 dropped: 4 where the deck lies on the ground, 2
+  inside a building outline).
+- **`operaHouse`** (record `r9596872`): the podium top (ground + the
+  Upper Podium's `level` 2 times the 3.2 m storey of the city's ground
+  estimate) and the 90 shell rings with their `roof:shape` (round 42,
+  spherical 34, circular 10, none 4), their `layer` from the extract,
+  their group and, for 86, a base and a rise; the 4 with no shape and no
+  height are left out.
+- **`quay`**: the shore edge of the city file's land rings inside a box
+  typed by hand to select Circular Quay and Sydney Cove (one run, 2,287 m,
+  each sample with the ground of the land cell and the seabed of the water
+  cell beside it), and the 14 piers of `sydney-map-citywide.json.gz` with
+  a vertex in the box, each with the `floating` tag of its OpenStreetMap
+  element (11 yes, 1 no, 2 untagged) and a deck height where it touches
+  the shore (5; the other 9 have none and nothing to build them from).
+- **`stationFloor`**: the Circular Quay station record, as a floor over
+  the street.
+
+**What is wrong or unknown in it**, as the NOTICE says at more length:
+
+- The deck top is the lowest concave line over the ground and over a
+  clearance above each drawn street it crosses. It comes out at about 47
+  to 48 m, set by two streets near its ends, not by any deck level. Its
+  **steepest grade is 0.3657** against the table's 0.06 at most, because
+  a drawn street (Argyle Street) is crossed 27.6 m from a touch-down on
+  the estimated ground. So the deck is for the picture and for standing
+  on: `deck.overTheGradeLimit` is true and no way the bridge carries is to
+  get a traffic level. 193 m of it lies on the ground as a strip.
+- The deck depth (5.587 m) is the table's depth ratio times the longest
+  stretch between two mapped vertices of the approaches (139.7 m), which
+  is the mapping's vertex spacing, not a span of the bridge.
+- The arch's crown is an `ele` tag (141) found on a footway the bridge
+  carries; nothing says it is the arch's. The lower chord keeps the truss
+  depth of the pylon line all the way to the crown, which is the
+  builder's assumption. The chords are parabolas through three points. No
+  bracing is in the file.
+- The Opera House rises are read from each ring's plan alone (half its
+  width for a round one, its circumradius for a spherical one), and
+  `circular` is read as `round`. The highest top comes out at 44.9 m. No
+  shell profile is in any cleared source.
+- The quay's crest and foot are the 8 m grid's cells (crest 1.0 to 7.3 m,
+  foot -8.8 to -0.7 m), not a wall anyone measured.
+
+The NOTICE lists, for each group of figures, the public source that would
+give the true ones. None of them is cleared for this repository; the owner
+clears a source before it is read.
+
+Checks:
+
+```sh
+python3 -I -m unittest discover -s scripts/world-data/tests -p test_landmarks.py
+cd native && cargo test --release -p eo-data --test sydney_landmark_samples
+```
+
 ## Credit on screen
 
 The game's title shows the attributions the NOTICE files here require, in
@@ -512,18 +680,17 @@ What a player still sees wrong, from the data's side:
 - Traffic keeps to the right, and the street values are California's under
   one blanket record, until a New South Wales table exists.
 
-Two files of this directory are named by the engine and not built yet:
+Two files of this directory are built and read by nothing yet:
 `sydney-landmarks.json.gz` (the harbour bridge, the Opera House and the
 quay edge) and `sydney-structures.json.gz` (the grade-separated road
-segments the street contract leaves out, in the contract's layout).
-`eo_data::CityId::landmarks_file()` and `structures_file()` name them for
-Sydney alone; nothing reads them, and their builder
-(`scripts/world-data/build-landmarks.py`) does not exist yet. They will be
-read only behind the opt-in `--city-landmarks` (or `EO_CITY_LANDMARKS=1`),
-which is off by default and has no effect today (native/README.md, "The
-landmark opt-in"). Each will have a NOTICE written by its builder, and
-`verify-city-data.py --city sydney` will check it as it checks every
-NOTICE it finds here.
+segments the street contract leaves out, in the contract's layout); see
+"Landmarks and structures" above. `eo_data::CityId::landmarks_file()` and
+`structures_file()` name them for Sydney alone. They will be read only
+behind the opt-in `--city-landmarks` (or `EO_CITY_LANDMARKS=1`), which is
+off by default and has no effect today (native/README.md, "The landmark
+opt-in"): the city runs exactly as it did before they were written. Each
+has a NOTICE written by its builder, and `verify-city-data.py --city
+sydney` checks it as it checks every NOTICE it finds here.
 
 What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need", and by stage under it): a
