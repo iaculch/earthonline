@@ -1020,7 +1020,7 @@ def way_points(way):
     return {p for _, a, b in way_edges(way) for p in (a, b)}
 
 
-def select(source, rules, corridor=None, pedestrian=None):
+def select(source, rules, corridor=None, pedestrian=None, reasons=None):
     """(the source with only the ways that get a drawn street, the selection
     report). Rules and their order are `selection` of the rules file; the
     first rule that takes a way leaves it undrawn. A drawn way is written at
@@ -1035,7 +1035,9 @@ def select(source, rules, corridor=None, pedestrian=None):
     (min x, min z, max x, max z) reports the same length inside a box.
 
     `pedestrian`, a set of way ids, keeps those ways out of the class rule
-    (a pedestrian street the caller has chosen to draw)."""
+    (a pedestrian street the caller has chosen to draw). `reasons`, a dict
+    the caller hands in, is filled with the rule that took each undrawn way,
+    by way id; it changes nothing that is returned."""
     sel, ways = rules.selection, source["ways"]
     pedestrian = pedestrian or set()
     reason = {}
@@ -1091,6 +1093,8 @@ def select(source, rules, corridor=None, pedestrian=None):
             edges = list(way_edges(ways[wi]))
             if edges and (shared[edges[0][1]] < 2 or shared[edges[-1][2]] < 2):
                 reason[wi] = "driveway-stub"
+    if reasons is not None:
+        reasons.update((ways[wi]["way"], why) for wi, why in reason.items())
     drawn, at_grade_layer = [], []
     for wi, way in enumerate(ways):
         if wi in reason:
