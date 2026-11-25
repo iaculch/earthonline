@@ -116,7 +116,9 @@ class Rules:
         self.survey = self.doc["survey"]
         self.joins = self.doc["joins"]
         self.contract = self.doc["contract"]
+        self.selection = self.doc["selection"]
         self.vehicle_classes = frozenset(self.mirrors["vehicleClasses"])
+        self.controlled_access = frozenset(pointer(self.doc, self.selection["controlledAccessClasses"], "street-contract-rules.json"))
 
     def fold(self, highway):
         hw = highway.strip().lower()
@@ -491,9 +493,12 @@ def building_grid(rings, rules):
     return grid
 
 
-def free_reach(grid, a, b, normal, reach, spacing):
+def free_reach(grid, a, b, normal, reach, spacing, held=None):
     """How far from the centreline a-b, toward `normal`, the ground is free
-    of building outlines, sampled along the edge; `reach` where nothing is met."""
+    of the grid's edges, sampled along the edge; `reach` where nothing is
+    met. `held(item, distance)` gives the free distance an edge of the grid
+    leaves when the sample ray meets it at `distance`, or None for an edge
+    that holds nothing back; without it every edge holds at its distance."""
     length = math.hypot(b[0] - a[0], b[1] - a[1])
     count = max(math.ceil(length / spacing), 1)
     free = reach
@@ -502,30 +507,104 @@ def free_reach(grid, a, b, normal, reach, spacing):
         p = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f)
         q = (p[0] + normal[0] * reach, p[1] + normal[1] * reach)
         for index in grid.query(min(p[0], q[0]), min(p[1], q[1]), max(p[0], q[0]), max(p[1], q[1])):
-            c, d = grid.items[index]
-            hit = crossing_point(p, q, c, d)
+            item = grid.items[index]
+            hit = crossing_point(p, q, item[0], item[1])
             if hit is not None:
-                free = min(free, math.hypot(hit[0] - p[0], hit[1] - p[1]))
+                d = math.hypot(hit[0] - p[0], hit[1] - p[1])
+                if held is not None:
+                    d = held(item, d)
+                if d is not None:
+                    free = min(free, d)
     return free
 
 
-def clamp_footways(section, bands, a, b, grid, rules, stats):
+def twin_grid(ways, sections, rules):
+    """The edges of every named one-way vehicle way, each with its way's
+    index, name, direction and half its kerb-to-kerb width in metres: what
+    the carriageway of a dual road's other half is, for `clamp_footways`."""
+    grid = Grid(rules.joins["indexCellM"])
+    for wi, way in enumerate(ways):
+        section = sections[wi]
+        if not (section["vehicle"] and way["oneway"] and way["name"]) or way["sep"]:
+            continue
+        half = (sum(l[2] for l in section["lanes"]) + sum(section["bands"][key] for key in ("pl", "pr", "cl", "cr", "shl", "shr"))) / (2 * CM_PER_M)
+        for _, a, b in way_edges(way):
+            length = math.hypot(b[0] - a[0], b[1] - a[1])
+            if length > 0:
+                sign = way["oneway"]
+                grid.add(a[0], a[1], b[0], b[1], (a, b, {"way": wi, "name": way["name"], "dir": (sign * (b[0] - a[0]) / length, sign * (b[1] - a[1]) / length), "half": half}))
+    return grid
+
+
+def roundabout_centres(ways, rules):
+    """{way index: the centre of its roundabout} for every way tagged as a
+    roundabout: the mean vertex of the roundabout ways joined to it."""
+    ring = [wi for wi, way in enumerate(ways) if way.get("junction") in rules.selection["roundabout"]["junction"]]
+    parent = {wi: wi for wi in ring}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    at = {}
+    points = {wi: [p for _, a, b in way_edges(ways[wi]) for p in (a, b)] for wi in ring}
+    for wi in ring:
+        for p in points[wi]:
+            if p in at:
+                parent[find(wi)] = find(at[p])
+            else:
+                at[p] = wi
+    groups = collections.defaultdict(set)
+    for wi in ring:
+        groups[find(wi)].update(points[wi])
+    out = {}
+    for wi in ring:
+        group = sorted(groups[find(wi)])
+        if group:
+            out[wi] = (math.fsum(p[0] for p in group) / len(group), math.fsum(p[1] for p in group) / len(group))
+    return out
+
+
+def clamp_footways(section, bands, a, b, grid, rules, stats, twins=None, own=None, centre=None):
     """`bands` with each footway of the edge a-b no wider than the ground
     between the kerb and the nearest building outline (never wider than the
-    table's width). A footway the engine would not draw becomes none."""
+    table's width). A footway the engine would not draw becomes none.
+
+    With `twins` (`twin_grid`) and `own`, the way's (index, name, direction):
+    a footway is also held back to the carriageway of the other half of a
+    dual road, a one-way way of the same name running the other way. With
+    `centre`, the centre of the way's roundabout: no footway on that side
+    (the middle of a roundabout is not walked). All three are INFERRED."""
     length = math.hypot(b[0] - a[0], b[1] - a[1])
     if not (bands["sl"] or bands["sr"]) or length == 0:
         return bands
     ux, uz = (b[0] - a[0]) / length, (b[1] - a[1]) / length
     half_cm = (sum(l[2] for l in section["lanes"]) + sum(bands[key] for key in ("pl", "pr", "cl", "cr", "shl", "shr"))) / 2
     out = dict(bands)
+
+    def other_half(item, d):
+        other = item[2]
+        if other["way"] == own[0] or other["name"] != own[1] or other["dir"][0] * own[2][0] + other["dir"][1] * own[2][1] > -rules.joins["twinMinOpposingCos"]:
+            return None
+        return max(d - other["half"], 0)
     # the travelled way's centre is off the centreline by half the difference of the bands (identity I4);
     # the kerbs are not: `w` is centred on the centreline.
     for key, normal in (("sl", (-uz, ux)), ("sr", (uz, -ux))):
         if not bands[key]:
             continue
+        if centre is not None and normal[0] * (centre[0] - (a[0] + b[0]) / 2) + normal[1] * (centre[1] - (a[1] + b[1]) / 2) > 0:
+            out[key] = 0
+            stats["footway sides left out inside a roundabout"] += 1
+            continue
         reach = (half_cm + bands[key]) / CM_PER_M
         free = free_reach(grid, a, b, normal, reach, rules.joins["footprintSampleSpacingM"])
+        if twins is not None and own is not None and own[1]:
+            # the other carriageway may lie further off than this side's own bands reach: look as far as its half width too.
+            across = free_reach(twins, a, b, normal, reach + max((item[2]["half"] for item in twins.items), default=0), rules.joins["footprintSampleSpacingM"], other_half)
+            if across < min(free, reach):
+                free = across
+                stats["footway sides held back to the other carriageway of a dual road"] += 1
         if free < reach:
             room = max(math.floor(free * CM_PER_M - half_cm), 0)
             if room < rules.min_sidewalk * CM_PER_M:
@@ -596,6 +675,8 @@ def build(source, rules, table, clamp=True):
     sections = [cross_section(way, rules, table) for way in ways]
     marks = split_marks(ways, sections, rules, stats)
     grid = building_grid(source["buildings"], rules) if clamp else None
+    twins = twin_grid(ways, sections, rules) if clamp else None
+    centres = roundabout_centres(ways, rules) if clamp else {}
     tiers = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
     by_class = collections.defaultdict(lambda: [0, 0, 0])
     segments = []
@@ -618,7 +699,9 @@ def build(source, rules, table, clamp=True):
                 p, q = points[i], points[i + 1]
                 bands = section["bands"]
                 if grid is not None and section["vehicle"]:
-                    bands = clamp_footways(section, bands, p, q, grid, rules, stats)
+                    sign = way["oneway"]
+                    own = (wi, way["name"], (sign * (b[0] - a[0]) / length, sign * (b[1] - a[1]) / length)) if sign and way["name"] and not way["sep"] else None
+                    bands = clamp_footways(section, bands, p, q, grid, rules, stats, twins, own, centres.get(wi))
                 seg = segment_record(section, bands)
                 seg.update(k=segment_key(prefix, way["way"], ei, (stops[i], stops[i + 1]) if cuts else None), n=name, sid=prefix + way["way"],
                            p=[p[0], p[1], q[0], q[1]])
@@ -675,6 +758,184 @@ def build(source, rules, table, clamp=True):
         "adapter": source["adapter"],
     }
     return contract, report
+
+
+# --------------------------------------------------------------------------
+# selection: which ways of a city file are streets of its tracked contract
+# --------------------------------------------------------------------------
+
+def way_length(way):
+    return math.fsum(math.hypot(b[0] - a[0], b[1] - a[1]) for _, a, b in way_edges(way))
+
+
+def length_in(way, box):
+    """The length of the way's edges whose midpoint is inside `box`
+    (min x, min z, max x, max z)."""
+    return math.fsum(math.hypot(b[0] - a[0], b[1] - a[1]) for _, a, b in way_edges(way)
+                     if box[0] <= (a[0] + b[0]) / 2 <= box[2] and box[1] <= (a[1] + b[1]) / 2 <= box[3])
+
+
+def tag_rule(rule, tags):
+    """Whether a way's tags meet a rule of the selection: any `tagIs` key
+    with one of its values, or any `tagPresentExcept` key with a value that
+    is not one of its exceptions."""
+    return (any(tags.get(key) in values for key, values in rule.get("tagIs", {}).items())
+            or any(key in tags and tags[key] not in values for key, values in rule.get("tagPresentExcept", {}).items()))
+
+
+def inside_rings(rings, rules):
+    """A point-in-outline test over the building outlines: `inside(p)`."""
+    cell = rules.joins["indexCellM"]
+    cells = collections.defaultdict(list)
+    for ring in rings:
+        points = [(ring[i], ring[i + 1]) for i in range(0, len(ring) - 1, 2)]
+        xs, zs = [p[0] for p in points], [p[1] for p in points]
+        box = (min(xs), min(zs), max(xs), max(zs))
+        for gx in range(math.floor(box[0] / cell), math.floor(box[2] / cell) + 1):
+            for gz in range(math.floor(box[1] / cell), math.floor(box[3] / cell) + 1):
+                cells[(gx, gz)].append((box, points))
+
+    def inside(p):
+        for box, points in cells.get((math.floor(p[0] / cell), math.floor(p[1] / cell)), ()):
+            if not (box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3]):
+                continue
+            odd = False
+            for i, a in enumerate(points):
+                b = points[i - 1]
+                if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (b[0] - a[0]) * (p[1] - a[1]) / (b[1] - a[1]):
+                    odd = not odd
+            if odd:
+                return True
+        return False
+    return inside
+
+
+def share_inside(way, inside, spacing):
+    """The share of the way's samples (edge midpoints, no further apart than
+    `spacing`) that lie inside a building outline."""
+    total = hits = 0
+    for _, a, b in way_edges(way):
+        count = max(math.ceil(math.hypot(b[0] - a[0], b[1] - a[1]) / spacing), 1)
+        for i in range(count):
+            f = (2 * i + 1) / (2 * count)
+            total += 1
+            hits += inside((a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f))
+    return hits / total if total else 0
+
+
+def way_points(way):
+    return {p for _, a, b in way_edges(way) for p in (a, b)}
+
+
+def select(source, rules, corridor=None, pedestrian=None):
+    """(the source with only the ways that get a drawn street, the selection
+    report). Rules and their order are `selection` of the rules file; the
+    first rule that takes a way leaves it undrawn. A drawn way is written at
+    grade: a layer tag with neither bridge nor tunnel moves nothing off the
+    ground, and each such way is listed.
+
+    Each rule reports the ways and length it took, by class, and how much of
+    that is an at-grade vehicle way (a vehicle class with neither bridge nor
+    tunnel): the engine draws such a way as a plain ribbon for a city with
+    no street contract and draws no ribbon once it has one, so that length
+    is road the city shows without streets and loses with them. `corridor`
+    (min x, min z, max x, max z) reports the same length inside a box.
+
+    `pedestrian`, a set of way ids, keeps those ways out of the class rule
+    (a pedestrian street the caller has chosen to draw)."""
+    sel, ways = rules.selection, source["ways"]
+    pedestrian = pedestrian or set()
+    reason = {}
+    classes = [rules.fold(way["highway"]) for way in ways]
+    lengths = [way_length(way) for way in ways]
+    inside = inside_rings(source["buildings"], rules)
+    spacing = rules.joins["footprintSampleSpacingM"]
+    for wi, way in enumerate(ways):
+        if classes[wi] not in rules.vehicle_classes and way["way"] not in pedestrian:
+            reason[wi] = "class"
+        elif any(way[flag] for flag in sel["structureFlags"]):
+            reason[wi] = "structure"
+        elif tag_rule(sel["enclosed"], way["tags"]):
+            reason[wi] = "enclosed"
+        elif tag_rule(sel["buildingPassage"], way["tags"]) or share_inside(way, inside, spacing) >= rules.joins["insideBuildingsShare"]:
+            reason[wi] = "inside-buildings"
+        elif lengths[wi] <= rules.node_snap:
+            reason[wi] = "sliver"
+    # groups of the ways still standing, joined where they share a vertex.
+    standing = [wi for wi in range(len(ways)) if wi not in reason]
+    points = {wi: way_points(ways[wi]) for wi in standing}
+    parent = {wi: wi for wi in standing}
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+    at = {}
+    for wi in standing:
+        for p in sorted(points[wi]):
+            if p in at:
+                parent[find(wi)] = find(at[p])
+            else:
+                at[p] = wi
+    groups = collections.defaultdict(list)
+    for wi in standing:
+        groups[find(wi)].append(wi)
+    structure_points = set()
+    for wi, why in reason.items():
+        if why == "structure" and classes[wi] in rules.vehicle_classes:
+            structure_points |= way_points(ways[wi])
+    for members in groups.values():
+        if all(classes[wi] in rules.controlled_access for wi in members) and any(points[wi] & structure_points for wi in members):
+            for wi in members:
+                reason[wi] = "structure-only"
+    # driveway stubs, read once against the ways still standing (taking one never makes another).
+    standing = [wi for wi in standing if wi not in reason]
+    shared = collections.Counter(p for wi in standing for p in points[wi])
+    stub = sel["drivewayStub"]
+    for wi in standing:
+        if classes[wi] == stub["class"] and tag_rule(stub, ways[wi]["tags"]):
+            edges = list(way_edges(ways[wi]))
+            if edges and (shared[edges[0][1]] < 2 or shared[edges[-1][2]] < 2):
+                reason[wi] = "driveway-stub"
+    drawn, at_grade_layer = [], []
+    for wi, way in enumerate(ways):
+        if wi in reason:
+            continue
+        if way["sep"]:
+            at_grade_layer.append({"way": way["way"], "name": way["name"], "class": classes[wi], "layer": way["layer"]})
+        drawn.append(dict(way, sep=False))
+
+    def ribbon(wi):
+        return classes[wi] in rules.vehicle_classes and not (ways[wi]["bridge"] or ways[wi]["tunnel"])
+
+    def tally(indices):
+        indices = list(indices)
+        by_class = collections.defaultdict(lambda: [0, 0])
+        for wi in indices:
+            by_class[classes[wi]][0] += 1
+            by_class[classes[wi]][1] += lengths[wi]
+        places = rules.contract["metresDecimals"]
+        out = {"ways": len(indices), "km": round(math.fsum(lengths[wi] for wi in indices) / MM_PER_M, places),
+               "byClass": {hw: {"ways": row[0], "km": round(row[1] / MM_PER_M, places)} for hw, row in sorted(by_class.items())},
+               "atGradeVehicleWays": sum(1 for wi in indices if ribbon(wi)),
+               "atGradeVehicleKm": round(math.fsum(lengths[wi] for wi in indices if ribbon(wi)) / MM_PER_M, places)}
+        if corridor is not None:
+            inside_box = {ways[wi]["way"]: length_in(ways[wi], corridor) for wi in indices if ribbon(wi)}
+            inside_box = {way: m for way, m in inside_box.items() if m > 0}
+            out["atGradeVehicleMetresInCorridor"] = round(math.fsum(inside_box.values()), 1)
+            out["atGradeVehicleWaysInCorridor"] = sorted(inside_box, key=int)
+        return out
+    report = {
+        "note": sel["note"],
+        "cityFile": tally(range(len(ways))),
+        "drawn": tally(wi for wi in range(len(ways)) if wi not in reason),
+        "undrawn": [dict(rule=name, what=sel["rules"][name], **tally(wi for wi, why in sorted(reason.items()) if why == name)) for name in sel["order"]],
+        "drawnAtGradeWithALayerTag": at_grade_layer,
+    }
+    if corridor is not None:
+        report["corridor"] = {"minX": corridor[0], "minZ": corridor[1], "maxX": corridor[2], "maxZ": corridor[3]}
+    return dict(source, ways=drawn), report
 
 
 # --------------------------------------------------------------------------
@@ -774,6 +1035,8 @@ def source_of_osm_city_file(city_file, rules):
             "sidewalk": sidewalk_sides(rules, first.get("sidewalk", ""), first.get("sidewalk:left", first.get("sidewalk:both")),
                                        first.get("sidewalk:right", first.get("sidewalk:both"))),
             "parking": parking, "parkingInferred": parking_inferred, "cycle": cycle, "polylines": [r["points"] for r in records],
+            "bridge": bool(first.get("bridge")), "tunnel": bool(first.get("tunnel")), "layer": str(first.get("layer", "")),
+            "junction": first.get("junction", ""), "tags": {key: tags[key] for key in rules.selection["wayTagKeys"] if key in tags},
         })
     ways.sort(key=lambda w: int(w["way"]))
     rings = building_rings(city_file, stats)
@@ -821,6 +1084,7 @@ def source_of_sf_city_file(city_file, rules):
             "way": way_id, "name": road.get("name", ""), "highway": road["highway"], "oneway": oneway, "lanes": lane_tags.get(way_id, {}).get("lanes"),
             "maxspeed": road.get("maxspeed", ""), "sep": separated(road), "width": None, "sidewalk": sidewalk,
             "parking": parking, "parkingInferred": {}, "cycle": cycle, "polylines": [road["points"]],
+            "bridge": bool(road.get("bridge")), "tunnel": bool(road.get("tunnel")), "layer": str(road.get("layer", "")), "junction": "", "tags": {},
         })
     ways.sort(key=lambda w: int(w["way"]))
     rings = building_rings(city_file, stats)

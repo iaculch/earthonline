@@ -92,5 +92,16 @@
           "miss": "Built 46.6 m, 11.4 m under the range: a sandhill some 100 m across, under trees, is smoothed away by a 30 m surface model and this estimate." }
       ]
     }
+  },
+  "streets": {
+    "note": "Read by scripts/world-data/build-streets.py for the drawn-street contract (public/data/sydney/sydney-street-city.json.gz). No street value is here.",
+    "walkCorridor": {
+      "name": "george-street-martin-place-to-circular-quay",
+      "minLat": -33.8685,
+      "maxLat": -33.8605,
+      "minLon": 151.2045,
+      "maxLon": 151.2135,
+      "note": "The first walk the drawn streets are held to: George Street from just south of Martin Place north to Circular Quay, and the blocks beside it from York Street to Macquarie Street. The builder reports, for each rule that leaves a way undrawn, how much at-grade vehicle road it takes inside this box."
+    }
   }
 }

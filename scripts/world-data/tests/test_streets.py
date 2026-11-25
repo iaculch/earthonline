@@ -9,6 +9,7 @@ on any difference; it needs cargo. Nothing here writes outside a temporary
 folder.
 """
 import gzip
+import importlib.util
 import io
 import json
 import os
@@ -248,6 +249,227 @@ class CrossSection(Base):
         self.assertEqual(unclamped["segments"][0]["sl"], open_street["sl"])
 
 
+    def test_a_footway_is_held_back_to_the_other_carriageway_of_a_dual_road(self):
+        alone = self.one(oneway=1)
+        gap = alone["w"] + 1  # the two centrelines: a metre of ground between the kerbs
+        north = way(1, [0, 0, 100, 0], oneway=1, name="Dual Road")
+        south = way(2, [100, gap, 0, gap], oneway=1, name="Dual Road")
+        contract, report = self.build([north, south])
+        a, b = contract["segments"]
+        # z grows to the right of an eastbound way: the `l` side of the first faces the second, and of the second the first.
+        self.assertAlmostEqual(a["sl"], 1, places=2)
+        self.assertAlmostEqual(b["sl"], 1, places=2)
+        self.assertEqual((a["sr"], b["sr"]), (alone["sr"], alone["sr"]))
+        self.assertEqual(report["topology"]["footway sides held back to the other carriageway of a dual road"], 2)
+        self.assertGreater(1, self.rules.min_sidewalk)
+        # another name, the same direction, or a two-way street is no other half.
+        for other in (way(2, [100, gap, 0, gap], oneway=1, name="Another Road"), way(2, [0, gap, 100, gap], oneway=1, name="Dual Road"),
+                      way(2, [100, gap, 0, gap], name="Dual Road")):
+            contract, report = self.build([north, other])
+            self.assertEqual(contract["segments"][0]["sl"], alone["sl"])
+            self.assertNotIn("footway sides held back to the other carriageway of a dual road", report["topology"])
+
+    def test_a_roundabout_has_no_footway_on_its_inside(self):
+        ring = [10, 0, 0, 10, -10, 0, 0, -10, 10, 0]
+        contract, report = self.build([way(1, ring, oneway=1, junction="roundabout")])
+        open_street = self.one(oneway=1)
+        for seg in contract["segments"]:
+            p = seg["p"]
+            # which side faces the middle (0, 0): the contract's `l` side lies toward (-dz, dx) of the edge (z positive for an eastbound one).
+            toward_l = -(p[3] - p[1]) * (0 - p[0]) + (p[2] - p[0]) * (0 - p[1]) > 0
+            inside, outside = ("sl", "sr") if toward_l else ("sr", "sl")
+            self.assertEqual(seg[inside], 0, seg["k"])
+            self.assertEqual(seg[outside], open_street[outside], seg["k"])
+        self.assertEqual(report["topology"]["footway sides left out inside a roundabout"], len(contract["segments"]))
+        plain, _ = self.build([way(1, ring, oneway=1)])
+        self.assertTrue(all(seg["sl"] and seg["sr"] for seg in plain["segments"]))
+
+
+def sway(way_id, points, **over):
+    """A way as the city-file adapter hands it to the selection."""
+    w = way(way_id, points, bridge=False, tunnel=False, layer="0", junction="", tags={})
+    w.update(over)
+    return w
+
+
+class Selection(Base):
+    def pick(self, ways, **kw):
+        buildings = kw.pop("buildings", ())
+        chosen, report = streets.select(source(ways, buildings=buildings), self.rules, **kw)
+        return [w["way"] for w in chosen["ways"]], {u["rule"]: u for u in report["undrawn"]}, report, chosen
+
+    def test_every_rule_is_named_in_order_and_counted(self):
+        sel = self.rules.selection
+        self.assertEqual(set(sel["order"]), set(sel["rules"]))
+        _, undrawn, report, _ = self.pick([sway(1, [0, 0, 100, 0])])
+        self.assertEqual(list(undrawn), sel["order"])
+        self.assertTrue(all(u["ways"] == 0 for u in undrawn.values()))
+        self.assertEqual(report["drawn"]["ways"], 1)
+
+    def test_a_class_that_is_no_vehicle_way_is_undrawn_and_loses_no_ribbon(self):
+        street = sway(1, [0, 0, 100, 0])
+        others = [sway(2 + i, [0, 10 + i, 100, 10 + i], highway=hw) for i, hw in enumerate(("footway", "steps", "cycleway", "path", "pedestrian", "corridor", "busway", "track"))]
+        drawn, undrawn, _, _ = self.pick([street] + others)
+        self.assertEqual(drawn, ["1"])
+        self.assertEqual(undrawn["class"]["ways"], len(others))
+        self.assertEqual(undrawn["class"]["atGradeVehicleWays"], 0)
+        self.assertIn("pedestrian", undrawn["class"]["byClass"])
+        self.assertIn("pedestrian", self.rules.unpaved_classes, "the engine's own options leave the class unpaved")
+
+    def test_a_bridge_or_a_tunnel_of_every_class_is_undrawn_and_was_never_a_ribbon(self):
+        ways = [sway(1, [0, 0, 100, 0]), sway(2, [0, 10, 100, 10], bridge=True, sep=True, layer="1"), sway(3, [0, 20, 100, 20], tunnel=True, sep=True, highway="motorway"),
+                sway(4, [0, 30, 100, 30], bridge=True, sep=True, highway="service")]
+        drawn, undrawn, _, _ = self.pick(ways)
+        self.assertEqual(drawn, ["1"])
+        self.assertEqual((undrawn["structure"]["ways"], undrawn["structure"]["atGradeVehicleWays"]), (3, 0))
+
+    def test_a_layer_tag_alone_is_drawn_at_grade_and_listed(self):
+        drawn, _, report, chosen = self.pick([sway(1, [0, 0, 100, 0], sep=True, layer="1", name="Raised Street")])
+        self.assertEqual(drawn, ["1"])
+        self.assertEqual(report["drawnAtGradeWithALayerTag"], [{"way": "1", "name": "Raised Street", "class": "residential", "layer": "1"}])
+        self.assertFalse(chosen["ways"][0]["sep"])
+        contract, _ = streets.build(chosen, self.rules, self.table())
+        self.assertEqual([seg["sep"] for seg in contract["segments"]], [0])
+
+    def test_indoor_and_a_level_off_the_ground_are_undrawn_and_covered_is_not(self):
+        ways = [sway(1, [0, 0, 100, 0], tags={"covered": "yes"}), sway(2, [0, 10, 100, 10], tags={"indoor": "yes"}), sway(3, [0, 20, 100, 20], tags={"level": "-1"}),
+                sway(4, [0, 30, 100, 30], tags={"level": "0"}), sway(5, [0, 40, 100, 40], tags={"indoor": "no"})]
+        drawn, undrawn, _, _ = self.pick(ways)
+        self.assertEqual(drawn, ["1", "4", "5"])
+        self.assertEqual((undrawn["enclosed"]["ways"], undrawn["enclosed"]["atGradeVehicleWays"]), (2, 2))
+
+    def test_a_way_through_a_building_is_undrawn_by_its_tag_or_by_its_share_inside(self):
+        hall = [20, -5, 80, -5, 80, 5, 20, 5]
+        share = self.rules.joins["insideBuildingsShare"]
+        through = sway(1, [0, 0, 100, 0])  # 60 of its 100 m inside
+        self.assertGreater(60 / 100, share)
+        beside = sway(2, [0, 0, 30, 0])  # 10 of its 30 m inside
+        self.assertLess(10 / 30, share)
+        passage = sway(3, [0, 50, 100, 50], tags={"tunnel": "building_passage"})
+        drawn, undrawn, _, _ = self.pick([through, beside, passage], buildings=[hall])
+        self.assertEqual(drawn, ["2"])
+        self.assertEqual(undrawn["inside-buildings"]["ways"], 2)
+
+    def test_a_way_shorter_than_the_node_snap_is_a_sliver(self):
+        snap = self.rules.node_snap
+        drawn, undrawn, _, _ = self.pick([sway(1, [0, 0, snap / 2, 0]), sway(2, [0, 10, snap * 2, 10])])
+        self.assertEqual(drawn, ["2"])
+        self.assertEqual(undrawn["sliver"]["ways"], 1)
+
+    def test_controlled_access_ways_joined_only_to_structures_are_undrawn(self):
+        deck = sway(1, [0, 0, 100, 0], highway="motorway", bridge=True, sep=True)
+        between = sway(2, [100, 0, 200, 0], highway="motorway")
+        ramp = sway(3, [200, 0, 300, 20], highway="motorway_link")
+        # the same shape with a street on the end of the ramp: an at-grade road, drawn.
+        deck2 = sway(4, [0, 500, 100, 500], highway="motorway", bridge=True, sep=True)
+        between2 = sway(5, [100, 500, 200, 500], highway="motorway")
+        ramp2 = sway(6, [200, 500, 300, 520], highway="motorway_link")
+        street = sway(7, [300, 520, 400, 520])
+        # controlled access that touches no structure: drawn.
+        alone = sway(8, [0, 900, 100, 900], highway="motorway")
+        drawn, undrawn, _, _ = self.pick([deck, between, ramp, deck2, between2, ramp2, street, alone])
+        self.assertEqual(drawn, ["5", "6", "7", "8"])
+        self.assertEqual((undrawn["structure-only"]["ways"], undrawn["structure-only"]["atGradeVehicleWays"]), (2, 2))
+
+    def test_a_driveway_with_a_loose_end_is_a_stub_and_a_through_one_is_not(self):
+        a, b = sway(1, [0, 0, 20, 0, 50, 0, 80, 0, 100, 0]), sway(2, [0, 50, 80, 50, 100, 50])
+        tag = {"service": "driveway"}
+        stub = sway(3, [50, 0, 50, 20], highway="service", tags=tag)
+        through = sway(4, [80, 0, 80, 50], highway="service", tags=tag)
+        alley = sway(5, [20, 0, 20, 20], highway="service", tags={"service": "alley"})
+        drawn, undrawn, _, _ = self.pick([a, b, stub, through, alley])
+        self.assertEqual(drawn, ["1", "2", "4", "5"])
+        self.assertEqual(undrawn["driveway-stub"]["ways"], 1)
+
+    def test_lost_ribbon_is_reported_whole_and_inside_the_corridor(self):
+        inside = sway(1, [0, 0, 40, 0, 100, 0], tags={"indoor": "yes"})
+        outside = sway(2, [0, 500, 100, 500], tags={"indoor": "yes"})
+        _, undrawn, report, _ = self.pick([inside, outside, sway(3, [0, 10, 100, 10])], corridor=(-10, -10, 60, 60))
+        u = undrawn["enclosed"]
+        self.assertEqual((u["atGradeVehicleWays"], u["atGradeVehicleKm"]), (2, 0.2))
+        # the first way's first edge has its middle in the box; its second, from x 40 to 100, does not.
+        self.assertEqual((u["atGradeVehicleMetresInCorridor"], u["atGradeVehicleWaysInCorridor"]), (40, ["1"]))
+        self.assertEqual(report["corridor"], {"minX": -10, "minZ": -10, "maxX": 60, "maxZ": 60})
+        self.assertEqual(report["cityFile"]["atGradeVehicleWays"], 3)
+
+
+class TrackedContract(Base):
+    """Sydney's tracked contract (public/data/sydney/sydney-street-city.json.gz) against its builder and its city file."""
+
+    FILE = os.path.join(REPO, "public", "data", "sydney", "sydney-street-city.json.gz")
+    NOTICE = os.path.join(REPO, "public", "data", "sydney", "sydney-street-city.NOTICE.txt")
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.doc = city_file("sydney")
+        with gzip.open(cls.FILE, "rb") as f:
+            cls.contract = json.load(f)
+        spec = importlib.util.spec_from_file_location("build_streets", os.path.join(WORLD_DATA, "build-streets.py"))
+        cls.cli = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.cli)
+        cls.corridor = cls.cli.walk_corridor(common.City("sydney"))
+        cls.chosen, cls.selection = streets.select(streets.source_of_osm_city_file(cls.doc, cls.rules), cls.rules, corridor=cls.corridor)
+
+    def test_the_tracked_file_is_what_the_builder_writes_today(self):
+        contract, _ = streets.build(self.chosen, self.rules, self.table())
+        with open(self.FILE, "rb") as f:
+            tracked = f.read()
+        self.assertEqual(common.sha256_bytes(streets.contract_bytes(contract)[0]), common.sha256_bytes(tracked), "rebuild: python3 -I scripts/world-data/build-streets.py --city sydney --write")
+        with open(self.NOTICE, encoding="utf-8") as f:
+            notice = f.read()
+        self.assertIn(f"Output sha256: {common.sha256_bytes(tracked)} (sydney-street-city.json.gz, {len(tracked)} bytes)", notice)
+        lock = common.load_lock(common.City("sydney"))
+        self.assertIn(f"Source sha256: {lock['sources']['osm-extract']['sha256']}", notice)
+        flat = " ".join(notice.split())
+        for needed in ("ODbL", "OpenStreetMap contributors", "WIDTHS ARE ESTIMATES", "jurisdiction table not yet authored", "State-route lane width", "inferred", "walk corridor"):
+            self.assertIn(needed, flat)
+        for rule in self.rules.selection["order"]:
+            self.assertRegex(notice, rf"(?m)^  {re.escape(rule)}\s+\d+ ways")
+
+    def test_every_segment_is_an_at_grade_vehicle_way_of_the_city_file(self):
+        roads = {}
+        for r in self.doc["roads"]:
+            roads.setdefault(str(r.get("way", r["id"])), r)
+        prefix = self.rules.contract["streetIdPrefix"]
+        extent = self.doc["meta"]["extent"]
+        keys = [s["k"] for s in self.contract["segments"]]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(len(set(keys)), len(keys))
+        for s in self.contract["segments"]:
+            self.assertTrue(s["sid"].startswith(prefix), s["sid"])
+            road = roads.get(s["sid"][len(prefix):])
+            self.assertIsNotNone(road, f"{s['sid']} is no way of the city file")
+            self.assertFalse(road["bridge"] or road["tunnel"], s["k"])
+            self.assertIn(self.rules.fold(road["highway"]), self.rules.vehicle_classes, s["k"])
+            self.assertNotIn(s["hw"], self.rules.unpaved_classes, s["k"])
+            self.assertEqual((s["sep"], s["ped"]), (0, 1), s["k"])
+            self.assertEqual(streets.identity_failures(s), [], s["k"])
+            # the city file writes a coordinate to its tenth of a metre: a vertex cut on the extent's edge may round that far past it.
+            for x, z in (s["p"][:2], s["p"][2:]):
+                self.assertTrue(common.num(extent["minX"]) <= x <= common.num(extent["maxX"]) and common.num(extent["minZ"]) <= z <= common.num(extent["maxZ"]), (s["k"], x, z))
+
+    def test_the_selections_counts_have_the_city_files_denominators(self):
+        sel = self.selection
+        ways = {str(r.get("way", r["id"])) for r in self.doc["roads"]}
+        self.assertEqual(sel["cityFile"]["ways"], len(ways))
+        self.assertEqual(sel["drawn"]["ways"] + sum(u["ways"] for u in sel["undrawn"]), len(ways))
+        at_grade = {str(r.get("way", r["id"])) for r in self.doc["roads"] if self.rules.fold(r["highway"]) in self.rules.vehicle_classes and not (r["bridge"] or r["tunnel"])}
+        self.assertEqual(sel["cityFile"]["atGradeVehicleWays"], len(at_grade))
+        self.assertEqual(sel["drawn"]["atGradeVehicleWays"] + sum(u["atGradeVehicleWays"] for u in sel["undrawn"]), len(at_grade))
+        self.assertEqual({s["sid"].rsplit("-", 1)[1] for s in self.contract["segments"]}, {w["way"] for w in self.chosen["ways"]})
+        by_rule = {u["rule"]: u for u in sel["undrawn"]}
+        # a bridge or a tunnel was never a ribbon, and a class that is no vehicle way never one either.
+        self.assertEqual((by_rule["structure"]["atGradeVehicleWays"], by_rule["class"]["atGradeVehicleWays"]), (0, 0))
+        self.assertEqual(by_rule["structure"]["ways"], sum(1 for w in ways if any((r["bridge"] or r["tunnel"]) and self.rules.fold(r["highway"]) in self.rules.vehicle_classes
+                                                                                 for r in self.doc["roads"] if str(r.get("way", r["id"])) == w)))
+
+    def test_no_pedestrian_street_is_drawn(self):
+        """The class stays undrawn: see native/README.md, 'Pedestrian streets'."""
+        self.assertNotIn("pedestrian", {s["hw"] for s in self.contract["segments"]})
+        self.assertGreater(self.selection["undrawn"][0]["byClass"]["pedestrian"]["ways"], 0)
+
+
 class Adapters(Base):
     def test_a_cut_ways_pieces_are_one_way_with_one_run_of_edges(self):
         roads = [
@@ -337,6 +559,28 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("inside public/", r.stderr)
         self.assertEqual(sorted(os.listdir(os.path.join(REPO, "public", "data", "sydney"))), before)
+
+    def test_write_takes_a_city_and_no_variant(self):
+        before = sorted(os.listdir(os.path.join(REPO, "public", "data", "sydney")))
+        for extra in (["--all-ways"], ["--no-footprint-clamp"]):
+            r = self.run_builder("--city", "sydney", "--write", *extra)
+            self.assertEqual(r.returncode, 1, extra)
+            self.assertIn("no variant", r.stderr)
+        r = self.run_builder("--score-sf", "--write")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(sorted(os.listdir(os.path.join(REPO, "public", "data", "sydney"))), before)
+
+    def test_a_scratch_build_is_the_tracked_contract_and_all_ways_is_not(self):
+        tracked = common.sha256_file(os.path.join(REPO, "public", "data", "sydney", "sydney-street-city.json.gz"))
+        with tempfile.TemporaryDirectory() as tmp:
+            r = self.run_builder("--city", "sydney", "--out", tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("undrawn [structure]", r.stdout)
+            self.assertEqual(common.sha256_file(os.path.join(tmp, "sydney-street-city.json.gz")), tracked)
+            self.assertEqual(os.listdir(tmp).count("sydney-street-city.NOTICE.txt"), 0)
+            r = self.run_builder("--city", "sydney", "--all-ways", "--out", tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertNotEqual(common.sha256_file(os.path.join(tmp, "sydney-street-city.json.gz")), tracked)
 
     def test_two_runs_write_the_same_bytes_and_a_report(self):
         with tempfile.TemporaryDirectory() as tmp:

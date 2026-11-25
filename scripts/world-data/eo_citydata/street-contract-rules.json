@@ -108,9 +108,31 @@
     "widthUnits": ["", "m"],
     "note": "How a way's OpenStreetMap tags are read. `separate` says the footway is mapped as its own way: the street has one. A parking tag with no orientation is read as parallel, which is INFERRED."
   },
+  "selection": {
+    "note": "Which ways of a city file get a drawn street in the city's tracked contract (eo_citydata/streets.py `select`). The rules are tried in `order`; the first that takes a way leaves it undrawn, and the build's NOTICE counts each. A way no rule takes is drawn AT GRADE, whatever its layer tag says. Every rule reads the way's own OpenStreetMap tags or its geometry against the city file's building outlines; what the geometry decides is the INFERRED tier.",
+    "order": ["class", "structure", "enclosed", "inside-buildings", "sliver", "structure-only", "driveway-stub"],
+    "rules": {
+      "class": "a class that is not a vehicle way (`mirrors.vehicleClasses`): footways, paths, steps, cycleways, corridors, platforms, pedestrian streets, bus-only ways and tracks carry no traffic and are not streets of this contract",
+      "structure": "a bridge or a tunnel, of every class: a grade-separated structure, not a street on the ground",
+      "enclosed": "tagged indoor, or on a level other than the ground's: a way inside a building or on a car-park deck",
+      "inside-buildings": "tagged as a passage through a building, or with at least `joins.insideBuildingsShare` of its centreline inside building outlines",
+      "sliver": "shorter over its whole length than the engine's node snap: both of its ends would be one junction",
+      "structure-only": "a group of controlled-access ways (`mirrors.stateRouteFullLaneClasses`) joined to each other and to bridges or tunnels and to no other street: the at-grade pieces of a grade-separated road",
+      "driveway-stub": "a service way tagged as a driveway with an end that meets no other drawn way: it runs into a lot or a building"
+    },
+    "structureFlags": ["bridge", "tunnel"],
+    "enclosed": {"tagIs": {"indoor": ["yes"]}, "tagPresentExcept": {"level": ["0"]}},
+    "buildingPassage": {"tagIs": {"tunnel": ["building_passage", "building=passage"]}},
+    "controlledAccessClasses": ["mirrors", "stateRouteFullLaneClasses"],
+    "drivewayStub": {"class": "service", "tagIs": {"service": ["driveway"]}},
+    "roundabout": {"junction": ["roundabout"]},
+    "wayTagKeys": ["covered", "indoor", "level", "tunnel", "service", "access"]
+  },
   "joins": {
     "indexCellM": 32.0,
     "footprintSampleSpacingM": 4.0,
-    "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line."
+    "insideBuildingsShare": 0.5,
+    "twinMinOpposingCos": 0.94,
+    "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line, and a way when its share inside building outlines is measured. insideBuildingsShare is the share of a way's samples inside building outlines at which the way is read as running through a building. twinMinOpposingCos is how nearly opposite two one-way carriageways of one name must run (the cosine of the angle between one and the other reversed) for the footway between them to be held back to the other carriageway."
   }
 }
