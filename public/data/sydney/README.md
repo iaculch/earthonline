@@ -385,7 +385,11 @@ What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need"): a drawn-street contract
 built from this file (it will be `sydney-street-city.json.gz` here, with
 its NOTICE; the engine's loader for a city's own contract file exists, and
-no such file is built yet), a level table for the bridge and tunnel ways, the
+so does the builder, `scripts/world-data/build-streets.py --city sydney
+--out <folder>`, which reads `sydney-city.json.gz` alone, checks it against
+its NOTICE and the sources lock, and so far writes only into a folder
+outside `public/`: no such file is in this directory yet. Its widths are
+estimates from the standards table, not surveys), a level table for the bridge and tunnel ways, the
 pylon and Opera House outlines for their generators, the pier outlines for
 decks, a loader for `buildingParts`, and a wider extent with far terrain.
 
