@@ -1247,6 +1247,46 @@ off)`. The two tests above read the file by its path, the second through
 20,575 segments of 4,684 ways and 411 junction records, and plans to
 13,236 paved stretches, 3,105 nodes and 404 signalised nodes.
 
+**What the estimated carriageways run into.** The builder reads its own
+contract back (`streets.measures`, tolerances under `joins.measure` of the
+rules file) and writes what it finds to the report and the NOTICE. It
+narrows and moves nothing for any of it. Every segment is sampled every
+2 m on both sides, whether or not it has a footway (the footway rule's
+own counter, 384 sides, only ever tested a side with a footway and was no
+measure of this):
+
+| Measure | Whole extent (333.1 km drawn) | Walk corridor (15.2 km drawn) |
+| --- | --- | --- |
+| Estimated kerb line inside a building outline | 16.09 km, 1,224 segment sides of 969 segments (4.8 %) | 0.32 km, 36 sides of 31 segments (2.1 %) |
+| Carriageway 1 m or more inside one | 5.96 km | 0.09 km |
+| Centreline itself inside one | 0.12 km | none |
+| The same kerb-line figure counting the 12 outlines below ground | 16.30 km | 0.43 km (centreline 0.11 km) |
+| Another way's carriageway overlapping by more than 0.5 m, the ways sharing no vertex | 12.60 km | 0.97 km |
+| ... more than 30 m from a vertex they share | 2.53 km | 0.24 km |
+| ... within 30 m of a vertex they share (two streets meeting) | 5.64 km | 0.66 km |
+
+An overlap is counted from both ways. 12.2 km of the kerb line inside
+buildings is on ways with no `lanes` tag (6.4 % of their length), 3.3 km on
+the `lanes=1` ways written with two lanes, 0.5 km on ways written as
+tagged; 12.0 km of it is on service ways. The overlaps away from a shared
+vertex are the two halves of dual roads (Oxford Street, Parramatta Road,
+Broadway) and, in the corridor, the at-grade pieces of the Western
+Distributor, the Bradfield Highway on-ramps and the York Street off-ramp,
+which carry California's ramp shoulders and State-route lane width; those
+corridor places are where the fighting probes of
+`sydney_streets::no_two_surfaces_fight_in_the_corridor` sit. No rule holds
+one carriageway back from another or from a building: a narrowed
+carriageway would be a width that is in no table, which is the owner's to
+approve.
+
+The held-back footways already are such widths: 3,007 segment sides carry
+a footway width that is no entry of the table and no surveyed value (403
+distinct widths from 0.5 m to 4.57 m). The one "jurisdiction table not yet
+authored" record borrows California's table whole and does not name them,
+and no other record of `CALIFORNIA_STREET_DEVIATIONS` does. Whether they
+stand as a recorded deviation, or the builder writes a table width or no
+footway and nothing between, has not been decided by the owner.
+
 **The first walk.** The streets are held to one stretch first, the walk
 corridor of `scripts/world-data/cities/sydney.json` (George Street from
 Martin Place to Circular Quay and the blocks beside it, York Street to
@@ -1371,6 +1411,23 @@ streets cost 1 to 2 ms of `street_walk` and `elevated_sweep` (1.0, 1.0,
 agents cost 1 to 3 ms of the night and rain street walks (0.8, 2.9, 2.4
 and 1.2, 2.1, 3.3) and are not resolved elsewhere. Nothing in this stage
 reduces the cost of the streets.
+
+**The streets are on by default ahead of two conditions.** AGENTS.md lets
+a new feature become the default only after matched captures and, where it
+changes the look, a review under the visual gate, and asks for a cost per
+path from matched runs on an idle machine. The matched captures exist. No
+review under the visual gate was held for Sydney's streets (the verdict
+stays REJECT and no visual claim is made), and no timing of this stage is
+from an idle machine: every round above and below, and the two the final
+review took, ran at a load average of 2 to 12. With streets the median
+frame is over 10 ms on `fog_elevated_sweep` in every round (as it is
+without them) and within 0.6 ms of it on three more paths in the quietest
+rounds; in the review's two loaded rounds it was over on three and on six
+of the nine paths, and the binary's own budget check failed in one of
+them (`elevated_sweep` 11.0 ms). Whether
+Sydney keeps its streets on by default before both conditions are met, or
+they wait behind an opt-in switch, is the owner's decision and has not
+been made; `--no-streets` gives the first boot's world and cost.
 
 **The route paths, and the same measurement again.** With `route_walk`
 and `night_route_walk` in the run, three more rounds of two
@@ -1533,9 +1590,9 @@ and by kilometre:
 
 | Tier | What | Where from |
 | --- | --- | --- |
-| survey | lanes, one-way, maxspeed, sidewalk, parking and cycleway sides, a footway's width | The way's own OpenStreetMap tags in the city file |
+| survey | lanes (only where the count written is the tag's), one-way, maxspeed, sidewalk, parking and cycleway sides, a footway's width | The way's own OpenStreetMap tags in the city file |
 | borrowed | every width and every default speed | An entry of the street-standards table, named by id in `eo_citydata/street-contract-rules.json` (for Sydney the California table, under the one "jurisdiction table not yet authored" record) |
-| INFERRED | the lane count of an untagged way, a footway on an untagged street, a class's street type, an unstated parking orientation, a footway held back to the building line or to the other carriageway of a dual road, no footway inside a roundabout, a signal moved onto its junction, which ways are streets at all where geometry decides it, the width of a way that carries no traffic and has no width tag | A rule of the builder, where the survey says nothing |
+| INFERRED | the lane count of an untagged way, a lane count that is not the way's tag (a two-way way tagged `lanes=1` is written with two), a footway on an untagged street, a class's street type, an unstated parking orientation, a footway held back to the building line or to the other carriageway of a dual road, no footway inside a roundabout, a signal moved onto its junction, which ways are streets at all where geometry decides it, the width of a way that carries no traffic and has no width tag | A rule of the builder, where the survey says nothing or where the builder writes something other than the survey's value |
 
 So **a kerb-to-kerb width is an estimate**, lanes times the table's lane
 width plus the tagged bands, never a measured carriageway. There is no
@@ -1558,7 +1615,14 @@ What the builder does that the frozen file does not:
   and at least one back (`eo_sim::native`), so the drawn lanes are the
   driven ones. The frozen file draws one shared lane on a narrow two-way
   way; `lanes:forward`, `lanes:backward` and centre turn lanes are not
-  read.
+  read. A two-way way tagged `lanes=1` therefore gets two lanes and twice
+  the width its tag gives. That count is the builder's, not the survey's:
+  its tier is inferred, and the report (`lanesTagNotWritten`) and the
+  NOTICE count it by class. On Sydney it is 539 segments of 155 ways,
+  12.4 km, mostly service lanes and residential laneways, and the
+  estimated kerb line is inside a building outline on 26.8 % of their
+  length against 0.4 % on ways written as tagged. Drawing them one lane
+  wide needs the simulation's lane count to agree and is not done.
 - **Ends are not moved.** A way's vertices stay where the city file has
   them. Where two paved ways cross, or one ends on another's edge, with no
   vertex in common, both are cut at one point (an existing vertex within
