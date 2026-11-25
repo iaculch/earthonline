@@ -1,0 +1,116 @@
+{
+  "version": "street-contract-rules-v1",
+  "note": "Every rule and every number the street-contract builder (eo_citydata/streets.py) uses that is not a way's own OpenStreetMap tag. Street dimensions are NOT here: `tableIds` names the entry of the jurisdiction's street-standards table each one is read from. `mirrors` repeats constants of the engine's own Rust code so the builder computes what the engine computes; tests/test_streets.py compares each with the Rust side. `joins` holds the builder's own geometric tolerances; whatever they decide is the INFERRED tier, never survey.",
+  "contract": {
+    "version": "eo-street-city-v1",
+    "streetIdPrefix": "sf-street-",
+    "streetIdPrefixNote": "The literal the engine strips to read a segment's way id (eo-street paint.rs, eo-props, eo-structures). It is the contract's token for 'OpenStreetMap way', written for every city.",
+    "metresDecimals": 3
+  },
+  "standardsTable": {
+    "file": "scripts/world-data/sources/california-street-standards.json",
+    "note": "The table `eo_data::standards::table_file` gives a city: California's own for San Francisco, and the same file BORROWED whole for a city of New South Wales under the one 'jurisdiction table not yet authored' record of native/eo-data/src/standards.rs. tests/test_streets.py checks the engine names this file for each city the builder is run on."
+  },
+  "engine": {
+    "streetOptionsFile": "native/eo-street/data/street-options.json",
+    "nodeSnap": ["options", "nodeSnap"],
+    "minSidewalkWidth": ["options", "minSidewalkWidth"],
+    "excludeHighways": ["lists", "excludeHighways"],
+    "note": "Read from the engine's street options at build time, never copied: the distance under which the street plan joins segment ends into one node, the narrowest footway it draws, and the classes it does not pave."
+  },
+  "mirrors": {
+    "speedUnitsToKmh": {"": 1, "km/h": 1, "kph": 1, "mph": 1.609, "knots": 1.852},
+    "speedUnitsOf": "eo_data::standards::parse_speed_limit_kmh",
+    "metresPerSecondToKmh": 3.6,
+    "ceilToCmEpsilon": 1e-6,
+    "ceilToCmOf": "eo_data::standards::CaStandards::ceil_to_cm",
+    "stateUrbanLaneMaxPosted": "40 mph",
+    "stateRouteClasses": ["motorway", "motorway_link", "trunk", "trunk_link"],
+    "stateRouteFullLaneClasses": ["motorway", "motorway_link"],
+    "stateRouteNamedPrimary": ["sloat boulevard", "skyline boulevard"],
+    "stateRouteOf": "eo_data::standards::is_sf_state_route and CaStandards::state_route_lane_min",
+    "vehicleClasses": ["motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "service", "living_street", "motorway_link", "trunk_link", "primary_link", "secondary_link", "tertiary_link", "residential_link"],
+    "vehicleClassesOf": "eo_data::standards::is_vehicle_way",
+    "untaggedLanes": {"twoWay": 2, "oneWay": 1},
+    "untaggedLanesOf": "eo_sim::native (lanes tag, else two on a two-way way and one on a one-way way; a two-way way carries (n + 1) / 2 lanes forward and at least one back)",
+    "signalJunctionMaxM": 25.0,
+    "signalJunctionMaxOf": "eo_sim::native::JUNCTION_NODE_MAX_M"
+  },
+  "tableIds": {
+    "lane": {
+      "city": {"id": "travel-lane-clearance-at-bulbout-auto-sf"},
+      "stateRoute": {"id": "travel-lane-width-state-highway-min"},
+      "stateRouteUrbanLowSpeed": {"id": "travel-lane-width-state-highway-urban-low-speed-min"}
+    },
+    "parking": {
+      "parallel": {"id": "parking-space-marking-layout", "key": "laneWidth"},
+      "perpendicular": null,
+      "diagonal": null,
+      "note": "The table has no depth for an angled stall at the kerb (its one stall depth is the off-street space of a car park): a kerb tagged diagonal or perpendicular gets no parking band and is counted."
+    },
+    "cycle": {
+      "lane": {"id": "bike-lane-class-ii-width-min"},
+      "laneBesideParking": {"id": "bike-lane-class-ii-width-adjacent-parking"},
+      "track": {"id": "bike-lane-class-iv-one-way-width", "key": "preferred"},
+      "trackBuffer": {"id": "bike-lane-class-iv-buffer", "key": "postsOrBarrierMin"}
+    },
+    "rampShoulder": {
+      "classes": ["motorway_link", "trunk_link"],
+      "driverRight": {"id": "ramp-shoulder-width", "key": "right"},
+      "driverLeft": {"id": "ramp-shoulder-width", "key": "left"}
+    },
+    "sidewalkByStreetType": {
+      "throughway": {"id": "sidewalk-width-sf-commercial-throughway", "key": "recommended"},
+      "commercial-mixed-use": {"id": "sidewalk-width-sf-mixed-use", "key": "recommended"},
+      "neighborhood-residential": {"id": "sidewalk-width-sf-neighborhood-residential", "key": "recommended"},
+      "alley": {"id": "sidewalk-width-sf-alley", "key": "recommended"},
+      "service-drive": {"id": "sidewalk-width-sf-alley", "key": "minimum"},
+      "none": {"id": "sidewalk-width-state-highway", "key": "contiguousToCurb"}
+    },
+    "speedMetresPerSecond": {
+      "default": {"id": "speed-prima-facie-business-residence"},
+      "byClass": {
+        "service": {"id": "speed-prima-facie-15mph"},
+        "motorway": {"id": "speed-max-statewide", "key": "max"},
+        "motorway_link": {"id": "speed-max-statewide", "key": "max"},
+        "trunk": {"id": "speed-max-statewide", "key": "twoLaneUndivided"}
+      }
+    },
+    "placeholderWidth": {"id": "travel-lane-clearance-at-bulbout-auto-sf"},
+    "placeholderWidthNote": "A way of a class that carries no traffic (footway, path, pedestrian street, ...) and has no width tag is written one city lane wide. That is a placeholder, INFERRED, and no statement about the real way."
+  },
+  "classes": {
+    "fold": {"residential_link": "residential"},
+    "streetType": {
+      "primary": "throughway",
+      "trunk": "throughway",
+      "secondary": "commercial-mixed-use",
+      "tertiary": "commercial-mixed-use",
+      "residential": "neighborhood-residential",
+      "unclassified": "neighborhood-residential",
+      "living_street": "neighborhood-residential",
+      "service": "service-drive"
+    },
+    "streetTypeOther": "none",
+    "inferredSidewalkBothSides": ["trunk", "primary", "secondary", "tertiary", "unclassified", "residential", "living_street"],
+    "note": "INFERRED: the street type of a class, and that an untagged street of these classes has a footway on both sides. No class is upgraded by a survey of one city."
+  },
+  "survey": {
+    "sidewalkPresent": ["both", "yes", "separate", "left", "right"],
+    "sidewalkAbsent": ["no", "none"],
+    "sidePresent": ["yes", "separate"],
+    "sideAbsent": ["no", "none"],
+    "parkingOnCarriageway": ["lane", "street_side", "yes"],
+    "parkingOrientations": ["parallel", "diagonal", "perpendicular"],
+    "parkingOrientationUnstated": "parallel",
+    "cycleLane": ["lane"],
+    "cycleTrack": ["track"],
+    "widthUnits": ["", "m"],
+    "note": "How a way's OpenStreetMap tags are read. `separate` says the footway is mapped as its own way: the street has one. A parking tag with no orientation is read as parallel, which is INFERRED."
+  },
+  "joins": {
+    "indexCellM": 32.0,
+    "footprintSampleSpacingM": 4.0,
+    "note": "indexCellM is the cell of the builder's search grid and changes no result. footprintSampleSpacingM is how far apart a segment is sampled when its footway is held back to the building line."
+  }
+}

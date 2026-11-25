@@ -1,0 +1,495 @@
+"""Tests of the street-contract builder (eo_citydata/streets.py, build-streets.py).
+
+    python3 -I -m unittest discover -s scripts/world-data/tests -v
+
+`AgreesWithTheEngine` asks the engine's own code, through
+`cargo run -p eo-data --example street_standards_probe`, what it computes
+for every table id, highway class and maxspeed the builder meets, and fails
+on any difference; it needs cargo. Nothing here writes outside a temporary
+folder.
+"""
+import gzip
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import tokenize
+import unittest
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORLD_DATA = os.path.dirname(HERE)
+sys.path.insert(0, WORLD_DATA)
+
+from eo_citydata import common, streets  # noqa: E402
+
+REPO = common.REPO_ROOT
+BUILDER_FILES = (os.path.join(WORLD_DATA, "eo_citydata", "streets.py"), os.path.join(WORLD_DATA, "build-streets.py"))
+# Integers that are structure or a power of ten for a unit, never a street
+# value: none, one, a pair (an edge's two ends, half of something), the last
+# index of an edge's flat [x0, z0, x1, z1], and 10/100/1000.
+STRUCTURAL_INTEGERS = {"0", "1", "2", "3", "10", "100", "1000"}
+CITY_FILES = {"sf": "public/data/sf/sf-city.json.gz", "sydney": "public/data/sydney/sydney-city.json.gz"}
+
+
+def city_file(city):
+    with gzip.open(os.path.join(REPO, CITY_FILES[city]), "rb") as f:
+        return json.load(f)
+
+
+def way(way_id, points, **over):
+    w = {"way": str(way_id), "name": f"Street {way_id}", "highway": "residential", "oneway": 0, "lanes": None, "maxspeed": "", "sep": False,
+         "width": None, "sidewalk": {"left": None, "right": None}, "parking": {}, "parkingInferred": {}, "cycle": {}, "polylines": [points]}
+    w.update(over)
+    return w
+
+
+def source(ways, signals=(), buildings=()):
+    return {"city": "testville", "ways": ways, "signals": list(signals), "unnamed": "", "crossings": [], "crossingNodes": [], "buildings": list(buildings),
+            "adapter": {"shape": "test"}}
+
+
+class Base(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rules = streets.Rules()
+
+    def table(self):
+        return streets.Table(os.path.join(REPO, self.rules.doc["standardsTable"]["file"]))
+
+    def build(self, ways, **kw):
+        clamp = kw.pop("clamp", True)
+        return streets.build(source(ways, **kw), self.rules, self.table(), clamp=clamp)
+
+
+class NoStreetLiteral(Base):
+    def test_the_builder_holds_no_number_but_structure(self):
+        """A grep-style guard: every number in the builder's Python is one of
+        a few structural integers. A width, a speed, a tolerance or a
+        conversion factor has to come from the table, a tag, the engine's
+        options or the rules file."""
+        for path in BUILDER_FILES:
+            with open(path, "rb") as f:
+                for tok in tokenize.tokenize(f.readline):
+                    if tok.type == tokenize.NUMBER:
+                        self.assertIn(tok.string, STRUCTURAL_INTEGERS, f"{os.path.relpath(path, REPO)}:{tok.start[0]}: the number {tok.string}")
+
+    def test_the_rules_file_keeps_numbers_out_of_the_street_values(self):
+        """Numbers of the rules file live under `mirrors` (engine constants,
+        each compared with the engine below), `joins` (the builder's own
+        tolerances) and the contract's decimals. Nowhere else: a street
+        dimension is a table id."""
+        def numbers(node, path):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    yield from numbers(v, path + (k,))
+            elif isinstance(node, list):
+                for v in node:
+                    yield from numbers(v, path)
+            elif isinstance(node, (int, float)) and not isinstance(node, bool):
+                yield path
+        allowed = {("mirrors",), ("joins",), ("contract", "metresDecimals")}
+        for path in numbers(self.rules.doc, ()):
+            self.assertTrue(any(path[:len(a)] == a for a in allowed), f"a number at {'.'.join(path)}")
+
+    def test_every_table_id_of_the_rules_is_in_the_table(self):
+        table = self.table()
+        for ref in refs(self.rules.doc["tableIds"]):
+            self.assertGreater(table.value(ref), 0, ref)
+
+
+def refs(node):
+    """Every {"id": ...} of a rules subtree."""
+    if isinstance(node, dict):
+        if "id" in node:
+            yield node
+        else:
+            for v in node.values():
+                yield from refs(v)
+
+
+class Topology(Base):
+    def test_two_ways_that_cross_with_no_shared_vertex_are_cut_at_one_point(self):
+        contract, report = self.build([way(1, [0, 0, 100, 0]), way(2, [50.3, -40, 50.3, 40])])
+        keys = [s["k"] for s in contract["segments"]]
+        self.assertEqual(keys, ["sf-street-1:0[0,503]", "sf-street-1:0[503,1000]", "sf-street-2:0[0,400]", "sf-street-2:0[400,800]"])
+        ends = [tuple(s["p"][2:]) for s in contract["segments"][::2]] + [tuple(s["p"][:2]) for s in contract["segments"][1::2]]
+        self.assertEqual(set(ends), {(50.3, 0)})
+        self.assertEqual(report["topology"]["crossings cut at a computed point"], 1)
+
+    def test_a_way_that_ends_on_another_ways_edge_cuts_it_at_its_own_end(self):
+        end = (40.0, 0.3)  # inside the engine's node snap of the first way's edge
+        self.assertLess(end[1], self.rules.node_snap)
+        contract, _ = self.build([way(1, [0, 0, 100, 0]), way(2, [40, 30, end[0], end[1]])])
+        first = [s for s in contract["segments"] if s["sid"] == "sf-street-1"]
+        self.assertEqual(len(first), 2)
+        self.assertEqual(tuple(first[0]["p"][2:]), end)
+        self.assertEqual(tuple(first[1]["p"][:2]), end)
+
+    def test_ways_that_share_a_vertex_or_do_not_touch_are_left_whole(self):
+        contract, report = self.build([way(1, [0, 0, 50, 0, 100, 0]), way(2, [50, 0, 50, 40]), way(3, [0, 20, 30, 20])])
+        self.assertEqual([s["k"] for s in contract["segments"]], ["sf-street-1:0", "sf-street-1:1", "sf-street-2:0", "sf-street-3:0"])
+        self.assertNotIn("edges cut", report["topology"])
+
+    def test_a_class_the_engine_does_not_pave_and_a_bridge_cut_nothing(self):
+        footway = way(2, [50, -40, 50, 40], highway="footway")
+        bridge = way(3, [70, -40, 70, 40], sep=True)
+        contract, _ = self.build([way(1, [0, 0, 100, 0]), footway, bridge])
+        self.assertEqual(len(contract["segments"]), 3)
+        self.assertIn("footway", self.rules.unpaved_classes)
+
+    def test_keys_are_unique_sorted_and_name_the_way(self):
+        contract, _ = self.build([way(10, [0, 0, 10, 0, 20, 0]), way(9, [0, 5, 10, 5]), way(100, [0, 9, 0, 9, 4, 9])])
+        keys = [s["k"] for s in contract["segments"]]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(len(set(keys)), len(keys))
+        self.assertEqual([s["id"] for s in contract["segments"]], [f"testville-seg-{i}" for i in range(len(keys))])
+        # the edge of no length is not written, and the next edge keeps its own index.
+        self.assertIn("sf-street-100:1", keys)
+        self.assertNotIn("sf-street-100:0", keys)
+        for s in contract["segments"]:
+            self.assertEqual(tuple(sorted(s)), streets.SEGMENT_KEYS)
+            self.assertEqual(len(streets.SEGMENT_KEYS), 30)
+
+    def test_a_signal_is_moved_onto_its_junction_or_left_out(self):
+        ways = [way(1, [0, 0, 50, 0, 100, 0]), way(2, [50, 0, 50, 40])]
+        reach = self.rules.mirrors["signalJunctionMaxM"]
+        contract, report = self.build(ways, signals=[(50, 0), (50 - reach / 2, 0), (50 + reach * 2, 0)])
+        self.assertEqual([(i["x"], i["z"], i["k"]) for i in contract["intersections"]], [(50, 0, "q:500:0")])
+        self.assertTrue(all(i["sig"] for i in contract["intersections"]))
+        t = report["topology"]
+        self.assertEqual((t["signals on their junction vertex (survey)"], t["signals moved onto a junction vertex (inferred)"],
+                          t["signals with no junction of paved segments in reach (left out)"]), (1, 1, 1))
+
+
+class CrossSection(Base):
+    def lane_m(self):
+        return streets.ceil_cm(self.rules, self.table().value(self.rules.ids["lane"]["city"])) / streets.CM_PER_M
+
+    def one(self, **over):
+        contract, _ = self.build([way(1, [0, 0, 100, 0], **over)], clamp=False)
+        return contract["segments"][0]
+
+    def test_lanes_follow_the_simulations_count(self):
+        """eo-sim: the tag, else 2 two-way and 1 one-way; two-way (n+1)/2 forward and at least one back."""
+        for oneway, tagged, dirs in ((0, None, [1, -1]), (0, 1, [1, -1]), (0, 3, [1, 1, -1]), (0, 4, [1, 1, -1, -1]), (1, None, [1]), (1, 3, [1, 1, 1]), (-1, 2, [-1, -1])):
+            seg = self.one(oneway=oneway, lanes=tagged)
+            self.assertEqual([l[0] for l in seg["ll"]], dirs, (oneway, tagged))
+            self.assertEqual(seg["ln"], len(dirs))
+            self.assertEqual(seg["ow"], {0: "both", 1: "increasing", -1: "decreasing"}[oneway])
+            self.assertAlmostEqual(seg["w"], len(dirs) * self.lane_m())
+            self.assertEqual(streets.identity_failures(seg), [])
+
+    def test_sides_are_the_contracts_not_openstreetmaps(self):
+        """OpenStreetMap's right of the way is the contract's `l` (the negative lateral side)."""
+        seg = self.one(parking={"right": "parallel"}, sidewalk={"left": True, "right": False}, cycle={"left": "track"})
+        self.assertGreater(seg["pl"], 0)
+        self.assertEqual(seg["pr"], 0)
+        self.assertEqual((seg["sl"] > 0, seg["sr"] > 0), (False, True))
+        self.assertEqual((seg["cl"], seg["ckl"], seg["cbl"]), (0, 0, 0))
+        self.assertTrue(seg["cr"] > 0 and seg["ckr"] == 1 and seg["cbr"] > 0)
+        # the forward lane sits on the negative side, pushed inward by the parking band.
+        self.assertLess(seg["ll"][0][3], seg["ll"][1][3])
+        self.assertEqual(streets.identity_failures(seg), [])
+
+    def test_a_band_is_drawn_only_where_tagged_and_where_the_table_has_a_depth(self):
+        plain = self.one()
+        self.assertEqual([plain[k] for k in ("pl", "pr", "cl", "cr", "shl", "shr")], [0] * 6)
+        _, report = self.build([way(1, [0, 0, 100, 0], parking={"left": "diagonal"})])
+        self.assertEqual(report["topology"]["parking side with an orientation the table has no depth for"], 1)
+
+    def test_an_untagged_street_gets_inferred_footways_and_a_service_way_none(self):
+        self.assertTrue(self.one()["sl"] > 0 and self.one()["sr"] > 0)
+        service = self.one(highway="service")
+        self.assertEqual((service["sl"], service["sr"], service["sw"], service["st"]), (0, 0, 0, "service-drive"))
+        self.assertEqual(self.one(sidewalk={"left": False, "right": False})["sw"], 0)
+
+    def test_a_way_with_no_traffic_is_one_lane_of_no_direction(self):
+        seg = self.one(highway="footway", width=4.0)
+        self.assertEqual(seg["ll"], [[0, "footway", 4, 0, 0]])
+        self.assertEqual((seg["w"], seg["kmh"], seg["sl"], seg["sr"]), (4, None, 0, 0))
+        self.assertEqual(streets.identity_failures(seg), [])
+
+    def test_speed_is_the_tag_else_the_tables_default(self):
+        self.assertEqual(self.one(maxspeed="40")["kmh"], 40)
+        factor = self.rules.mirrors["metresPerSecondToKmh"]
+        self.assertAlmostEqual(self.one()["kmh"], self.table().value(self.rules.ids["speedMetresPerSecond"]["default"]) * factor, places=3)
+
+    def test_the_identity_check_sees_a_broken_segment(self):
+        """Negative control: each identity fails on a segment made to break it."""
+        good = self.one(parking={"right": "parallel"}, cycle={"left": "track"}, lanes=3)
+        self.assertEqual(streets.identity_failures(good), [])
+        breaks = {1: {"ln": 9}, 2: {"w": good["w"] + 1}, 3: {"ll": [good["ll"][0], good["ll"][2], good["ll"][1]]}, 5: {"ll": list(reversed(good["ll"]))},
+                  6: {"ow": "increasing"}, 7: {"sw": good["sw"] + 1}, 8: {"cbl": 1}}
+        for number, change in breaks.items():
+            self.assertIn(number, streets.identity_failures(dict(good, **change)), number)
+        shifted = [[l[0], l[1], l[2], l[3] + 1, l[4]] for l in good["ll"]]
+        self.assertIn(4, streets.identity_failures(dict(good, ll=shifted)))
+        self.assertEqual(len(streets.IDENTITIES), 8)
+
+    def test_a_footway_is_held_back_to_the_building_line_on_its_own_side(self):
+        open_street = self.one()
+        half = open_street["w"] / 2
+        # a building whose wall runs 2 m behind the kerb of the `l` side (z positive: the right of an eastbound way).
+        wall = half + 2
+        building = [10, wall, 90, wall, 90, wall + 20, 10, wall + 20]
+        contract, report = self.build([way(1, [0, 0, 100, 0])], buildings=[building])
+        seg = contract["segments"][0]
+        self.assertAlmostEqual(seg["sl"], 2, places=2)
+        self.assertEqual(seg["sr"], open_street["sr"])
+        self.assertEqual(seg["w"], open_street["w"])
+        self.assertEqual(report["topology"]["footway sides held back to a building"], 1)
+        self.assertIn("inferred", report["tiers"]["sidewalkWidth"])
+        unclamped, _ = self.build([way(1, [0, 0, 100, 0])], buildings=[building], clamp=False)
+        self.assertEqual(unclamped["segments"][0]["sl"], open_street["sl"])
+
+
+class Adapters(Base):
+    def test_a_cut_ways_pieces_are_one_way_with_one_run_of_edges(self):
+        roads = [
+            {"id": "77-p2", "way": 77, "highway": "primary", "oneway": True, "name": "Cut Street", "points": [20, 0, 30, 0], "layer": "0", "bridge": False, "tunnel": False},
+            {"id": 77, "highway": "primary", "oneway": True, "name": "Cut Street", "lanes": 2, "points": [0, 0, 10, 0], "layer": "0", "bridge": False, "tunnel": False},
+            {"id": 5, "highway": "service", "oneway": False, "name": "", "points": [0, 9, 9, 9], "layer": "-1", "bridge": False, "tunnel": True},
+        ]
+        tags = {"77": {"parking:both": "lane", "parking:both:orientation": "parallel", "cycleway:left": "lane", "width": "7.5 m"}}
+        doc = {"meta": {"city": {"id": "testville"}, "streetDesign": {"wayTags": {"byId": tags}}}, "roads": roads, "signals": [], "crossingWays": [],
+               "streetPoints": {"features": {"crossingNode": {"n": 1, "xz": [1, 2], "attr": "S"}}}, "detailBuildings": [{"points": [0, 0, 1, 0, 1, 1], "layer": "-1"}]}
+        src = streets.source_of_osm_city_file(doc, self.rules)
+        self.assertEqual([w["way"] for w in src["ways"]], ["5", "77"])
+        cut = src["ways"][1]
+        self.assertEqual(cut["polylines"], [[0, 0, 10, 0], [20, 0, 30, 0]])
+        self.assertEqual((cut["oneway"], cut["lanes"], cut["width"], cut["parking"], cut["cycle"]), (1, 2, 7.5, {"left": "parallel", "right": "parallel"}, {"left": "lane"}))
+        self.assertTrue(src["ways"][0]["sep"])
+        self.assertEqual(src["buildings"], [])
+        self.assertEqual(src["crossingNodes"], [[1, 2, "S"]])
+        contract, _ = streets.build(src, self.rules, self.table())
+        self.assertEqual([(s["k"], s["sid"]) for s in contract["segments"] if s["hw"] == "primary"], [("sf-street-77:0", "sf-street-77"), ("sf-street-77:1", "sf-street-77")])
+
+    def test_a_record_whose_way_is_not_a_way_id_is_refused(self):
+        doc = {"meta": {"city": {"id": "t"}, "streetDesign": {"wayTags": {"byId": {}}}}, "roads": [{"id": "abc", "highway": "primary", "oneway": False, "points": [0, 0, 1, 0]}]}
+        with self.assertRaises(common.BuildError):
+            streets.source_of_osm_city_file(doc, self.rules)
+
+    def test_sidewalk_tags_by_side(self):
+        s = lambda *a: streets.sidewalk_sides(self.rules, *a)  # noqa: E731
+        self.assertEqual(s("both"), {"left": True, "right": True})
+        self.assertEqual(s("left"), {"left": True, "right": False})
+        self.assertEqual(s("no"), {"left": False, "right": False})
+        self.assertEqual(s(""), {"left": None, "right": None})
+        self.assertEqual(s("separate", "separate", "no"), {"left": True, "right": False})
+
+
+class RealCityFiles(Base):
+    """The two city files of the repository, built in memory."""
+
+    def check(self, contract, road_ways):
+        keys = [s["k"] for s in contract["segments"]]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(len(set(keys)), len(keys))
+        prefix = self.rules.contract["streetIdPrefix"]
+        for s in contract["segments"]:
+            self.assertEqual(tuple(sorted(s)), streets.SEGMENT_KEYS)
+            self.assertEqual(streets.identity_failures(s), [], s["k"])
+            self.assertTrue(s["sid"].startswith(prefix) and s["sid"][len(prefix):] in road_ways, s["sid"])
+            self.assertTrue(s["k"].startswith(s["sid"] + ":"))
+            self.assertEqual(len(s["p"]), 4)
+            self.assertNotEqual(s["p"][:2], s["p"][2:])
+        ends = {(s["p"][0], s["p"][1]) for s in contract["segments"]} | {(s["p"][2], s["p"][3]) for s in contract["segments"]}
+        for i in contract["intersections"]:
+            self.assertIn((i["x"], i["z"]), ends)
+
+    def test_sydney(self):
+        doc = city_file("sydney")
+        src = streets.source_of_osm_city_file(doc, self.rules)
+        first, report = streets.build(src, self.rules, self.table())
+        # every `sid` is a way of the city file: a record's own id, or the way a piece names.
+        road_ways = {str(r.get("way", r["id"])) for r in doc["roads"]}
+        self.assertTrue(all(w.isdigit() for w in road_ways))
+        self.check(first, road_ways)
+        self.assertEqual({s["sid"] for s in first["segments"]}, {"sf-street-" + w for w in road_ways})
+        self.assertEqual(len(first["crossings"]), len(doc["crossingWays"]))
+        self.assertEqual(report["identities"]["failures"], 0)
+        # the same input gives the same bytes, and the gzip header carries no time.
+        again, _ = streets.build(streets.source_of_osm_city_file(city_file("sydney"), self.rules), self.rules, self.table())
+        a, b = streets.contract_bytes(first)[0], streets.contract_bytes(again)[0]
+        self.assertEqual(a, b)
+        self.assertEqual(a[4:8], bytes(4))
+
+    def test_san_francisco_read_as_openstreetmap(self):
+        doc = city_file("sf")
+        contract, report = streets.build(streets.source_of_sf_city_file(doc, self.rules), self.rules, self.table())
+        self.check(contract, {str(r["id"]) for r in doc["roads"]})
+        self.assertEqual(len(contract["crossingNodes"]), doc["streetPoints"]["features"]["crossingNode"]["n"])
+        self.assertIn("ESTIMATES", report["widths"])
+
+
+class CommandLine(unittest.TestCase):
+    def run_builder(self, *args):
+        return subprocess.run([sys.executable, "-I", os.path.join(WORLD_DATA, "build-streets.py"), *args], capture_output=True, text=True)
+
+    def test_it_writes_nothing_under_public(self):
+        before = sorted(os.listdir(os.path.join(REPO, "public", "data", "sydney")))
+        r = self.run_builder("--city", "sydney", "--out", os.path.join(REPO, "public", "data", "sydney"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("inside public/", r.stderr)
+        self.assertEqual(sorted(os.listdir(os.path.join(REPO, "public", "data", "sydney"))), before)
+
+    def test_two_runs_write_the_same_bytes_and_a_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            digests = []
+            for name in ("a", "b"):
+                r = self.run_builder("--city", "sydney", "--out", os.path.join(tmp, name))
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn("widths are estimates", r.stdout)
+                digests.append(common.sha256_file(os.path.join(tmp, name, "sydney-street-city.json.gz")))
+            self.assertEqual(digests[0], digests[1])
+            with open(os.path.join(tmp, "a", "sydney-street-city.report.json"), encoding="utf-8") as f:
+                report = json.load(f)
+            self.assertEqual(report["output"]["sha256"], digests[0])
+            with open(os.path.join(WORLD_DATA, "cities", "sydney.sources.lock.json"), encoding="utf-8") as f:
+                lock = json.load(f)
+            self.assertEqual(report["inputs"]["extract"]["sha256"], lock["sources"]["osm-extract"]["sha256"])
+            for value in json.dumps(report).split('"'):
+                self.assertFalse(value.startswith(os.sep), f"an absolute path in the report: {value}")
+
+    def test_a_city_file_of_another_extract_is_refused(self):
+        sys.path.insert(0, WORLD_DATA)
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("build_streets", os.path.join(WORLD_DATA, "build-streets.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        city = common.City("sydney")
+        with self.assertRaises(common.BuildError):
+            mod.check_extract(city, {"meta": {"sources": [{"sha256": "0" * 64}]}}, {"sha256": "1" * 64})
+        mod.check_extract(city, {"meta": {"sources": [{"sha256": "1" * 64}]}}, {"sha256": "1" * 64})
+
+
+class Scorer(Base):
+    """scripts/verify/score-street-contract.py on a small contract."""
+
+    def score(self, tmp, built, reference):
+        paths = []
+        for name, doc in (("built", built), ("reference", reference)):
+            paths.append(os.path.join(tmp, name + ".json.gz"))
+            common.write_atomic(paths[-1], streets.contract_bytes(doc)[0])
+        out = os.path.join(tmp, "score.json")
+        r = subprocess.run([sys.executable, "-I", os.path.join(REPO, "scripts", "verify", "score-street-contract.py"), *paths, "--json", out], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("ESTIMATE", r.stdout)
+        with open(out, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_a_file_agrees_with_itself_and_a_changed_width_is_seen(self):
+        ways = [way(1, [0, 0, 50, 0, 100, 0], parking={"right": "parallel"}), way(2, [50, 0, 50, 40], oneway=1), way(3, [0, 9, 9, 9], highway="footway")]
+        contract, _ = self.build(ways, signals=[(50, 0)])
+        with tempfile.TemporaryDirectory() as tmp:
+            same = self.score(tmp, contract, contract)
+            for field, per in same["fields"].items():
+                self.assertEqual(per["ALL"]["exact"], 100.0, field)
+            self.assertEqual((same["geometry"]["sameKey"], same["geometry"]["endsWithin0.1m"]), (100.0, 100.0))
+            self.assertTrue(same["built"]["keysUnique"] and same["built"]["keysSorted"])
+            self.assertEqual(same["built"]["identityFailures"], {})
+            self.assertEqual(same["built"]["pavedEndDegreeHistogram"], {"1": 3, "3": 1})
+            self.assertEqual(same["signalisedJunctions"]["referenceMatchedWithin3m"], 100.0)
+            # negative control: one way made a lane wider is seen as a width that differs, and as a broken identity.
+            changed = json.loads(json.dumps(contract))
+            for seg in changed["segments"]:
+                if seg["sid"] == "sf-street-2":
+                    seg["w"] += 1
+            other = self.score(tmp, changed, contract)
+            width = other["fields"]["ESTIMATE kerb-to-kerb width (w)"]
+            self.assertEqual(width["residential"]["exact"], 66.67)
+            self.assertEqual(width["residential"]["within0.5m"], 66.67)
+            self.assertEqual(sum(other["built"]["identityFailures"].values()), 1)
+
+
+class AgreesWithTheEngine(Base):
+    """Python against Rust: the table ids, the class rules and the speed parser."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.files = {city: city_file(city) for city in CITY_FILES}
+        roads = [r for doc in cls.files.values() for r in doc["roads"]]
+        cls.classes = sorted({r["highway"] for r in roads} | set(cls.rules.vehicle_classes) | set(cls.rules.unpaved_classes))
+        cls.maxspeeds = sorted({r.get("maxspeed", "") for r in roads} | {"", " 40 ", "25 mph", "40 mph", "41 mph", "45mph", "5 knots", "AU:urban", "walk", "12.5", "50;60", "none", "signals", "7.5 mph"})
+        names = ["", "George Street"] + [n.title() for n in cls.rules.mirrors["stateRouteNamedPrimary"]]
+        cls.ways = [[c, n, m] for c in cls.classes for n in names for m in cls.maxspeeds]
+        cls.ids = sorted({(ref["id"], ref.get("key", "")) for ref in refs(cls.rules.doc["tableIds"])})
+        request = {"cities": sorted(CITY_FILES), "ids": [list(i) for i in cls.ids], "ways": cls.ways, "classes": cls.classes, "maxspeeds": cls.maxspeeds}
+        cargo = shutil.which("cargo") or os.path.join(os.path.expanduser("~"), ".cargo", "bin", "cargo")
+        r = subprocess.run([cargo, "run", "--release", "-q", "-p", "eo-data", "--example", "street_standards_probe"], input=json.dumps(request),
+                           capture_output=True, text=True, cwd=os.path.join(REPO, "native"))
+        if r.returncode != 0:
+            raise AssertionError(f"the engine's probe did not run (cargo is needed for this test):\n{r.stderr}")
+        cls.rust = json.loads(r.stdout)
+
+    def test_each_city_reads_the_table_the_builder_reads(self):
+        for city, answer in self.rust["cities"].items():
+            self.assertEqual(answer["tableFile"], self.rules.doc["standardsTable"]["file"], city)
+
+    def test_every_table_value(self):
+        self.assertGreater(len(self.ids), 10)
+        for city, answer in self.rust["cities"].items():
+            table = self.table()
+            for entry_id, key, value in answer["ids"]:
+                ref = {"id": entry_id, "key": key} if key else {"id": entry_id}
+                self.assertIsNotNone(value, f"{city}: the engine reads no number for {entry_id} [{key}]")
+                self.assertEqual(table.value(ref), value, (city, entry_id, key))
+
+    def test_the_lane_ids(self):
+        self.assertEqual({k: v["id"] for k, v in self.rules.ids["lane"].items()}, self.rust["laneIds"])
+
+    def test_every_class_is_a_vehicle_way_in_both_or_in_neither(self):
+        for highway, vehicle in self.rust["classes"]:
+            self.assertEqual(self.rules.fold(highway) in self.rules.vehicle_classes or highway in self.rules.vehicle_classes, vehicle, highway)
+        # a class the engine maps and the builder does not is a failure, whatever the city files hold today.
+        self.assertEqual(sorted(self.rust["vehicleClassesOfTheProbeList"]), sorted(self.rules.vehicle_classes))
+        for folded_from, folded_to in self.rules.classes["fold"].items():
+            self.assertIn(folded_from, self.rules.vehicle_classes)
+            self.assertIn(folded_to, self.rules.vehicle_classes)
+        present = {r["highway"] for doc in self.files.values() for r in doc["roads"]}
+        self.assertLessEqual(present, set(self.rust["probeClasses"]), "a class of a city file the engine's probe list does not ask about")
+
+    def test_every_maxspeed(self):
+        for raw, kmh in self.rust["maxspeeds"]:
+            self.assertEqual(streets.speed_kmh(self.rules, raw), kmh, repr(raw))
+
+    def test_state_routes_and_lane_widths(self):
+        self.assertGreater(len(self.ways), 1000)
+        for city, answer in self.rust["cities"].items():
+            table = self.table()
+            for highway, name, maxspeed, state, width in answer["ways"]:
+                hw = highway.strip().lower()
+                self.assertEqual(streets.is_state_route(self.rules, hw, name), state, (highway, name))
+                mine = streets.ceil_cm(self.rules, table.value(streets.lane_id(self.rules, hw, name, maxspeed)))
+                self.assertEqual(mine, round(width * streets.CM_PER_M), (city, highway, name, maxspeed))
+                self.assertAlmostEqual(mine / streets.CM_PER_M, width, places=9)
+
+    def test_the_simulations_constants(self):
+        with open(os.path.join(REPO, "native", "eo-sim", "src", "native.rs"), encoding="utf-8") as f:
+            text = f.read()
+        reach = re.search(r"const JUNCTION_NODE_MAX_M: f64 = ([0-9.]+);", text)
+        self.assertEqual(float(reach.group(1)), self.rules.mirrors["signalJunctionMaxM"])
+        lanes = re.findall(r"lanes\.unwrap_or\(if \w+\.oneway == Oneway::Both \{ (\d+) \} else \{ (\d+) \}\)\.max\(1\)", text)
+        self.assertTrue(lanes, "the simulation's untagged lane rule was not found where it was")
+        untagged = self.rules.mirrors["untaggedLanes"]
+        self.assertEqual(set(lanes), {(str(untagged["twoWay"]), str(untagged["oneWay"]))})
+        self.assertIn("Oneway::Both => ((n + 1) / 2, (n / 2).max(1))", text)
+        for oneway, tagged, split in ((0, None, (1, 1)), (0, 1, (1, 1)), (0, 5, (3, 2)), (1, None, (1, 0)), (-1, 4, (0, 4))):
+            self.assertEqual(streets.lane_split(self.rules, oneway, tagged), split)
+
+    def test_the_engines_options_are_read_not_copied(self):
+        with open(os.path.join(REPO, self.rules.options_file), encoding="utf-8") as f:
+            options = json.load(f)
+        self.assertEqual(self.rules.node_snap, options["options"]["nodeSnap"])
+        self.assertEqual(self.rules.min_sidewalk, options["options"]["minSidewalkWidth"])
+        self.assertEqual(set(self.rules.unpaved_classes), set(options["lists"]["excludeHighways"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
