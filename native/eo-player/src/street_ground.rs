@@ -38,7 +38,7 @@
 
 use std::sync::Arc;
 
-use eo_street::{BuildingIndex, Layer, StreetCity, StreetOptions, StreetWorld, Terrain};
+use eo_street::{BuildingIndex, Layer, StreetWorld, Terrain};
 use eo_structures::{StructureOptions, StructureWorld};
 
 use crate::world::{GroundProvider, SurfaceMesh, TileKey};
@@ -65,8 +65,8 @@ impl StreetGround {
     /// Build the street world as eo-app/src/streets.rs does, and with
     /// `structures` the grade-separated roads over it as eo-app/src/structures.rs does.
     pub fn build_with(city: &eo_data::City, elevation: Arc<eo_data::ElevationGrid>, structures: Option<StructureOptions>) -> anyhow::Result<Self> {
-        let o = StreetOptions::load()?;
-        let sc = StreetCity::load()?;
+        // this city's contract and options (`eo_structures::contract`; San Francisco: the frozen export).
+        let eo_structures::contract::Loaded { options: o, city: sc, .. } = eo_structures::contract::load()?;
         let plan = eo_street::plan::build_plan(&sc, &o);
         let rings = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
         let lift = o.open_ground_lift;
