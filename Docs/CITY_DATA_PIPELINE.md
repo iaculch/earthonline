@@ -268,6 +268,15 @@ is rebuilt.
 `scripts/verify/score-street-contract.py` measures such a file against San
 Francisco's frozen contract and has no pass mark.
 
+Two more files of `public/data/sydney/` are named by the engine and not
+built yet: `sydney-landmarks.json.gz` and `sydney-structures.json.gz`
+(`eo_data::CityId::landmarks_file`, `structures_file`). Nothing reads
+them; they will be read only behind the opt-in `--city-landmarks`, off by
+default, and each will be written with its NOTICE by a tracked builder
+before the engine loads it
+([public/data/sydney/README.md](../public/data/sydney/README.md), "The
+city as it runs today").
+
 | File | Contents | Licence |
 | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn, and `nonBuildingOutlines`: the outlines tagged as buildings that are not (canopies, ships, and the Harbour Bridge pylon outlines the city config lists by id), kept out of the buildings and drawn by nothing | ODbL 1.0 (OSM) |
