@@ -1,0 +1,132 @@
+sydney-street-city.json.gz - Sydney drawn streets: every at-grade vehicle street as centreline segments with an estimated cross-section, the signalised junctions and the crossings
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23 (server file dated Sun, 22 Nov 2026 04:43:05 GMT)
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       Open Database License (ODbL) 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/copyright
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   scripts/world-data/build-streets.py (eo-street-city-v1, rules street-contract-rules-v1), from public/data/sydney/sydney-city.json.gz
+Output sha256: a46a78c4b0602eed7be0548291ff04395d5a8042c0eaa8cc516ca08661c27394 (sydney-street-city.json.gz, 569540 bytes)
+JSON sha256:   c188e94152e15ce37beb4a7fb74d1518f305d9577c69205c247359670ec80b1d (the JSON inside, 8915796 bytes)
+
+This file is a Derivative Database of OpenStreetMap: the at-grade
+vehicle streets of public/data/sydney/sydney-city.json.gz, cut into
+one segment per centreline edge, each with a cross-section, in local
+metres (x east, z south, sydney-frame-south-v1) for the extent lat
+-33.89..-33.842, lon 151.185..151.232. The derived database is offered
+under the ODbL 1.0. Any public use must keep the attribution above and
+share derivative databases under the ODbL. No contributor name, user
+id or changeset of the extract is read or kept.
+
+Inputs, all tracked (the extract above is read only through the city file
+built from it):
+  (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
+  (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 8ead4c802b5ac387881988585961e3f0c63e1958ffa1deacbde3c47f02826ff6)
+  (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
+  scripts/world-data/cities/sydney.json, for the walk corridor named below and nothing else
+
+Kept: 20575 segments of 4684 ways, 411 signalised junction records,
+1848 crossing ways and 2974 crossing nodes (crossings as the city file
+carries them, unchanged).
+
+WIDTHS ARE ESTIMATES. No carriageway was measured. A kerb-to-kerb
+width is the way's lane count times a lane width of the
+street-standards table, plus the parking and cycle bands its tags
+name, each a table width. The same rules run on San Francisco's
+OpenStreetMap data give the kerb-to-kerb width of San Francisco's own
+surveyed contract on about three street segments in ten
+(native/README.md, 'The street-contract builder').
+
+Borrowed values. Every street dimension and default speed is an entry
+of scripts/world-data/sources/california-street-standards.json,
+California's table, which this city reads under the one 'jurisdiction
+table not yet authored' record of native/eo-data/src/standards.rs: the
+values are California's, not New South Wales's. A way of a trunk or
+motorway class takes California's State-route lane width, because the
+engine's rule for a State route reads the class
+(eo_data::standards::is_sf_state_route); that is no statement about
+who maintains the road.
+
+Where each value comes from, by segments and length. survey: the way's
+own OpenStreetMap tag. borrowed: an entry of the table. inferred: a
+rule of the builder where the survey says nothing.
+  cycle          borrowed 681 segments (11.195 km)
+  laneWidth      borrowed 20575 segments (333.148 km)
+  lanes          survey 9001 segments (143.057 km), inferred 11574 segments (190.09 km)
+  parking        borrowed 486 segments (10.717 km), inferred 238 segments (5.121 km)
+  shoulder       borrowed 690 segments (8.53 km)
+  sidewalkL      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
+  sidewalkR      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
+  sidewalkWidth  borrowed 10211 segments (150.618 km), inferred 3433 segments (77.252 km)
+  speed          survey 11519 segments (185.112 km), borrowed 9056 segments (148.035 km)
+
+Selection. 19787 ways (924.495 km) are in the city file; 4684 (333.145
+km) are drawn. Of the 5564 at-grade vehicle ways (356.501 km: a
+vehicle class with neither bridge nor tunnel), 4684 (333.145 km) are
+drawn. The engine draws an at-grade vehicle way as a plain ribbon for
+a city with no contract and draws no ribbon once the city has one, so
+an at-grade vehicle way left undrawn here is road the city shows
+without streets and loses with them. The walk corridor is the box
+"george-street-martin-place-to-circular-quay" of the city definition
+(x -369.7..462.2, z -608.2..276.4). Undrawn, by the first rule that
+takes the way:
+  class              13853 ways   523.224 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+          a class that is not a vehicle way
+          (`mirrors.vehicleClasses`): footways, paths, steps,
+          cycleways, corridors, platforms, pedestrian streets,
+          bus-only ways and tracks carry no traffic and are not
+          streets of this contract
+  structure            370 ways    44.771 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+          a bridge or a tunnel, of every class: a grade-separated
+          structure, not a street on the ground
+  enclosed              21 ways     0.847 km   losing a ribbon: 21 ways, 0.847 km; 104.2 m of that in the walk corridor
+          tagged indoor, or on a level other than the ground's: a way
+          inside a building or on a car-park deck
+  inside-buildings     101 ways     2.567 km   losing a ribbon: 101 ways, 2.567 km; 227.6 m of that in the walk corridor
+          tagged as a passage through a building, or with at least
+          `joins.insideBuildingsShare` of its centreline inside
+          building outlines
+  sliver                 2 ways     0.001 km   losing a ribbon: 2 ways, 0.001 km; 0.0 m of that in the walk corridor
+          shorter over its whole length than the engine's node snap:
+          both of its ends would be one junction
+  structure-only        33 ways     2.576 km   losing a ribbon: 33 ways, 2.576 km; 493.2 m of that in the walk corridor
+          a group of controlled-access ways
+          (`mirrors.stateRouteFullLaneClasses`) joined to each other
+          and to bridges or tunnels and to no other street: the
+          at-grade pieces of a grade-separated road
+  driveway-stub        723 ways    17.365 km   losing a ribbon: 723 ways, 17.365 km; 947.4 m of that in the walk corridor
+          a service way tagged as a driveway with an end that meets no
+          other drawn way: it runs into a lot or a building
+
+Drawn at grade with a layer tag: 72 ways carry a layer other than 0
+with neither bridge nor tunnel; each is drawn on the ground. Their
+OpenStreetMap way ids: 24833938, 27258150, 47108035, 48539506,
+52106169, 80941027, 82043471, 97174108, 97174113, 97176683, 97187846,
+150289781, 150289782, 150289793, 150289796, 151442661, 153515848,
+172411242, 172427162, 172427163, 172750189, 175958691, 175958692,
+196842707, 205131036, 207664251, 225908682, 225908684, 322859090,
+322859095, 388949145, 398295484, 408781427, 459305150, 526960169,
+558597090, 590906400, 619112669, 704502504, 721511775, 724334320,
+729650264, 729650265, 760246032, 790232278, 913682106, 916216607,
+1002466990, 1009777495, 1011384902, 1011384904, 1056182009,
+1082315167, 1082447871, 1082447875, 1082447882, 1248945422,
+1306348902, 1326375150, 1350536190, 1350536191, 1355910201,
+1422291979, 1424329181, 1483706655, 1483706656, 1483710466,
+1483710467, 1527991898, 1546206259, 1546206261, 1546206263.
+
+Footways (inferred). A footway is held back to the nearest building
+outline of the city file (3032 segment sides; 555 with no room left,
+written as none), to the other carriageway of a dual road, a one-way
+way of the same name running the other way (579 sides), and left out
+on the inside of a roundabout (545 sides). On 384 segment sides the
+estimated carriageway itself reaches a building outline; nothing is
+narrowed for that.
+
+Rebuild: python3 -I scripts/world-data/build-streets.py --city sydney --write
+         (the same inputs give the same bytes)
+Check:   python3 -I scripts/verify/verify-city-data.py --city sydney

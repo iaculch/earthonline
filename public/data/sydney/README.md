@@ -16,6 +16,7 @@ size (ground scale 1.0).
 | File | What it is | Licence | Notice |
 | --- | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
+| `sydney-street-city.json.gz` | The drawn-street contract: every at-grade vehicle street of `sydney-city.json.gz` as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey**, and the engine does not load it yet (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -304,6 +305,80 @@ boundary. Every area is cut at the extent.
 lines. The game's pier decks are built by the landmark set, which is San
 Francisco's content pack, so nothing draws these for Sydney yet.
 
+## Drawn streets
+
+`sydney-street-city.json.gz` is the file the engine's street loader reads
+for a city (`eo-street-city-v1`, the schema of San Francisco's frozen
+contract). It is written from `sydney-city.json.gz` alone:
+
+```sh
+python3 -I scripts/world-data/build-streets.py --city sydney --write   # the file and its NOTICE
+python3 -I scripts/verify/verify-city-data.py --city sydney
+cd native && cargo test --release -p eo-data --test sydney_street_contract -- --nocapture
+cd native && cargo test --release -p eo-structures --test sydney_contract -- --nocapture   # through the engine's loader; prints the plan's counts
+```
+
+The builder reads the city file (checked against its NOTICE and the sources
+lock first), the street-standards table, its own rules
+(`scripts/world-data/eo_citydata/street-contract-rules.json`), the engine's
+street options and the walk corridor of `cities/sydney.json`; no raw
+download and no network. Two runs give the same bytes. The NOTICE carries
+the digests, the counts of everything below, and the tier of each value.
+
+**The engine does not load the file yet.** Sydney's definition
+(`eo_data::city::CityId::street_contract`) still names no contract, so
+Sydney runs as "The city as it runs today" says, with flat ribbons. The
+tests above read the file by its path.
+
+What is in it, and what is not:
+
+- **At-grade vehicle streets only.** A way of the city file is drawn unless
+  one of the rules of `selection` in the rules file takes it, tried in this
+  order: its class is no vehicle way (footways, paths, steps, cycleways,
+  corridors, pedestrian streets, bus-only ways, tracks); it is a bridge or a
+  tunnel, of any class; it is tagged indoor or on a level other than the
+  ground's; it is tagged as a passage through a building or half of its
+  centreline lies inside building outlines; it is shorter than the engine's
+  node snap; it is a controlled-access way joined only to bridges, tunnels
+  and other such ways; it is a driveway with a loose end. The NOTICE counts
+  each rule and says how much at-grade vehicle road each takes: the engine
+  draws such a road as a plain ribbon today and draws no ribbon once a city
+  has a contract, so that length is road Sydney shows now and will lose.
+  Some of it lies in the walk corridor (car-park ways, passages through
+  buildings, driveways, and at-grade pieces of the expressways); the NOTICE
+  gives the metres per rule.
+- **A layer tag alone moves nothing off the ground.** A way with a layer
+  other than 0 and neither bridge nor tunnel is drawn at grade; the NOTICE
+  lists each by its OpenStreetMap way id.
+- **Widths are estimates.** A kerb-to-kerb width is the way's lanes (its
+  `lanes` tag, else the simulation's count for an untagged way) times a lane
+  width of the standards table, plus the parking and cycle bands its tags
+  name. No carriageway was measured. The table is California's, read under
+  the one "jurisdiction table not yet authored" record; a trunk or motorway
+  class takes California's State-route lane width because the engine's rule
+  reads the class.
+- **Footways are inferred where untagged**, and every footway is held back
+  to the nearest building outline, to the other carriageway of a dual road
+  (a one-way way of the same name running the other way), and left out on
+  the inside of a roundabout. Where the estimated carriageway itself reaches
+  a building outline nothing is narrowed; the NOTICE counts those sides.
+- **Signals are moved.** Most signal nodes are mapped on an approach. Each
+  is given to the nearest vertex where three or more drawn segment ends
+  meet, within the simulation's junction distance; a junction record's
+  position is then inferred, not surveyed, and a signal with no such vertex
+  in reach is left out. The NOTICE has the counts.
+- **No pedestrian street is drawn**, and so not George Street's mall
+  between Martin Place and Alfred Street, Martin Place, or Pitt Street
+  Mall. The street code paints a limit line, and at some junctions a
+  crosswalk, across the mouth of any drawn street whatever its class, lays
+  it as a kerbed carriageway, and keeps walkers off it; that cannot be
+  turned off for one class without editing `native/eo-street/src`, which
+  is frozen into San Francisco's cache keys. See native/README.md
+  ("Pedestrian streets"). The stretch of George Street between Bond Street
+  and Grosvenor Street has no highway line in OpenStreetMap at all (the
+  mall is mapped there as an area); nothing is written for it.
+- **Crossings** (`crossings`, `crossingNodes`) are the city file's, unchanged.
+
 ## Credit on screen
 
 The game's title shows the attributions the NOTICE files here require, in
@@ -367,8 +442,8 @@ What a player still sees wrong, from the data's side:
 - The bridge and tunnel ways are in `roads` and are neither drawn nor
   driven: the harbour crossing is open water and the expressways are gaps.
 - The separately mapped sidewalks and crossings, the street points and the
-  signal nodes wait for a drawn-street contract: the ground is plain, with
-  flat road ribbons.
+  signal nodes wait for the engine to load the drawn-street contract: the
+  ground is plain, with flat road ribbons.
 - `buildingParts`, `nonBuildingOutlines` and the piers of
   `sydney-map-citywide.json.gz` are written and not drawn: towers cover
   their podiums, the Opera House is a block of its outline, and there is no
@@ -382,14 +457,11 @@ What a player still sees wrong, from the data's side:
   one blanket record, until a New South Wales table exists.
 
 What later work needs from this directory is listed in the same section of
-native/README.md ("What the later stages need"): a drawn-street contract
-built from this file (it will be `sydney-street-city.json.gz` here, with
-its NOTICE; the engine's loader for a city's own contract file exists, and
-so does the builder, `scripts/world-data/build-streets.py --city sydney
---out <folder>`, which reads `sydney-city.json.gz` alone, checks it against
-its NOTICE and the sources lock, and so far writes only into a folder
-outside `public/`: no such file is in this directory yet. Its widths are
-estimates from the standards table, not surveys), a level table for the bridge and tunnel ways, the
+native/README.md ("What the later stages need"): the engine switched to the
+drawn-street contract (`sydney-street-city.json.gz`, see Drawn streets
+above; the loader for a city's own contract file exists and the file is
+here, but Sydney's definition does not name it yet), a way to draw a
+pedestrian street, a level table for the bridge and tunnel ways, the
 pylon and Opera House outlines for their generators, the pier outlines for
 decks, a loader for `buildingParts`, and a wider extent with far terrain.
 
