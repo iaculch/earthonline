@@ -1,0 +1,662 @@
+{
+  "version": "eo-walk-route-v1",
+  "city": "sydney",
+  "name": "george-street-martin-place-to-circular-quay",
+  "what": "George Street through the walk corridor of scripts/world-data/cities/sydney.json (streets.walkCorridor), walked along the heading: every vertex of its at-grade records in the city file, in order. A waypoint that claims a footway is the middle of the footway the drawn-street plan has beside that vertex; one that claims an undrawn centreline is the vertex itself, of a way the contract does not draw; a connector joins two records that share no vertex and is inferred, not surveyed.",
+  "source": "Written by `cargo run --release -p eo-player --example walk_route -- --street \"George Street\" --heading 0 --write` from public/data/sydney/sydney-city.json.gz and the plan of public/data/sydney/sydney-street-city.json.gz; `cargo test --release -p eo-player --test sydney_first_walk` holds the file to that command's output. Contains information from OpenStreetMap, (c) OpenStreetMap contributors, Open Database License 1.0 (see the NOTICE files beside the two source files).",
+  "frame": "sydney-frame-south-v1: x = (lon - center.lon) * metersPerDegreeLon, z = -(lat - center.lat) * metersPerDegreeLat; real metres, before any ground scale",
+  "street": "George Street",
+  "headingDeg": 0.0,
+  "corridor": {
+    "minLat": -33.8685,
+    "maxLat": -33.8605,
+    "minLon": 151.2045,
+    "maxLon": 151.2135
+  },
+  "legs": [
+    {
+      "way": "1245722036",
+      "highway": "service",
+      "lengthM": 50.61,
+      "drawn": true
+    },
+    {
+      "way": "169913458",
+      "highway": "pedestrian",
+      "lengthM": 56.43,
+      "drawn": false
+    },
+    {
+      "way": "762585943",
+      "highway": "pedestrian",
+      "lengthM": 172.7,
+      "drawn": false
+    },
+    {
+      "way": "843338821",
+      "highway": "pedestrian",
+      "lengthM": 46.41,
+      "drawn": false
+    },
+    {
+      "way": "1131909515",
+      "highway": "pedestrian",
+      "lengthM": 96.51,
+      "drawn": false
+    },
+    {
+      "way": null,
+      "highway": "connector",
+      "lengthM": 114.4,
+      "drawn": false
+    },
+    {
+      "way": "83074980",
+      "highway": "pedestrian",
+      "lengthM": 148.62,
+      "drawn": false
+    },
+    {
+      "way": null,
+      "highway": "connector",
+      "lengthM": 4.02,
+      "drawn": false
+    },
+    {
+      "way": "252445027",
+      "highway": "unclassified",
+      "lengthM": 133.3,
+      "drawn": true
+    },
+    {
+      "way": "554563599",
+      "highway": "unclassified",
+      "lengthM": 19.97,
+      "drawn": true
+    },
+    {
+      "way": "949554948",
+      "highway": "unclassified",
+      "lengthM": 33.16,
+      "drawn": true
+    },
+    {
+      "way": "83240759",
+      "highway": "unclassified",
+      "lengthM": 14.47,
+      "drawn": true
+    }
+  ],
+  "waypoints": [
+    {
+      "x": -131.99,
+      "z": 268.01,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -134.5,
+        267.8
+      ]
+    },
+    {
+      "x": -132.01,
+      "z": 265.21,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -134.5,
+        265.6
+      ]
+    },
+    {
+      "x": -132.75,
+      "z": 262.24,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -134.8,
+        263.7
+      ]
+    },
+    {
+      "x": -135.95,
+      "z": 257.74,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -138.0,
+        259.2
+      ]
+    },
+    {
+      "x": -136.48,
+      "z": 257.01,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -138.9,
+        257.7
+      ]
+    },
+    {
+      "x": -136.88,
+      "z": 255.61,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -139.3,
+        256.3
+      ]
+    },
+    {
+      "x": -136.69,
+      "z": 254.64,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -139.2,
+        254.5
+      ]
+    },
+    {
+      "x": -133.39,
+      "z": 218.93,
+      "leg": 0,
+      "claims": "footway",
+      "line": [
+        -135.9,
+        218.7
+      ]
+    },
+    {
+      "x": -135.9,
+      "z": 218.7,
+      "leg": 1,
+      "claims": "undrawn-centreline",
+      "line": [
+        -135.9,
+        218.7
+      ]
+    },
+    {
+      "x": -132.6,
+      "z": 182.2,
+      "leg": 1,
+      "claims": "undrawn-centreline",
+      "line": [
+        -132.6,
+        182.2
+      ]
+    },
+    {
+      "x": -130.8,
+      "z": 162.5,
+      "leg": 1,
+      "claims": "undrawn-centreline",
+      "line": [
+        -130.8,
+        162.5
+      ]
+    },
+    {
+      "x": -129.3,
+      "z": 145.1,
+      "leg": 2,
+      "claims": "undrawn-centreline",
+      "line": [
+        -129.3,
+        145.1
+      ]
+    },
+    {
+      "x": -127.2,
+      "z": 120.7,
+      "leg": 2,
+      "claims": "undrawn-centreline",
+      "line": [
+        -127.2,
+        120.7
+      ]
+    },
+    {
+      "x": -115.3,
+      "z": -9.5,
+      "leg": 2,
+      "claims": "undrawn-centreline",
+      "line": [
+        -115.3,
+        -9.5
+      ]
+    },
+    {
+      "x": -113.4,
+      "z": -29.6,
+      "leg": 3,
+      "claims": "undrawn-centreline",
+      "line": [
+        -113.4,
+        -29.6
+      ]
+    },
+    {
+      "x": -112.2,
+      "z": -43.2,
+      "leg": 3,
+      "claims": "undrawn-centreline",
+      "line": [
+        -112.2,
+        -43.2
+      ]
+    },
+    {
+      "x": -110.9,
+      "z": -55.7,
+      "leg": 3,
+      "claims": "undrawn-centreline",
+      "line": [
+        -110.9,
+        -55.7
+      ]
+    },
+    {
+      "x": -106.9,
+      "z": -96.6,
+      "leg": 4,
+      "claims": "undrawn-centreline",
+      "line": [
+        -106.9,
+        -96.6
+      ]
+    },
+    {
+      "x": -105.8,
+      "z": -107.8,
+      "leg": 4,
+      "claims": "undrawn-centreline",
+      "line": [
+        -105.8,
+        -107.8
+      ]
+    },
+    {
+      "x": -102.0,
+      "z": -151.8,
+      "leg": 4,
+      "claims": "undrawn-centreline",
+      "line": [
+        -102.0,
+        -151.8
+      ]
+    },
+    {
+      "x": -92.5,
+      "z": -265.8,
+      "leg": 5,
+      "claims": "connector",
+      "line": [
+        -92.5,
+        -265.8
+      ]
+    },
+    {
+      "x": -92.4,
+      "z": -277.4,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -92.4,
+        -277.4
+      ]
+    },
+    {
+      "x": -91.4,
+      "z": -295.1,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -91.4,
+        -295.1
+      ]
+    },
+    {
+      "x": -91.0,
+      "z": -304.2,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -91.0,
+        -304.2
+      ]
+    },
+    {
+      "x": -88.8,
+      "z": -346.7,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -88.8,
+        -346.7
+      ]
+    },
+    {
+      "x": -88.3,
+      "z": -353.4,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -88.3,
+        -353.4
+      ]
+    },
+    {
+      "x": -88.0,
+      "z": -357.9,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -88.0,
+        -357.9
+      ]
+    },
+    {
+      "x": -87.6,
+      "z": -362.0,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -87.6,
+        -362.0
+      ]
+    },
+    {
+      "x": -87.1,
+      "z": -366.7,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -87.1,
+        -366.7
+      ]
+    },
+    {
+      "x": -86.5,
+      "z": -370.7,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -86.5,
+        -370.7
+      ]
+    },
+    {
+      "x": -85.4,
+      "z": -376.6,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -85.4,
+        -376.6
+      ]
+    },
+    {
+      "x": -84.2,
+      "z": -382.1,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -84.2,
+        -382.1
+      ]
+    },
+    {
+      "x": -82.6,
+      "z": -387.4,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -82.6,
+        -387.4
+      ]
+    },
+    {
+      "x": -80.8,
+      "z": -392.9,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -80.8,
+        -392.9
+      ]
+    },
+    {
+      "x": -78.0,
+      "z": -400.7,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -78.0,
+        -400.7
+      ]
+    },
+    {
+      "x": -77.0,
+      "z": -403.0,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -77.0,
+        -403.0
+      ]
+    },
+    {
+      "x": -73.0,
+      "z": -411.9,
+      "leg": 6,
+      "claims": "undrawn-centreline",
+      "line": [
+        -73.0,
+        -411.9
+      ]
+    },
+    {
+      "x": -76.8,
+      "z": -413.2,
+      "leg": 7,
+      "claims": "connector",
+      "line": [
+        -76.8,
+        -413.2
+      ]
+    },
+    {
+      "x": -79.88,
+      "z": -414.71,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -76.8,
+        -413.2
+      ]
+    },
+    {
+      "x": -74.35,
+      "z": -425.97,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -71.3,
+        -424.4
+      ]
+    },
+    {
+      "x": -72.43,
+      "z": -429.71,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -69.4,
+        -428.1
+      ]
+    },
+    {
+      "x": -57.15,
+      "z": -458.37,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -54.1,
+        -456.8
+      ]
+    },
+    {
+      "x": -51.15,
+      "z": -470.07,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -48.1,
+        -468.5
+      ]
+    },
+    {
+      "x": -32.15,
+      "z": -506.4,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -29.3,
+        -504.5
+      ]
+    },
+    {
+      "x": -30.61,
+      "z": -508.72,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -27.7,
+        -506.9
+      ]
+    },
+    {
+      "x": -27.9,
+      "z": -513.04,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -25.0,
+        -511.2
+      ]
+    },
+    {
+      "x": -19.74,
+      "z": -525.71,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -17.4,
+        -523.2
+      ]
+    },
+    {
+      "x": -13.74,
+      "z": -531.31,
+      "leg": 8,
+      "claims": "footway",
+      "line": [
+        -11.4,
+        -528.8
+      ]
+    },
+    {
+      "x": -6.65,
+      "z": -527.38,
+      "leg": 9,
+      "claims": "footway",
+      "line": [
+        -11.4,
+        -528.8
+      ]
+    },
+    {
+      "x": -6.36,
+      "z": -528.34,
+      "leg": 9,
+      "claims": "footway",
+      "line": [
+        -11.1,
+        -529.8
+      ]
+    },
+    {
+      "x": -5.56,
+      "z": -530.94,
+      "leg": 9,
+      "claims": "footway",
+      "line": [
+        -10.3,
+        -532.4
+      ]
+    },
+    {
+      "x": -1.13,
+      "z": -546.65,
+      "leg": 9,
+      "claims": "footway",
+      "line": [
+        -5.9,
+        -548.0
+      ]
+    },
+    {
+      "x": -1.07,
+      "z": -546.88,
+      "leg": 10,
+      "claims": "footway",
+      "line": [
+        -5.9,
+        -548.0
+      ]
+    },
+    {
+      "x": 6.43,
+      "z": -579.18,
+      "leg": 10,
+      "claims": "footway",
+      "line": [
+        1.6,
+        -580.3
+      ]
+    },
+    {
+      "x": 4.73,
+      "z": -578.89,
+      "leg": 11,
+      "claims": "footway",
+      "line": [
+        1.6,
+        -580.3
+      ]
+    },
+    {
+      "x": 7.76,
+      "z": -585.78,
+      "leg": 11,
+      "claims": "footway",
+      "line": [
+        4.4,
+        -586.5
+      ]
+    },
+    {
+      "x": 9.36,
+      "z": -593.28,
+      "leg": 11,
+      "claims": "footway",
+      "line": [
+        6.0,
+        -594.0
+      ]
+    }
+  ]
+}
