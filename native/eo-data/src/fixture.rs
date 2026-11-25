@@ -88,6 +88,44 @@ pub fn write(repo_root: &Path, id: &str, road_surface_lift_m: Option<f64>) -> Re
     Ok(summary)
 }
 
+/// The way ids of the fixture's vehicle ways, in file order (the five
+/// streets, then the five avenues).
+pub fn vehicle_way_ids() -> Vec<String> {
+    let (json, summary) = city_json(None);
+    let ids: Vec<String> = json["roads"].as_array().into_iter().flatten().filter(|r| crate::standards::is_vehicle_way(r["highway"].as_str().unwrap_or_default())).map(|r| r["id"].to_string()).collect();
+    debug_assert_eq!(ids.len(), summary.vehicle_ways);
+    ids
+}
+
+/// Write a drawn-street contract for the fixture city `id` at
+/// `public/data/<id>/<id>-<kind>` that draws the ways `ways` (ids of the
+/// city file's roads) and no other: one segment for every edge of each way,
+/// its end points the way's own vertices, with the way's name and class and
+/// `sid` `<id>-street-<way id>`. It carries no cross-section at all (no
+/// width, lane, footway or parking value: a test of who loads which file
+/// needs none, and none is invented here), so it is a file to load and to
+/// key by, not one to build a street surface from. Returns the file.
+pub fn write_street_contract(repo_root: &Path, id: &str, kind: &str, ways: &[&str]) -> Result<std::path::PathBuf> {
+    use serde_json::json;
+    let city = crate::CityId::parse(id)?;
+    let (source, _) = city_json(None);
+    let mut segments = vec![];
+    for r in source["roads"].as_array().into_iter().flatten() {
+        let way = r["id"].to_string();
+        if !ways.contains(&way.as_str()) {
+            continue;
+        }
+        let p: Vec<f64> = r["points"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).collect();
+        for (k, e) in p.windows(4).step_by(2).enumerate() {
+            segments.push(json!({ "k": format!("{id}-street-{way}:{k}"), "id": format!("{id}-seg-{}", segments.len()), "n": r["name"], "sid": format!("{id}-street-{way}"), "hw": r["highway"], "p": e }));
+        }
+    }
+    let path = city.file(repo_root, kind);
+    std::fs::create_dir_all(city.data_dir(repo_root)).with_context(|| format!("creating {}", city.data_dir(repo_root).display()))?;
+    write_gz(&path, json!({ "version": 1, "note": "test fixture", "segments": segments, "intersections": [] }).to_string().as_bytes())?;
+    Ok(path)
+}
+
 fn write_gz(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut e = GzEncoder::new(Vec::new(), Compression::default());
     e.write_all(bytes)?;

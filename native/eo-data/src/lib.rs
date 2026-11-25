@@ -19,6 +19,7 @@ pub mod groundscale; // the street size (the approved ground-plan deviation, 1.2
 pub mod roof_colours; // measured roof colours (aerial imagery)
 pub mod sim_source;
 pub mod standards;
+pub mod street_contract; // which ways a city's own drawn-street contract draws (the simulation runs on those)
 pub use city::CityId;
 pub use standards::CaStandards;
 
@@ -114,6 +115,23 @@ impl DataPaths {
     /// ([`CityId::rel_file`]): what a cache key hashes beside the bytes.
     pub fn city_rel_file(&self, kind: &str) -> String {
         self.city.rel_file(kind)
+    }
+
+    /// The city's drawn-street contract file from the repository root and
+    /// on disk, when the contract is a file of the city's own
+    /// (`city::StreetContract::CityFile`): what a cache that stands on the
+    /// street surface hashes, name then bytes. None for the exported
+    /// contract (a build hash covers it) and for a city without one.
+    pub fn street_contract_file(&self) -> Option<(String, PathBuf)> {
+        self.street_contract_file_of(self.city.street_contract())
+    }
+
+    /// [`DataPaths::street_contract_file`] for a contract named by the caller.
+    pub fn street_contract_file_of(&self, contract: Option<city::StreetContract>) -> Option<(String, PathBuf)> {
+        match contract {
+            Some(c @ city::StreetContract::CityFile(_)) => Some((c.rel_file(&self.city), c.file(&self.city, &self.repo_root))),
+            Some(city::StreetContract::Exported) | None => None,
+        }
     }
 
     /// The city's building-metadata packs from the repository root, in read

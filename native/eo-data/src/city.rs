@@ -137,6 +137,36 @@ impl CityId {
         }
     }
 
+    /// Where the city's drawn-street contract comes from
+    /// ([`StreetContract`]): San Francisco's is the frozen export beside
+    /// eo-street (`Pack::StreetContract`, which keeps meaning that file and
+    /// no other); a city this build gives a contract file of its own names
+    /// it here; None for every other city (Sydney for now, the generated
+    /// fixture, a city in a temporary root), which draws no streets, the
+    /// state `--no-streets` gives. A later city gets its contract here.
+    pub fn street_contract(&self) -> Option<StreetContract> {
+        if self.has(Pack::StreetContract) {
+            return Some(StreetContract::Exported);
+        }
+        None
+    }
+
+    /// Whether the city has a drawn-street contract of either kind
+    /// ([`CityId::street_contract`]): its streets are on by default and
+    /// `--no-streets` turns them off.
+    pub fn drawn_streets(&self) -> bool {
+        self.street_contract().is_some()
+    }
+
+    /// Whether the city's grade-separated roads (eo-structures:
+    /// `--structures`, `--tunnels`) can be built: only over the exported
+    /// contract, whose separated segments they read. A city on a contract
+    /// file of its own has none until they are authored for it, and a city
+    /// without a contract has no street world to build them over.
+    pub fn structures_built(&self) -> bool {
+        self.street_contract() == Some(StreetContract::Exported)
+    }
+
     /// The content packs this build holds for the city ([`Pack`]): all of
     /// them for San Francisco, none for any other city, whose loaders and
     /// tables then come back empty, off or on their documented neutral
@@ -323,6 +353,49 @@ impl Pack {
     ];
 }
 
+/// Where a city's drawn-street contract (the file eo-street's
+/// `StreetCity::load_gz` reads: every street's centreline, cross-section,
+/// junctions and crossings) comes from ([`CityId::street_contract`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum StreetContract {
+    /// The export frozen beside eo-street ([`EXPORTED_STREET_CONTRACT`]):
+    /// San Francisco's, compiled into eo-street's source hash, so the caches
+    /// that stand on the street surface are keyed by it already.
+    Exported,
+    /// A file of the city's own data folder, by kind
+    /// (`public/data/<id>/<id>-<kind>`), written by a tracked builder. It is
+    /// in no build hash: a cache that stands on the street surface hashes
+    /// its name and bytes ([`StreetContract::rel_file`]).
+    CityFile(&'static str),
+}
+
+/// The kind of a city's own contract file, `<id>-street-city.json.gz`
+/// (the name a city's definition passes to [`StreetContract::CityFile`]).
+pub const STREET_CONTRACT_KIND: &str = "street-city.json.gz";
+/// The exported contract, from the workspace's `native/` folder.
+pub const EXPORTED_STREET_CONTRACT: &str = "eo-street/data/street-city.json.gz";
+
+impl StreetContract {
+    /// The contract's file from the repository root, forward slashes: the
+    /// name a cache key hashes beside the bytes.
+    pub fn rel_file(&self, city: &CityId) -> String {
+        match self {
+            StreetContract::Exported => format!("native/{EXPORTED_STREET_CONTRACT}"),
+            StreetContract::CityFile(kind) => city.rel_file(kind),
+        }
+    }
+
+    /// The contract's file on disk: the exported one in the workspace's
+    /// `native/` folder ([`crate::native_dir`], where eo-street reads it), a
+    /// city's own under `repo_root`.
+    pub fn file(&self, city: &CityId, repo_root: &Path) -> PathBuf {
+        match self {
+            StreetContract::Exported => crate::native_dir().join(EXPORTED_STREET_CONTRACT),
+            StreetContract::CityFile(kind) => city.file(repo_root, kind),
+        }
+    }
+}
+
 /// Sydney's content packs: none. Every [`Pack`] names content authored for
 /// San Francisco (its landmark set, its survey tables, its drawn-street
 /// contract, its far shore, its climatology), and Sydney's data pack ships
@@ -362,6 +435,31 @@ pub fn packs() -> &'static [Pack] {
 /// Whether this process's city has the content pack `p` ([`packs`]).
 pub fn has(p: Pack) -> bool {
     packs().contains(&p)
+}
+
+/// The drawn-street contract of this process's city
+/// ([`CityId::street_contract`]): the exported one only while the process
+/// holds `Pack::StreetContract` (a test that pins San Francisco's data to a
+/// city without it gets none), else the city's own file, else None. Not
+/// cached: it reads the same once-resolved city and packs each call.
+pub fn street_contract() -> Option<StreetContract> {
+    if has(Pack::StreetContract) {
+        return Some(StreetContract::Exported);
+    }
+    let city = CITY.get().cloned().or_else(|| requested().ok())?;
+    city.street_contract().filter(|c| *c != StreetContract::Exported)
+}
+
+/// Whether this process's city has a drawn-street contract
+/// ([`street_contract`]): the default of every `streets` switch.
+pub fn drawn_streets() -> bool {
+    street_contract().is_some()
+}
+
+/// Whether this process's city can build its grade-separated roads
+/// ([`CityId::structures_built`]).
+pub fn structures_built() -> bool {
+    street_contract() == Some(StreetContract::Exported)
 }
 
 /// The name of this process's city for a message (`EO_CITY`, else the default).
