@@ -93,6 +93,7 @@ sources under `meta.sources`.
   (ODbL) 1.0, https://www.openstreetmap.org/copyright. Used in
   `sf-city.json.gz`, `sf-lots-parks.json.gz`, `sf-map-citywide.json.gz`,
   `building-metadata/`, `sydney/sydney-city.json.gz`,
+  `sydney/sydney-street-city.json.gz`,
   `sydney/sydney-lots-parks.json.gz` and
   `sydney/sydney-map-citywide.json.gz`. These are Derivative Databases of
   OpenStreetMap and are offered under the ODbL; publishing a modified
