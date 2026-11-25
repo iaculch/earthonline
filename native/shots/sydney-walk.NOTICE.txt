@@ -1,0 +1,39 @@
+sydney-walk.json - the tracked walk route of sydney: George Street through the walk corridor "george-street-martin-place-to-circular-quay", a waypoint at every vertex of the street's records
+
+Source:        OpenStreetMap Sydney extract (bbbike)
+Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
+Retrieved:     2026-11-23
+Source sha256: 3479a12bc3ad8fb12c0e776b4857d7528a48fb2c54f89d2078eb5ac1f1af5b7d (126390997 bytes)
+Licence:       ODbL 1.0, https://opendatacommons.org/licenses/odbl/1-0/
+Attribution:   © OpenStreetMap contributors
+               Contains information from OpenStreetMap, which is made available here under the
+               Open Database License (ODbL) 1.0.
+
+Produced by:   native/eo-player/examples/walk_route.rs (eo-walk-route-v1), from the tracked files below
+Output sha256: 6d50a78866c706b3d1684f37f499a19261a506977dcf6599a714655ab48f2292 (sydney-walk.json, 11560 bytes)
+
+This file is a Derivative Database of OpenStreetMap: the vertices of one
+named street, in the city's local metres, each moved onto the footway the
+drawn-street plan has beside it where it has one. It is offered under the
+ODbL 1.0. Any public use must keep the attribution above and share
+derivative databases under the ODbL. The extract above is read only through
+the city file built from it.
+
+Inputs, all tracked:
+  (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
+      the street's records: its ways, their classes and vertices
+  (public/data/sydney/sydney-street-city.json.gz, sha256 a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e)
+      the drawn streets: which ways are drawn, and the footway beside each vertex
+  (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
+      the street plan's options: the kerb top and the narrowest footway drawn
+  (scripts/world-data/cities/sydney.json, sha256 baaa9d58badce97f2982de2465c082204e720f4e60573061607daa1eeae339e6)
+      the walk corridor (streets.walkCorridor)
+
+A footway waypoint follows the contract's estimated cross-section: it is
+where the plan draws a footway, not where a surveyed footway is. A
+connector joins two records that share no vertex and is inferred.
+
+Rebuild: EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write
+         (from native/; the same inputs give the same bytes, and the NOTICE with them)
+Check:   cargo test --release -p eo-player --test sydney_first_walk
+         python3 -I scripts/verify/verify-city-data.py --city sydney
