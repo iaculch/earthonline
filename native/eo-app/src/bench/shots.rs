@@ -1518,3 +1518,8 @@ mod tests {
         }
     }
 }
+
+/// The tracked Sydney landmark shot list (`native/shots/sydney-landmarks.json`).
+#[cfg(test)]
+#[path = "shots_sydney_landmarks_tests.rs"]
+mod sydney_landmarks_tests;
