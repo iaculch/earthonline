@@ -141,6 +141,7 @@ def notice(city, entry, report, rules, table):
     topo = report["topology"]
     corridor = sel.get("corridor")
     moved = report["signalMoveMetres"]
+    nw = report["lanesTagNotWritten"]
     paragraphs = [
         wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets of {common.rel(city.file('city.json.gz'))}, cut into one segment "
              f"per centreline edge, each with a cross-section, in local metres (x east, z south, {city.id}-frame-south-v1) for the extent lat {min_lat}..{max_lat}, "
@@ -159,7 +160,12 @@ def notice(city, entry, report, rules, table):
              "Wales's. A way of a trunk or motorway class takes California's State-route lane width, because the engine's rule for a State route reads the "
              "class (eo_data::standards::is_sf_state_route); that is no statement about who maintains the road."),
         wrap("Where each value comes from, by segments and length. survey: the way's own OpenStreetMap tag. borrowed: an entry of the table. inferred: a rule of "
-             "the builder where the survey says nothing.") + "\n" + "\n".join(tiers),
+             "the builder where the survey says nothing, or where it writes something other than the survey's value.") + "\n" + "\n".join(tiers)
+        + ("" if not nw["segments"] else "\n" + wrap(f"Lane counts that are not the way's tag. {nw['segments']} segments ({nw['km']} km) of {nw['ways']} ways carry a `lanes` tag and are written with another "
+                      "count, because the simulation drives a two-way way with at least one lane each way whatever its tag says (eo_sim::native) and the drawn lanes are the "
+                      "driven ones. They are counted above as inferred, not survey: "
+                      + "; ".join(f"{r['class']} tagged lanes={r['lanesTag']} written {r['lanesWritten']}: {r['segments']} segments ({r['km']} km)" for r in nw["byClass"])
+                      + ". Their kerb-to-kerb width is the written count's, wider than the tag's.")),
         wrap(f"Selection. {whole['ways']} ways ({whole['km']} km) are in the city file; {drawn['ways']} ({drawn['km']} km) are drawn. Of the {whole['atGradeVehicleWays']} "
              f"at-grade vehicle ways ({whole['atGradeVehicleKm']} km: a vehicle class with neither bridge nor tunnel), {drawn['atGradeVehicleWays']} ({drawn['atGradeVehicleKm']} km) "
              "are drawn. The engine draws an at-grade vehicle way as a plain ribbon for a city with no contract and draws no ribbon once the city has one, so an "

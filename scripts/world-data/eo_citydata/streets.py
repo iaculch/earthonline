@@ -13,7 +13,10 @@ Where each value comes from, in three tiers that the build report counts:
   borrowed   an entry of the jurisdiction's street-standards table, named by
              id in street-contract-rules.json (every width and default speed)
   INFERRED   a rule of the builder where the survey says nothing: the lane
-             count of an untagged way, a footway on an untagged street, the
+             count of an untagged way, a lane count that is not the way's
+             `lanes` tag (the simulation's lane rule gives a two-way way a
+             lane each way whatever its tag says; counted on its own in the
+             report as `lanesTagNotWritten`), a footway on an untagged street, the
              street type of a class, a parking orientation, a footway held
              back to the building line, a signal moved onto its junction
 
@@ -198,6 +201,16 @@ def lane_split(rules, oneway, tagged):
     return (n + 1) // 2, max(n // 2, 1)
 
 
+def lanes_origin(rules, oneway, tagged):
+    """Where the written lane count of a way comes from: "tag" where it is
+    the way's `lanes` tag, "untagged" where the way has none, and
+    "tag-not-written" where the way has one and `lane_split` writes another
+    count. Only the first is the survey's value."""
+    if not tagged:
+        return "untagged"
+    return "tag" if sum(lane_split(rules, oneway, tagged)) == tagged else "tag-not-written"
+
+
 def default_kmh(rules, table, highway):
     ids = rules.ids["speedMetresPerSecond"]
     mps = table.value(ids["byClass"].get(highway, ids["default"]))
@@ -224,6 +237,7 @@ def cross_section(way, rules, table):
         kmh, tiers["speed"] = default_kmh(rules, table, hw), "borrowed"
     else:
         kmh = None
+    lanes_tag = None
     out = {"hw": hw, "ow": ONEWAY_NAMES[oneway], "sep": sep, "ped": 1 - sep, "ms": way["maxspeed"], "kmh": kmh, "row": 0, "med": None,
            "st": rules.classes["streetType"].get(hw, rules.classes["streetTypeOther"]) if vehicle else rules.classes["streetTypeOther"]}
     bands = {key: 0 for key in ("pl", "pr", "cl", "cr", "cbl", "cbr", "shl", "shr", "sl", "sr")}
@@ -238,7 +252,10 @@ def cross_section(way, rules, table):
         lanes = [(0, hw, lane_cm, 0)]
     else:
         forward, backward = lane_split(rules, oneway, way["lanes"])
-        tiers["lanes"] = "survey" if way["lanes"] else "inferred"
+        origin = lanes_origin(rules, oneway, way["lanes"])
+        tiers["lanes"] = "survey" if origin == "tag" else "inferred"
+        if origin == "tag-not-written":
+            lanes_tag = way["lanes"]
         lane_cm = ceil_cm(rules, table.value(lane_id(rules, hw, way["name"], way["maxspeed"])))
         tiers["laneWidth"] = "borrowed"
         # contract side `l` is OpenStreetMap's right of the way, `r` its left.
@@ -288,7 +305,7 @@ def cross_section(way, rules, table):
         for direction in [1] * forward + [-1] * backward:
             lanes.append((direction, "through", lane_cm, -HALF_CM_IN_MM * width_cm + MM_PER_CM * x + HALF_CM_IN_MM * lane_cm))
             x += lane_cm
-    out.update(lanes=lanes, bands=bands, flags=flags, tiers=tiers, notes=notes, vehicle=vehicle)
+    out.update(lanes=lanes, bands=bands, flags=flags, tiers=tiers, notes=notes, vehicle=vehicle, lanesTagNotWritten=lanes_tag)
     return out
 
 
@@ -686,6 +703,7 @@ def build(source, rules, table, clamp=True):
     centres = roundabout_centres(ways, rules) if clamp else {}
     tiers = collections.defaultdict(lambda: collections.defaultdict(lambda: [0, 0]))
     by_class = collections.defaultdict(lambda: [0, 0, 0])
+    not_written = collections.defaultdict(lambda: [0, 0, 0])
     segments = []
     for wi, way in enumerate(ways):
         section = sections[wi]
@@ -694,6 +712,9 @@ def build(source, rules, table, clamp=True):
         name = way["name"] or source["unnamed"].format(way=way["way"])
         row = by_class[section["hw"]]
         row[0] += 1
+        other = not_written[(section["hw"], section["lanesTagNotWritten"], len(section["lanes"]))] if section["lanesTagNotWritten"] else None
+        if other is not None:
+            other[0] += 1
         for ei, a, b in way_edges(way):
             if a == b:
                 stats["edges of no length (not written)"] += 1
@@ -715,6 +736,9 @@ def build(source, rules, table, clamp=True):
                 metres = math.hypot(q[0] - p[0], q[1] - p[1])
                 row[1] += 1
                 row[2] += metres
+                if other is not None:
+                    other[1] += 1
+                    other[2] += metres
                 held = bands is not section["bands"] and (bands["sl"], bands["sr"]) != (section["bands"]["sl"], section["bands"]["sr"])
                 for field, tier in section["tiers"].items():
                     cell = tiers[field]["inferred" if held and field == "sidewalkWidth" else tier]
@@ -757,6 +781,13 @@ def build(source, rules, table, clamp=True):
         "classesPavedByTheEngineThatCarryNoTraffic": sorted({s["hw"] for s in sections if not s["vehicle"] and s["hw"] not in rules.unpaved_classes}),
         "tiers": {field: {tier: {"segments": cells[tier][0], "km": round(cells[tier][1] / MM_PER_M, rules.contract["metresDecimals"])} for tier in TIERS if tier in cells}
                   for field, cells in sorted(tiers.items())},
+        "lanesTagNotWritten": {
+            "note": "Segments of a way that carries a `lanes` tag the builder did not write: the simulation's lane rule (mirrors.untaggedLanesOf) gives a two-way way "
+                    "at least one lane each way. Their lane count is counted as inferred in `tiers.lanes`, never as survey.",
+            "ways": sum(row[0] for row in not_written.values()), "segments": sum(row[1] for row in not_written.values()),
+            "km": round(math.fsum(row[2] for row in not_written.values()) / MM_PER_M, rules.contract["metresDecimals"]),
+            "byClass": [{"class": hw, "lanesTag": tag, "lanesWritten": written, "ways": row[0], "segments": row[1], "km": round(row[2] / MM_PER_M, rules.contract["metresDecimals"])}
+                        for (hw, tag, written), row in sorted(not_written.items())]},
         "topology": dict(sorted(stats.items())),
         "signalMoveMetres": {"n": len(moved), "median": moved[len(moved) // 2] if moved else None, "max": moved[-1] if moved else None},
         "identities": {"checkedSegments": len(segments), "failures": 0, "list": list(IDENTITIES)},

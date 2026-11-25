@@ -189,6 +189,27 @@ class CrossSection(Base):
             self.assertAlmostEqual(seg["w"], len(dirs) * self.lane_m())
             self.assertEqual(streets.identity_failures(seg), [])
 
+    def test_a_lane_count_that_is_not_the_tag_is_inferred_not_survey(self):
+        """A two-way way tagged lanes=1 is written with a lane each way (the
+        simulation's rule). That count is the builder's, so its tier is
+        inferred and it is counted on its own; a tag written as it stands is
+        survey, and a way with no tag is inferred and not in that count."""
+        for oneway, tagged, origin, tier in ((0, 1, "tag-not-written", "inferred"), (0, 2, "tag", "survey"), (0, 3, "tag", "survey"), (1, 1, "tag", "survey"),
+                                             (-1, 2, "tag", "survey"), (0, None, "untagged", "inferred"), (1, None, "untagged", "inferred")):
+            self.assertEqual(streets.lanes_origin(self.rules, oneway, tagged), origin, (oneway, tagged))
+            contract, report = self.build([way(1, [0, 0, 100, 0, 200, 0], oneway=oneway, lanes=tagged)], clamp=False)
+            self.assertEqual(set(report["tiers"]["lanes"]), {tier}, (oneway, tagged))
+            self.assertEqual(report["tiers"]["lanes"][tier]["segments"], 2)
+            other = report["lanesTagNotWritten"]
+            if origin == "tag-not-written":
+                self.assertEqual((other["ways"], other["segments"], other["km"]), (1, 2, 0.2))
+                self.assertEqual([(r["class"], r["lanesTag"], r["lanesWritten"]) for r in other["byClass"]], [("residential", tagged, contract["segments"][0]["ln"])])
+                self.assertNotEqual(contract["segments"][0]["ln"], tagged)
+            else:
+                self.assertEqual((other["ways"], other["segments"], other["byClass"]), (0, 0, []))
+                if tagged:
+                    self.assertEqual(contract["segments"][0]["ln"], tagged)
+
     def test_sides_are_the_contracts_not_openstreetmaps(self):
         """OpenStreetMap's right of the way is the contract's `l` (the negative lateral side)."""
         seg = self.one(parking={"right": "parallel"}, sidewalk={"left": True, "right": False}, cycle={"left": "track"})
@@ -428,6 +449,14 @@ class TrackedContract(Base):
         flat = " ".join(notice.split())
         for needed in ("ODbL", "OpenStreetMap contributors", "WIDTHS ARE ESTIMATES", "jurisdiction table not yet authored", "State-route lane width", "inferred", "walk corridor"):
             self.assertIn(needed, flat)
+        # a lane count the tag does not give is never counted as survey: the survey line is the ways written as tagged.
+        roads = {str(r.get("way", r["id"])): r for r in self.doc["roads"]}
+        prefix = self.rules.contract["streetIdPrefix"]
+        as_tagged = [s for s in self.contract["segments"] if roads[s["sid"][len(prefix):]].get("lanes") == s["ln"]]
+        tagged = [s for s in self.contract["segments"] if roads[s["sid"][len(prefix):]].get("lanes")]
+        self.assertRegex(flat, rf"lanes survey {len(as_tagged)} segments ")
+        self.assertGreater(len(tagged), len(as_tagged))
+        self.assertIn(f"Lane counts that are not the way's tag. {len(tagged) - len(as_tagged)} segments ", flat)
         for rule in self.rules.selection["order"]:
             self.assertRegex(notice, rf"(?m)^  {re.escape(rule)}\s+\d+ ways")
 
