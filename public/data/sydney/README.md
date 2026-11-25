@@ -513,7 +513,8 @@ bents).
   width and where the width comes from; a deck-top table along 1,630.6 m
   of the Bradfield Highway's centreline; arch chords; three panel members
   at the mapped vertices between the pylon lines; 25 approach piers at
-  mapped vertices (6 dropped: 4 where the deck lies on the ground, 2
+  mapped vertices (6 dropped: 4 in the two `surfaceStrip` stretches at
+  the deck's ends, where the deck is NOT on the ground, see below; 2
   inside a building outline).
 - **`operaHouse`** (record `r9596872`): the podium top (ground + the
   Upper Podium's `level` 2 times the 3.2 m storey of the city's ground
@@ -540,7 +541,29 @@ bents).
   a drawn street (Argyle Street) is crossed 27.6 m from a touch-down on
   the estimated ground. So the deck is for the picture and for standing
   on: `deck.overTheGradeLimit` is true and no way the bridge carries is to
-  get a traffic level. 193 m of it lies on the ground as a strip.
+  get a traffic level.
+- **`deck.surfaceStrip` is not a strip on the ground.** It is the 193 m
+  (0 to 15.5 m and 1,453.1 to 1,630.6 m along the centreline) where the
+  deck top is less than one deck depth (5.587 m) above the street datum
+  (ground + the 0.45 m road lift), so the rule writes no soffit and no
+  pier there. The deck top still stands in the air over most of it:
+  against the file's own `gridSamples` on the centreline, up to 4.08 m
+  above ground + lift in the south stretch (mean 2.06 m, over 1 m at 3 of
+  4 samples) and up to 4.93 m in the north stretch (mean 2.34 m, over 1 m
+  at 42 of 46 samples); it meets the ground only at the two touch-downs.
+  The NOTICE and `landmark-rules.json` (`bridge.surfaceStrip`) say "there
+  the deck lies on the ground as a strip with no soffit and no pier":
+  **that sentence is wrong** and stays until the next rebuild, because
+  both texts are the builder's (the rules file's digest is a recorded
+  input of both NOTICEs) and are not edited by hand. A generator must not
+  draw these stretches as a bare slab: they need fill or closed sides
+  down to the ground under the deck, or the deck is left out there and
+  the length counted, with a test that no deck surface of a strip stretch
+  has open air under it. The four piers dropped in these stretches are
+  not replaced by anything in the file.
+- The pylon bases' "zero overlap with the corridor" is tested on the
+  written plan points, which are rounded to 0.01 m; it is not exact
+  beyond that.
 - The deck depth (5.587 m) is the table's depth ratio times the longest
   stretch between two mapped vertices of the approaches (139.7 m), which
   is the mapping's vertex spacing, not a span of the bridge.
