@@ -2264,10 +2264,12 @@ What the tests cover, in short:
 
 ### Known failing tests
 
-Seven tests fail today. They are open defects, not flaky tests; do not
-loosen them to make them pass. Four of them (the three of `eo-look` and
-the one of `eo-render`) came with the Golden Gate
-branch and fail on it alone too.
+Nine tests fail on the development machine today: the seven of the first
+table, which are open defects and fail on any machine, and the two
+`eo-app` bench gates of the second table, which run the real bench on the
+GPU. None is a flaky test; do not loosen them to make them pass. Four of
+the seven (the three of `eo-look` and the one of `eo-render`) came with
+the Golden Gate branch and fail on it alone too.
 
 | Test | What fails |
 | --- | --- |
@@ -2279,6 +2281,15 @@ branch and fail on it alone too.
 | `eo-look` `tone::camera::tests::the_virtual_chart_renders_neutral_greys_and_keeps_hues` | The Aces2 camera style keeps 0.80 of the saturated patches' chroma, under the 0.85 the test allows |
 | `eo-render` `landmarks::landmark_lights_join_the_sky_gather` | 244 bridge deck lamps on the x1.25 ground plan, under the 250 the test expects: the Golden Gate's cable detail places them at the published 150 ft pitch on the plan |
 
+The two bench gates failed on San Francisco in the baseline of `main`
+taken before the Sydney work and in the full run that closed Sydney's
+streets, on an Apple M-series GPU:
+
+| Test | What fails |
+| --- | --- |
+| `eo-app` `occlusion_check::occlusion_never_culls_a_visible_object_on_any_bench_path` | 3 of 86,768 visible objects are not drawn over 90 cameras and three histories, and same-object pixels differ between the culled and the unculled image. It failed again alone on an idle machine |
+| `eo-app` `frame_budget::standard_paths_stay_under_10ms_median` | The test runs `--bench --check-budget --check-max`. The worst frame of every path is over 10 ms (12.7 to 57 ms with the bench alone on an idle machine, where every median was under 10 ms); beside other work a median goes over too (`elevated_sweep` 10.2 ms in the last full run) |
+
 The `eo-server` network test
 `loss_reorder_and_duplicates_lose_no_input_and_keep_prediction_exact` is
 flaky: it passes alone and fails about one run in three when other network
@@ -2288,7 +2299,7 @@ order).
 
 ## Known issues
 
-- The six failing tests and the flaky network test above.
+- The nine failing tests and the flaky network test above.
 - The sign-art manifest records the first ZIP of the FHWA Standard Highway
   Signs 2024 Release 3 as the source of six signs (S1-1, W8-1, W11-2,
   W16-7PL, W16-9P, W17-1), but the published first ZIP does not hold them;
