@@ -9,7 +9,8 @@
 //!   pylon base between the outlines, and elsewhere as wide as the
 //!   carriageways the section crosses plus a barrier each side; its top is
 //!   `deck.stations` / `deck.top`, its depth `deck.depth`, its barrier
-//!   `deck.barrier`;
+//!   `deck.barrier` (none across a step of the deck's edge, none where a
+//!   carriageway leaves the deck through its edge);
 //! * over the `deck.surfaceStrip` stretches the file has no soffit and no
 //!   pier, and the deck top still stands above the ground there, so the
 //!   sides go down to the ground as a closed fill; so they do on any other
@@ -103,6 +104,13 @@ fn crossing(p: P2, n: P2, a: P2, b: P2) -> Option<f64> {
     let t = (d[0] * e[1] - d[1] * e[0]) / den;
     let u = (d[0] * n[1] - d[1] * n[0]) / den;
     (ZERO..=ONE).contains(&u).then_some(t)
+}
+
+/// The distance from `p` to the segment a-b.
+fn to_segment(p: P2, a: P2, b: P2) -> f64 {
+    let e = sub2(b, a);
+    let k = if dot2(e, e) > ZERO { (dot2(sub2(p, a), e) / dot2(e, e)).clamp(ZERO, ONE) } else { ZERO };
+    len2(sub2(p, add2(a, e, k)))
 }
 
 /// A plan polyline with its stations (metres along it).
@@ -514,6 +522,7 @@ impl Parts {
             let mid = (lerp2(a.p, d.p, HALF), lerp(a.top, d.top, HALF));
             [(a.left, a.top), (a.right, a.top), (d.left, d.top), (d.right, d.top), mid].iter().any(|(p, top)| ground(p[0], p[1]).is_some_and(|g| top - depth < g))
         };
+        let lanes: Vec<(f64, Vec<P2>)> = b.carried.iter().filter(|w| w.kind == "carriageway").flat_map(|w| w.polylines.iter().map(|p| (w.width, pairs(p)))).collect();
         let spans: Vec<(Section, Section, bool)> = plan.spans().map(|(a, d, strip)| (a, d, strip || buried(&a, &d))).collect();
         out.closed = spans.iter().map(|s| s.2).collect();
         out.closed_m = spans.iter().filter(|s| s.2).map(|s| s.1.s - s.0.s).sum();
@@ -523,9 +532,15 @@ impl Parts {
             for (pa, pd, side) in [(a.left, d.left, -ONE), (a.right, d.right, ONE)] {
                 let (m, ya, yd) = if *strip { (&mut out.fill, foot(pa, a.top), foot(pd, d.top)) } else { (&mut out.sides, a.top - depth, d.top - depth) };
                 quad_facing(m, &[at_y(pa, a.top), at_y(pd, d.top), at_y(pd, yd), at_y(pa, ya)], c.concrete, flat(na, side));
-                if detail && len2(sub2(a.right, a.left)) > TWO * TWO * bw && len2(sub2(d.right, d.left)) > TWO * TWO * bw {
+                // no barrier across a step of the edge (where one section is wider than the next, the
+                // edge runs more across the deck than along it): it would stand across what the deck carries.
+                let edge = sub2(pd, pa);
+                let along_the_deck = dot2(edge, a.t).abs() >= dot2(edge, na).abs();
+                let (ia, id) = (add2(pa, na, -side * bw), add2(pd, nd, -side * bw));
+                // nor where a carriageway leaves the deck through its edge.
+                let clear = ![pa, pd, ia, id].iter().any(|p| lanes.iter().any(|(w, pl)| pl.windows(2).any(|e| to_segment(*p, e[0], e[1]) < w * HALF)));
+                if detail && along_the_deck && clear && len2(sub2(a.right, a.left)) > TWO * TWO * bw && len2(sub2(d.right, d.left)) > TWO * TWO * bw {
                     // the barrier, standing on the deck's edge: its outer face, its top, its inner face.
-                    let (ia, id) = (add2(pa, na, -side * bw), add2(pd, nd, -side * bw));
                     quad_facing(&mut out.barriers, &[at_y(pa, a.top), at_y(pd, d.top), at_y(pd, d.top + bh), at_y(pa, a.top + bh)], c.concrete, flat(na, side));
                     quad_facing(&mut out.barriers, &[at_y(pa, a.top + bh), at_y(pd, d.top + bh), at_y(id, d.top + bh), at_y(ia, a.top + bh)], c.concrete, UP);
                     quad_facing(&mut out.barriers, &[at_y(ia, a.top), at_y(id, d.top), at_y(id, d.top + bh), at_y(ia, a.top + bh)], c.concrete, flat(na, -side));

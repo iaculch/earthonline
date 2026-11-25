@@ -287,6 +287,25 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
     }
     assert!(by_kind.values().map(|r| r[1]).sum::<usize>() > 0 && by_kind.values().map(|r| r[2]).sum::<usize>() > 0 && by_kind.values().map(|r| r[3]).sum::<usize>() > 0, "no sample on the deck, inside a pylon outline or between the pylons: the bar tested nothing");
 
+    // (4c) no barrier stands on a carriageway: no corner of a barrier is nearer a carried
+    // carriageway's line than half its width less a line's width.
+    let barrier_pts: Vec<P2> = parts.barriers.positions.chunks_exact(3).map(|p| [p[0], p[2]]).collect();
+    let mut on_lanes: BTreeMap<String, usize> = BTreeMap::new();
+    for way in b.carried.iter().filter(|w| w.kind == "carriageway") {
+        for pl in &way.polylines {
+            let line = pairs(pl);
+            let reach = way.width / 2.0 - table.deck.line_w;
+            let n = barrier_pts.iter().filter(|p| line.windows(2).any(|w| dist_to_ring(**p, w) < reach)).count();
+            if n > 0 {
+                *on_lanes.entry(way.id.clone()).or_default() += n;
+            }
+        }
+    }
+    println!("(4c) barriers: {} corners, on a carriageway by way {on_lanes:?}", barrier_pts.len());
+    if !on_lanes.is_empty() || barrier_pts.is_empty() {
+        not_met.push(format!("barrier corners stand on carriageways: {on_lanes:?}"));
+    }
+
     // (4b) the towers are over the corridor in plan (they bridge it), so they must clear the deck by more than the clearance.
     let deck_under: f64 = b.pylons.bases.iter().map(|x| b.deck.top.iter().copied().fold(f64::NEG_INFINITY, f64::max).max(x.bottom)).fold(f64::NEG_INFINITY, f64::max);
     let lowest_tower = b.pylons.towers.iter().map(|t| t.bottom).fold(f64::INFINITY, f64::min);
