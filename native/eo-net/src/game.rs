@@ -58,8 +58,9 @@ impl GameWorld {
         }
         let buildings = Arc::new(set);
         // a city without a drawn-street contract stands on its terrain, as with `streets` off.
-        let streets = streets && paths.city.has(eo_data::city::Pack::StreetContract);
-        let structures = structures.filter(|_| streets);
+        let streets = streets && paths.city.drawn_streets();
+        // the grade-separated roads are built over the exported contract alone (`CityId::structures_built`).
+        let structures = structures.filter(|_| streets && paths.city.structures_built());
         let (ground, decks): (Arc<dyn GroundProvider>, Option<Arc<StructureWorld>>) = if streets {
             let sg = eo_player::street_ground::StreetGround::build_joined(&city, elevation.clone(), structures)?;
             let decks = sg.structures.clone();
