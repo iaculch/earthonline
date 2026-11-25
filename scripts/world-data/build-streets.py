@@ -174,6 +174,13 @@ def notice(city, entry, report, rules, table):
              f"running the other way ({topo.get('footway sides held back to the other carriageway of a dual road', 0)} sides), and left out on the inside of a roundabout "
              f"({topo.get('footway sides left out inside a roundabout', 0)} sides). On {topo.get('segment sides whose carriageway meets a building outline', 0)} segment sides the estimated "
              "carriageway itself reaches a building outline; nothing is narrowed for that."),
+        wrap(f"Signals (inferred positions). The city file carries {c['signalsInCityFile']} traffic-signal nodes, most of them mapped on an approach and not on the junction. "
+             "Each is given to the nearest vertex where three or more drawn segment ends meet, within the simulation's own junction distance: "
+             f"{topo.get('signals on their junction vertex (survey)', 0)} already lie on such a vertex (resolved, survey), {topo.get('signals moved onto a junction vertex (inferred)', 0)} "
+             f"are moved onto one (resolved, inferred; median {common.num(moved['median'] or 0)} m, at most {common.num(moved['max'] or 0)} m) and "
+             f"{topo.get('signals with no junction of paved segments in reach (left out)', 0)} have no such vertex in reach (unresolved, left out). They make {c['intersections']} "
+             "junction records. On each record `moved` is how many signals were moved onto it and `tier` is `survey` where a signal node lies on the vertex itself, else `inferred`; "
+             "the engine reads neither."),
         "Rebuild: python3 -I scripts/world-data/build-streets.py --city " + city.id + " --write\n         (the same inputs give the same bytes)\n"
         f"Check:   python3 -I scripts/verify/verify-city-data.py --city {city.id}",
     ]

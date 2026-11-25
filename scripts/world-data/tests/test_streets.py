@@ -161,6 +161,10 @@ class Topology(Base):
         reach = self.rules.mirrors["signalJunctionMaxM"]
         contract, report = self.build(ways, signals=[(50, 0), (50 - reach / 2, 0), (50 + reach * 2, 0)])
         self.assertEqual([(i["x"], i["z"], i["k"]) for i in contract["intersections"]], [(50, 0, "q:500:0")])
+        # one signal lies on the vertex and one was moved onto it: the position is a surveyed signal node's.
+        self.assertEqual([(i["tier"], i["moved"]) for i in contract["intersections"]], [("survey", 1)])
+        moved_only, _ = self.build(ways, signals=[(50 - reach / 2, 0), (50, reach / 2)])
+        self.assertEqual([(i["x"], i["z"], i["tier"], i["moved"]) for i in moved_only["intersections"]], [(50, 0, "inferred", 2)])
         self.assertTrue(all(i["sig"] for i in contract["intersections"]))
         t = report["topology"]
         self.assertEqual((t["signals on their junction vertex (survey)"], t["signals moved onto a junction vertex (inferred)"],
@@ -463,6 +467,24 @@ class TrackedContract(Base):
         self.assertEqual((by_rule["structure"]["atGradeVehicleWays"], by_rule["class"]["atGradeVehicleWays"]), (0, 0))
         self.assertEqual(by_rule["structure"]["ways"], sum(1 for w in ways if any((r["bridge"] or r["tunnel"]) and self.rules.fold(r["highway"]) in self.rules.vehicle_classes
                                                                                  for r in self.doc["roads"] if str(r.get("way", r["id"])) == w)))
+
+    def test_every_junction_record_says_whether_its_position_is_surveyed(self):
+        signals = {(x, z) for x, z in self.doc["signals"]}
+        records = self.contract["intersections"]
+        self.assertGreater(len(records), 0)
+        for i in records:
+            self.assertIn(i["tier"], ("survey", "inferred"), i["id"])
+            self.assertEqual(i["tier"] == "survey", (i["x"], i["z"]) in signals, i["id"])
+            self.assertGreaterEqual(i["moved"], 0 if i["tier"] == "survey" else 1, i["id"])
+        with open(self.NOTICE, encoding="utf-8") as f:
+            flat = " ".join(f.read().split())
+        on_vertex = sum(1 for s in signals if any((i["x"], i["z"]) == s for i in records))
+        moved = sum(i["moved"] for i in records)
+        # resolved and unresolved signals add up to the city file's, and the NOTICE says each.
+        self.assertIn(f"The city file carries {len(self.doc['signals'])} traffic-signal nodes", flat)
+        self.assertIn(f"{moved} are moved onto one", flat)
+        self.assertIn(f"{len(self.doc['signals']) - moved - on_vertex} have no such vertex in reach (unresolved, left out)", flat)
+        self.assertIn(f"They make {len(records)} junction records", flat)
 
     def test_no_pedestrian_street_is_drawn(self):
         """The class stays undrawn: see native/README.md, 'Pedestrian streets'."""

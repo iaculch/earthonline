@@ -632,7 +632,12 @@ def signalised_junctions(signals, segments, rules, city_id, stats):
     marks a node signalised where such a record lies on its segment ends, so
     a signal mapped on an approach is MOVED to the nearest vertex where three
     or more paved segment ends meet (INFERRED); one with no such vertex
-    within the simulation's own junction distance is left out."""
+    within the simulation's own junction distance is left out.
+
+    A record says what its position is: `tier` is `survey` where a signal
+    node of the city file lies on the vertex itself and `inferred` where
+    every signal it stands for was moved there, and `moved` counts those.
+    The engine's loader reads neither field."""
     degree = collections.Counter()
     for seg in segments:
         if rules.paved(seg["hw"], seg["sep"]):
@@ -662,7 +667,9 @@ def signalised_junctions(signals, segments, rules, city_id, stats):
     out = []
     for i, point in enumerate(sorted(chosen)):
         key = f"q:{round(point[0] * DM_PER_M)}:{round(point[1] * DM_PER_M)}"
-        out.append({"id": f"{city_id}-int-{i}", "k": key, "x": point[0], "z": point[1], "sig": f"{city_id}-sig-{i}"})
+        moved_here = sum(1 for d in chosen[point] if d > 0)
+        out.append({"id": f"{city_id}-int-{i}", "k": key, "x": point[0], "z": point[1], "sig": f"{city_id}-sig-{i}",
+                    "tier": "survey" if moved_here < len(chosen[point]) else "inferred", "moved": moved_here})
     moved = sorted(d for ds in chosen.values() for d in ds if d > 0)
     return out, moved
 
