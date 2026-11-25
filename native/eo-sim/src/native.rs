@@ -648,6 +648,12 @@ impl NativeSource {
     /// they met end there. A way the level table lists (`with_levels`: a
     /// structure somebody built) is kept, so call this after `with_levels`.
     ///
+    /// A road record is of a drawn way when its way
+    /// (`SimRoad::way_id`: the record's id without the `-p<n>` suffix of a
+    /// way cut at the city's extent) is in `drawn`. The contract names ways,
+    /// not pieces, so every piece of a drawn way is kept, the pieces the
+    /// contract has no segment for included.
+    ///
     /// None, and nothing touched, when `drawn` is None: the exported
     /// contract (San Francisco keeps every lane it has always had) and a
     /// city without a contract (its ways are ribbons, and
@@ -656,7 +662,7 @@ impl NativeSource {
     pub fn without_undrawn_ways(&mut self, drawn: Option<&std::collections::BTreeSet<String>>) -> Option<usize> {
         let drawn = drawn?;
         let levels = std::mem::take(&mut self.levels);
-        let n = self.without_roads(|r| !drawn.contains(&r.id) && !levels.contains_key(&r.id));
+        let n = self.without_roads(|r| !drawn.contains(r.way_id()) && !levels.contains_key(&r.id));
         self.levels = levels;
         Some(n)
     }
