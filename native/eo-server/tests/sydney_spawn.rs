@@ -88,8 +88,10 @@ fn loaded() -> &'static Loaded {
 
 /// A server's simulation source on Sydney leaves out the bridge and tunnel
 /// ways nobody draws or builds, as a client's own simulation does
-/// (`NativeSource::without_unbuilt_structures`): the same count on both
-/// sides, so a server never sends a car on a road its clients cannot see.
+/// (`NativeSource::without_unbuilt_structures`), and, with its streets drawn
+/// (the default), the vehicle ways Sydney's contract does not draw
+/// (`NativeSource::without_undrawn_ways_of`): the same count on both sides,
+/// so a server never sends a car on a road its clients cannot see.
 #[test]
 fn the_servers_source_leaves_out_sydneys_unbuilt_structure_ways() {
     let w = loaded();
@@ -99,10 +101,19 @@ fn the_servers_source_leaves_out_sydneys_unbuilt_structure_ways() {
     let all = extract.roads.iter().filter(vehicle).count();
     let structures = extract.roads.iter().filter(vehicle).filter(|r| r.bridge || r.tunnel).count();
     assert_eq!((all, structures), (5_937, 370));
-    assert_eq!(w.source.road_count(), all - structures);
+    // without streets (`--no-streets`) every at-grade vehicle way keeps its traffic.
+    let (plain, plain_source) = eo_server::load_with(false, None).expect("sydney loads for a server without streets");
+    assert!(!plain.streets);
+    assert_eq!(plain_source.road_count(), all - structures);
+    // with its streets drawn, a server's default, only the ways the contract draws do.
+    let drawn = eo_data::street_contract::drawn_way_ids(&paths).unwrap().expect("Sydney's contract is a file of its own");
+    let drawn_records = extract.roads.iter().filter(vehicle).filter(|r| drawn.contains(r.way_id())).count();
+    assert!(w.game.streets && drawn_records < all - structures);
+    assert_eq!(w.source.road_count(), drawn_records);
     // a client's own source, loaded the same way, agrees.
     let mut client = eo_sim::native::load(&paths).unwrap();
     assert_eq!(client.without_unbuilt_structures(&paths.city), Some(structures));
+    assert_eq!(client.without_undrawn_ways_of(&paths, true).unwrap(), Some(all - structures - drawn_records));
     assert_eq!(client.road_count(), w.source.road_count());
     let tiles = eo_sim::native::tiles_around(0.0, 0.0, 900.0);
     let keys = |s: &eo_sim::native::NativeSource| s.build(&tiles).lanes.into_iter().map(|l| l.key).collect::<Vec<_>>();
