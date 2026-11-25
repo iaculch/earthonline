@@ -16,6 +16,10 @@
 //! See native/README.md "Online" for the architecture, the sharding plan and
 //! the measurements.
 
+/// The landmark switches both ends read (eo-server has them through here:
+/// `--city-landmarks` and its parts, `eo_landmarks::features`).
+pub use eo_landmarks::features as landmark_features;
+
 pub mod auth;
 pub mod bits;
 pub mod client;

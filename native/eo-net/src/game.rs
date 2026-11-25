@@ -105,8 +105,19 @@ impl GameWorld {
 /// (eo-landmarks access.rs on the drawn ground, the grid's `sample`, as the
 /// renderer builds the landmarks): the same on a server and every client.
 pub fn landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
+    if eo_landmarks::features::city_landmarks() {
+        return city_landmark_decks(elevation); // a city on a landmark set of its own data
+    }
     let set = eo_landmarks::access::AccessSet::build(&|x: f64, z: f64| elevation.sample(x, z));
     decks_of(&set)
+}
+
+/// The walkable decks and guards of a city's landmark set of its own data
+/// (`eo_landmarks::features::city_landmarks`, `--city-landmarks`), the same
+/// on a server and every client: none until that set's generators land, so
+/// the collision world with the opt-in on is the one without it.
+pub fn city_landmark_decks(_elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
+    eo_player::Decks::default()
 }
 
 /// An access set's collision, prism cuts and lifts.

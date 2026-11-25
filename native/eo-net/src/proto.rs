@@ -99,6 +99,71 @@ pub fn structures_switches(code: u8) -> &'static str {
         _ => "an unknown structures setting",
     }
 }
+
+/// The bits a city's landmark set of its own data adds to the structures
+/// byte (`eo_landmarks::features`, `--city-landmarks`): its parts that
+/// change the collision world and the traffic. The Opera House has none
+/// (it stands in its record's place). A world without the set carries
+/// none of them, so every code there was before reads as it did.
+pub const STRUCTURES_CITY_BRIDGE: u8 = 4;
+pub const STRUCTURES_CITY_VIADUCTS: u8 = 8;
+pub const STRUCTURES_CITY_QUAY: u8 = 16;
+/// The three bits together.
+pub const STRUCTURES_CITY_BITS: u8 = STRUCTURES_CITY_BRIDGE | STRUCTURES_CITY_VIADUCTS | STRUCTURES_CITY_QUAY;
+
+/// The city-landmark bits of given parts.
+pub fn city_landmark_bits_of(bridge: bool, viaducts: bool, quay: bool) -> u8 {
+    (if bridge { STRUCTURES_CITY_BRIDGE } else { 0 }) | (if viaducts { STRUCTURES_CITY_VIADUCTS } else { 0 }) | (if quay { STRUCTURES_CITY_QUAY } else { 0 })
+}
+
+/// The city-landmark bits of this process's world: 0 unless its city has a
+/// landmark set of its own data and the opt-in is on.
+pub fn city_landmark_bits() -> u8 {
+    use eo_landmarks::features::{CityFeature, city_feature};
+    city_landmark_bits_of(city_feature(CityFeature::HarbourBridge), city_feature(CityFeature::Viaducts), city_feature(CityFeature::QuayEdge))
+}
+
+/// The structures byte the handshake carries for this process's world:
+/// `structures_code` with the city-landmark bits. Equal to `structures_code`
+/// wherever the city's landmark set is off.
+pub fn world_structures_code(s: Option<eo_structures::StructureOptions>) -> u8 {
+    structures_code(s) | city_landmark_bits()
+}
+
+/// The city-landmark bits of a code as the switches that give them, for
+/// messages: None for a code without them.
+pub fn city_landmark_switches(code: u8) -> Option<String> {
+    if code & STRUCTURES_CITY_BITS == 0 {
+        return None;
+    }
+    let mut words = String::from("--city-landmarks");
+    for (bit, off) in [(STRUCTURES_CITY_BRIDGE, "--no-harbour-bridge"), (STRUCTURES_CITY_VIADUCTS, "--no-viaducts"), (STRUCTURES_CITY_QUAY, "--no-quay-edge")] {
+        if code & bit == 0 {
+            words.push(' ');
+            words.push_str(off);
+        }
+    }
+    Some(words)
+}
+
+/// What a client refused for its structures byte is told: the server's own
+/// code (`theirs`; None when the denial carried none) against this side's
+/// (`own`). Two codes without city-landmark bits give the sentence there
+/// always was; a city-landmark bit on either side adds a second clause that
+/// names both sides' landmark switches.
+pub fn structures_refusal(theirs: Option<u8>, own: u8) -> String {
+    let base = |code: u8| structures_switches(code & !STRUCTURES_CITY_BITS);
+    let first = format!("its world runs with {}, this client with {} (start both with the same --structures and --tunnels)", theirs.map(base).unwrap_or("other structures"), base(own));
+    if (theirs.unwrap_or(0) | own) & STRUCTURES_CITY_BITS == 0 {
+        return first;
+    }
+    let city = |code: u8| city_landmark_switches(code).unwrap_or_else(|| "no --city-landmarks".to_string());
+    format!(
+        "{first}; its city landmarks are {}, this client's {} (start both with the same --city-landmarks, --no-harbour-bridge, --no-viaducts and --no-quay-edge)",
+        theirs.map(city).unwrap_or_else(|| "other ones".to_string()),
+        city(own)
+    )
+}
 /// Datagram payload limit (stays under a 1280-byte IPv6 minimum MTU with headers).
 pub const MTU: usize = 1200;
 /// The handshake requests are padded to this many bytes.

@@ -368,7 +368,7 @@ fn run(inner: Arc<Mutex<Inner>>, link: Arc<Link>, stop: Arc<AtomicBool>, cfg: Cl
             Phase::Connecting | Phase::Reconnecting => {
                 if g.last_hello.is_none_or(|t| now - t > Duration::from_millis(100)) {
                     g.last_hello = Some(now);
-                    let hello = Hello { client_salt: g.client_salt, version: proto::PROTOCOL_VERSION, ground: proto::ground_scale_ppm(), structures: proto::structures_code(cfg.structures), city: cfg.city.clone(), token: cfg.token.clone(), spawn: cfg.spawn, resume: g.resume, server_salt: 0, cookie: 0 };
+                    let hello = Hello { client_salt: g.client_salt, version: proto::PROTOCOL_VERSION, ground: proto::ground_scale_ppm(), structures: proto::world_structures_code(cfg.structures), city: cfg.city.clone(), token: cfg.token.clone(), spawn: cfg.spawn, resume: g.resume, server_salt: 0, cookie: 0 };
                     let mut out = Vec::with_capacity(proto::REQUEST_PAD);
                     match &g.challenge {
                         Some(c) => {
@@ -452,11 +452,7 @@ fn handle(inner: &Arc<Mutex<Inner>>, _link: &Link, cfg: &ClientConfig, data: &[u
                         eprintln!("net: the server refused this client: its world is {theirs}, this client's city \"{}\" (start both with the same --city)", cfg.city);
                     }
                     if reason == DenyReason::Structures as u8 {
-                        let theirs = r.u8().map(proto::structures_switches).unwrap_or("other structures");
-                        eprintln!(
-                            "net: the server refused this client: its world runs with {theirs}, this client with {} (start both with the same --structures and --tunnels)",
-                            proto::structures_switches(proto::structures_code(cfg.structures))
-                        );
+                        eprintln!("net: the server refused this client: {}", proto::structures_refusal(r.u8().ok(), proto::world_structures_code(cfg.structures)));
                     }
                 }
             }
