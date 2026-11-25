@@ -78,6 +78,27 @@ pub struct SimRoad {
     pub points: Vec<[f64; 2]>,
 }
 
+/// The OpenStreetMap way a road record of a city file was cut from, by the
+/// record's `id`. A city builder that cuts a way at its extent keeps the way
+/// id on the first piece and names each further piece `<way id>-p<n>`
+/// (`scripts/world-data/eo_citydata/cityfile.py`, n from 2), so several
+/// records can share one way: this is the id without that piece suffix, and
+/// the id itself for a record that has none (every record of San
+/// Francisco's file).
+pub fn way_of_road_id(id: &str) -> &str {
+    match id.rsplit_once("-p") {
+        Some((way, n)) if !way.is_empty() && !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => way,
+        _ => id,
+    }
+}
+
+impl SimRoad {
+    /// The way this record is a piece of ([`way_of_road_id`]).
+    pub fn way_id(&self) -> &str {
+        way_of_road_id(&self.id)
+    }
+}
+
 pub struct SimSource {
     pub roads: Vec<SimRoad>,
     /// Surveyed traffic signal positions, world metres.

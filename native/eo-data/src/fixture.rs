@@ -92,32 +92,77 @@ pub fn write(repo_root: &Path, id: &str, road_surface_lift_m: Option<f64>) -> Re
 /// streets, then the five avenues).
 pub fn vehicle_way_ids() -> Vec<String> {
     let (json, summary) = city_json(None);
-    let ids: Vec<String> = json["roads"].as_array().into_iter().flatten().filter(|r| crate::standards::is_vehicle_way(r["highway"].as_str().unwrap_or_default())).map(|r| r["id"].to_string()).collect();
+    let ids: Vec<String> = json["roads"].as_array().into_iter().flatten().filter(|r| crate::standards::is_vehicle_way(r["highway"].as_str().unwrap_or_default())).map(|r| id_text(&r["id"])).collect();
     debug_assert_eq!(ids.len(), summary.vehicle_ways);
     ids
 }
 
+/// A record's `id` as text: a number's digits, a string's own text (never
+/// its JSON quotes).
+fn id_text(id: &serde_json::Value) -> String {
+    id.as_str().map(str::to_string).unwrap_or_else(|| id.to_string())
+}
+
+/// Write `json` as the city file of the city `id` under `repo_root`, with
+/// the fixture's elevation beside it: for a test that needs a city file
+/// [`city_json`] does not write as it stands (it changes the value first).
+pub fn write_city(repo_root: &Path, id: &str, json: &serde_json::Value) -> Result<()> {
+    let city = crate::CityId::parse(id)?;
+    let dir = city.data_dir(repo_root);
+    std::fs::create_dir_all(&dir).with_context(|| format!("creating {}", dir.display()))?;
+    write_gz(&city.file(repo_root, "city.json.gz"), json.to_string().as_bytes())?;
+    write_gz(&city.file(repo_root, "elevation.bin.gz"), &elevation_bytes())
+}
+
+/// [`city_json`] with one vehicle way cut in two the way a city builder cuts
+/// a way at its extent: the way `way` keeps its id and its first `keep`
+/// edges, and a second record `<way>-p2` (same tags, `way` set to the way
+/// id) holds the rest, starting on the vertex the first ends on. Returns the
+/// value and the second record's id.
+pub fn city_json_with_cut_way(way: &str, keep: usize) -> Result<(serde_json::Value, String)> {
+    let (mut json, _) = city_json(None);
+    let roads = json["roads"].as_array_mut().context("the fixture has roads")?;
+    let at = roads.iter().position(|r| id_text(&r["id"]) == way).with_context(|| format!("the fixture has no road {way}"))?;
+    let points: Vec<serde_json::Value> = roads[at]["points"].as_array().cloned().unwrap_or_default();
+    let cut = 2 * keep;
+    anyhow::ensure!(keep >= 1 && cut + 2 < points.len(), "road {way} has {} edges: it cannot keep {keep} and leave one", points.len() / 2 - 1);
+    let piece = format!("{way}-p2");
+    let mut second = roads[at].clone();
+    second["way"] = roads[at]["id"].clone();
+    second["id"] = serde_json::Value::String(piece.clone());
+    second["points"] = serde_json::Value::Array(points[cut..].to_vec());
+    roads[at]["points"] = serde_json::Value::Array(points[..cut + 2].to_vec());
+    roads.insert(at + 1, second);
+    json["meta"]["counts"]["roads"] = serde_json::json!(roads.len());
+    Ok((json, piece))
+}
+
 /// Write a drawn-street contract for the fixture city `id` at
-/// `public/data/<id>/<id>-<kind>` that draws the ways `ways` (ids of the
-/// city file's roads) and no other: one segment for every edge of each way,
-/// its end points the way's own vertices, with the way's name and class and
-/// `sid` `<id>-street-<way id>`. It carries no cross-section at all (no
-/// width, lane, footway or parking value: a test of who loads which file
-/// needs none, and none is invented here), so it is a file to load and to
-/// key by, not one to build a street surface from. Returns the file.
+/// `public/data/<id>/<id>-<kind>` that draws the road records `ways` (ids of
+/// the roads of the city file already written under `repo_root`) and no
+/// other: one segment for every edge of each record, its end points the
+/// record's own vertices, with its name and class and `sid`
+/// `<id>-street-<way id>`, the way id being the record's own way
+/// (`sim_source::way_of_road_id`: a piece `<way id>-p<n>` names the way it
+/// was cut from, as a contract builder writes it). It carries no
+/// cross-section at all (no width, lane, footway or parking value: a test
+/// of who loads which file needs none, and none is invented here), so it is
+/// a file to load and to key by, not one to build a street surface from.
+/// Returns the file.
 pub fn write_street_contract(repo_root: &Path, id: &str, kind: &str, ways: &[&str]) -> Result<std::path::PathBuf> {
     use serde_json::json;
     let city = crate::CityId::parse(id)?;
-    let (source, _) = city_json(None);
+    let source: serde_json::Value = crate::parse_json(&city.file(repo_root, "city.json.gz"))?;
     let mut segments = vec![];
     for r in source["roads"].as_array().into_iter().flatten() {
-        let way = r["id"].to_string();
-        if !ways.contains(&way.as_str()) {
+        let record = id_text(&r["id"]);
+        if !ways.contains(&record.as_str()) {
             continue;
         }
+        let way = crate::sim_source::way_of_road_id(&record);
         let p: Vec<f64> = r["points"].as_array().into_iter().flatten().filter_map(|v| v.as_f64()).collect();
         for (k, e) in p.windows(4).step_by(2).enumerate() {
-            segments.push(json!({ "k": format!("{id}-street-{way}:{k}"), "id": format!("{id}-seg-{}", segments.len()), "n": r["name"], "sid": format!("{id}-street-{way}"), "hw": r["highway"], "p": e }));
+            segments.push(json!({ "k": format!("{id}-street-{record}:{k}"), "id": format!("{id}-seg-{}", segments.len()), "n": r["name"], "sid": format!("{id}-street-{way}"), "hw": r["highway"], "p": e }));
         }
     }
     let path = city.file(repo_root, kind);
