@@ -5,9 +5,9 @@
 //! builds, and nothing in it meets a table compiled for San Francisco.
 //!
 //! Its own test binary: the city is one per process, and `EO_CITY` is set
-//! once before anything reads it. Sydney's definition does not name the file
-//! yet (`city::street_contract` is None for Sydney), so this is the file by
-//! path, as a tool loads it. It loads and plans; it draws nothing and says
+//! once before anything reads it. The file is read by its path, as a tool
+//! loads it; it is the one Sydney's definition names
+//! (`city::street_contract`). It loads and plans; it draws nothing and says
 //! nothing about how a street looks. The counts printed are the loader
 //! check's (`examples/street_contract_check.rs`).
 //!
