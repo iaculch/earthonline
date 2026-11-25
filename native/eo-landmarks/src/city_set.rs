@@ -11,21 +11,339 @@
 //! pack, with a landmarks file and with the opt-in on, so a city with the
 //! pack never reaches this file.
 //!
-//! This is the seam alone: no generator has landed, the file is not read,
-//! the set is empty and no record is claimed, so a run with the opt-in on
-//! draws and collides exactly as one without it.
+//! What is built: the harbour bridge (`arch_bridge.rs`), from the file's
+//! `bridge` alone. The viaducts, the Opera House and the quay edge are not
+//! built yet; their parts of the file are kept as read.
+//!
+//! No dimension is typed here or in `arch_bridge.rs`: every length is a
+//! figure of the file, a value of the street-standards table read through
+//! `eo_data::CaStandards`, or the ground the caller hands in. A test
+//! (`tests/city_bridge_source.rs`) holds both files to that: no float
+//! literal, and no integer but a structural one.
 
 use crate::LandmarkSet;
-use anyhow::Result;
+use crate::features::{self, CityFeature};
+use anyhow::{Context, Result, bail};
+use serde::Deserialize;
+use serde_json::Value;
+use std::io::Read;
 
-/// The city's set: empty until its generators land (the landmarks file is
-/// not read yet, so a city whose file is not built loads as before).
-pub fn build(_paths: &eo_data::DataPaths, _height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), _ca: &eo_data::CaStandards) -> Result<LandmarkSet> {
-    Ok(LandmarkSet::default())
+/// The version of the landmarks file this reader takes.
+pub const VERSION: &str = "eo-city-landmarks-v1";
+
+/// A city's landmarks file. Its heights are metres above the elevation
+/// grid's datum, not the game's y ([`CityLandmarks::datum_shift`]).
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct CityLandmarks {
+    pub version: String,
+    pub city: String,
+    /// Every point whose ground height feeds a figure of the file.
+    pub grid_samples: GridSamples,
+    pub bridge: Option<Bridge>,
+    /// Not read yet (the Opera House's generator).
+    #[serde(default)]
+    pub opera_house: Value,
+    /// Not read yet (the quay edge's generator).
+    #[serde(default)]
+    pub quay: Value,
+    /// Not read yet (the viaducts' clearance floor).
+    #[serde(default)]
+    pub station_floor: Value,
+}
+
+/// `[x, z, metres above the grid's datum]`, the elevation grid sampled at the written point.
+#[derive(Deserialize, Debug, Clone)]
+pub struct GridSamples {
+    pub points: Vec<[f64; 3]>,
+}
+
+/// The file's `bridge`: an arch bridge between two pylons. Its heights are
+/// metres above the elevation grid's datum as read, and the game's y after
+/// [`Bridge::lifted`].
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Bridge {
+    pub name: String,
+    pub axis: Axis,
+    pub outlines: Vec<Outline>,
+    pub pylons: Pylons,
+    pub carried: Vec<Carried>,
+    pub deck: Deck,
+    pub arch: Arch,
+    pub approach_piers: ApproachPiers,
+}
+
+/// Stations along the axis are metres from `origin` along `direction`.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Axis {
+    pub origin: [f64; 2],
+    pub direction: [f64; 2],
+    pub pylon_lines: [f64; 2],
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct Outline {
+    pub id: String,
+    pub role: String,
+    /// Flat `[x, z, ...]`.
+    pub ring: Vec<f64>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Pylons {
+    pub towers: Vec<Tower>,
+    pub bases: Vec<Base>,
+    pub parts_accounted: usize,
+}
+
+/// A tower part: a prism on `ring` from `bottom` to `top`.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Tower {
+    pub id: String,
+    pub of: String,
+    pub ring: Vec<f64>,
+    pub bottom: f64,
+    pub top: f64,
+}
+
+/// A base part: the mapped ring less the corridor of what the bridge carries.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Base {
+    pub id: String,
+    pub of: String,
+    pub rings: Vec<Vec<f64>>,
+    pub mapped_ring: Vec<f64>,
+    pub corridor: Corridor,
+    pub bottom: f64,
+    pub top: f64,
+}
+
+/// Offsets across the axis, metres.
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub struct Corridor {
+    pub from: f64,
+    pub to: f64,
+}
+
+/// A way the bridge carries.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Carried {
+    pub id: String,
+    pub kind: String,
+    #[serde(default)]
+    pub lanes: Option<u32>,
+    pub width: f64,
+    pub polylines: Vec<Vec<f64>>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Deck {
+    pub barrier: Barrier,
+    /// Flat `[x, z, ...]`; `stations` are metres along it.
+    pub centreline: Vec<f64>,
+    pub depth: Depth,
+    pub road_lift: f64,
+    pub stations: Vec<f64>,
+    pub top: Vec<f64>,
+    /// Stretches (stations) with no soffit and no pier in the file.
+    pub surface_strip: Vec<[f64; 2]>,
+    pub touch_down: Vec<TouchDown>,
+    pub length_m: f64,
+    pub profile_ways: Vec<String>,
+    pub over_the_grade_limit: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub struct Barrier {
+    pub height: f64,
+    pub width: f64,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy)]
+pub struct Depth {
+    pub value: f64,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct TouchDown {
+    pub at: [f64; 2],
+    pub deck_top: f64,
+    pub ground: f64,
+    pub end: String,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Arch {
+    /// Three `[axis station, height]` points each: a parabola through them.
+    pub top_chord: Vec<[f64; 2]>,
+    pub lower_chord: Vec<[f64; 2]>,
+    pub member_width: f64,
+    pub panel_points: Vec<PanelPoint>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelPoint {
+    pub at: [f64; 2],
+    /// Axis station.
+    pub s: f64,
+    pub chord: f64,
+    pub deck_top: f64,
+    /// `hanger` (the chord above the deck) or `post` (below it).
+    pub member: String,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct ApproachPiers {
+    pub piers: Vec<Pier>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Pier {
+    pub at: [f64; 2],
+    /// Station along the deck's centreline.
+    pub s: f64,
+    pub deck_top: f64,
+    pub ground: f64,
+}
+
+/// The city's landmarks file, read and checked for its version.
+pub fn load(paths: &eo_data::DataPaths) -> Result<CityLandmarks> {
+    let kind = paths.city.landmarks_file().with_context(|| format!("city {} names no landmarks file", paths.city))?;
+    let path = paths.city_file(kind);
+    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+    let mut text = String::new();
+    flate2::read::GzDecoder::new(bytes.as_slice()).read_to_string(&mut text).with_context(|| format!("{}: not gzip", path.display()))?;
+    let file: CityLandmarks = serde_json::from_str(&text).with_context(|| format!("{}: not a landmarks file", path.display()))?;
+    if file.version != VERSION {
+        bail!("{}: version {} (this build reads {VERSION})", path.display(), file.version);
+    }
+    if file.city != paths.city.as_str() {
+        bail!("{}: written for city {}", path.display(), file.city);
+    }
+    Ok(file)
+}
+
+impl CityLandmarks {
+    /// What turns a height of the file (metres above the grid's datum) into
+    /// the game's y on the ground `height_at`: that ground at the file's own
+    /// sample points less the heights listed for them. The file is built on
+    /// one grid; on any other ground (another grid, other heights) the
+    /// samples disagree by more than a centimetre and this is an error, not
+    /// a bridge standing on the wrong ground.
+    pub fn datum_shift(&self, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<f64> {
+        let mut shift: Option<f64> = None;
+        for p in &self.grid_samples.points {
+            let Some(g) = height_at(p[0], p[1]) else { bail!("the landmarks file's sample point ({}, {}) is off the ground it is built on", p[0], p[1]) };
+            let d = g - p[2];
+            let first = *shift.get_or_insert(d);
+            if (d - first).abs() * f64::from(100u8) > f64::from(1u8) {
+                bail!("the ground at ({}, {}) is {d:.3} m over the landmarks file's sample, {first:.3} m at its first: not the grid the file was built on", p[0], p[1]);
+            }
+        }
+        shift.context("the landmarks file lists no ground sample")
+    }
+
+    /// The file's bridge in the game's y on the ground `height_at` ([`CityLandmarks::datum_shift`]).
+    pub fn bridge_on(&self, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<Option<Bridge>> {
+        let Some(b) = &self.bridge else { return Ok(None) };
+        Ok(Some(b.lifted(self.datum_shift(height_at)?)))
+    }
+}
+
+impl Bridge {
+    /// The bridge with every height raised by `dy`.
+    pub fn lifted(&self, dy: f64) -> Bridge {
+        let mut b = self.clone();
+        for t in &mut b.pylons.towers {
+            t.bottom += dy;
+            t.top += dy;
+        }
+        for x in &mut b.pylons.bases {
+            x.bottom += dy;
+            x.top += dy;
+        }
+        for y in &mut b.deck.top {
+            *y += dy;
+        }
+        for t in &mut b.deck.touch_down {
+            t.deck_top += dy;
+            t.ground += dy;
+        }
+        for p in b.arch.top_chord.iter_mut().chain(&mut b.arch.lower_chord) {
+            p[1] += dy;
+        }
+        for p in &mut b.arch.panel_points {
+            p.chord += dy;
+            p.deck_top += dy;
+        }
+        for p in &mut b.approach_piers.piers {
+            p.deck_top += dy;
+            p.ground += dy;
+        }
+        b
+    }
+}
+
+/// The table values the bridge reads beside the file's own figures.
+#[derive(Clone, Copy, Debug)]
+pub struct BridgeStandards {
+    /// The deck's lines ('line-width-state-highway', 'broken-line-pattern-ge45mph').
+    pub deck: crate::suspension::DeckStandards,
+    /// 'travel-lane-width-state-highway-min': the spacing of the deck's
+    /// cross-sections and of the chords' segments (one lane).
+    pub lane_w: f64,
+}
+
+impl BridgeStandards {
+    pub fn load(ca: &eo_data::CaStandards) -> Result<Self> {
+        Ok(Self { deck: crate::suspension::DeckStandards::load(ca)?, lane_w: ca.metric("travel-lane-width-state-highway-min")? })
+    }
+}
+
+/// The city's set: its harbour bridge (`--no-harbour-bridge` leaves it
+/// out), on the ground `height_at`. One line says what was built.
+pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<LandmarkSet> {
+    let mut set = LandmarkSet::default();
+    if !features::city_feature_in(&paths.city, CityFeature::HarbourBridge) {
+        return Ok(set);
+    }
+    let t0 = std::time::Instant::now();
+    let file = load(paths)?;
+    let Some(bridge) = file.bridge_on(height_at)? else {
+        eprintln!("landmarks: {} has no bridge in its landmarks file: none built", paths.city);
+        return Ok(set);
+    };
+    let std = BridgeStandards::load(ca)?;
+    let (landmark, report) = crate::arch_bridge::landmark(&bridge, height_at, &std)?;
+    eprintln!("landmarks: {}: {}", bridge.name, report.line());
+    set.landmarks.push(landmark);
+    set.build_ms = t0.elapsed().as_secs_f64() * f64::from(1000u16);
+    Ok(set)
+}
+
+/// What the city's set adds to the collision world beside its decks: the
+/// bridge's pylon towers and bases as walls, by part name. Empty with the
+/// bridge off. The same on a server and every client: it is the file and
+/// the elevation grid alone.
+pub fn guards(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<Vec<crate::arch_bridge::Guard>> {
+    if !features::city_feature_in(&paths.city, CityFeature::HarbourBridge) {
+        return Ok(vec![]);
+    }
+    Ok(load(paths)?.bridge_on(height_at)?.map(|b| crate::arch_bridge::guards(&b, height_at)).unwrap_or_default())
 }
 
 /// The building records the city's set draws in place of their kit block,
-/// by record id: none until a generator replaces one.
+/// by record id: none. The bridge's pylon outlines are not building records
+/// of the city file (`nonBuildingOutlines`), so the bridge takes no record.
 pub fn claimed_records() -> std::collections::HashSet<String> {
     Default::default()
 }

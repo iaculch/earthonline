@@ -16,8 +16,9 @@
 
 pub mod access;
 pub mod access_sky;
+pub mod arch_bridge; // an arch bridge between two pylons from a city's landmarks file (Sydney's harbour bridge)
 pub mod bay_bridge;
-pub mod city_set; // a city's landmark set from its own data file (`--city-landmarks`; empty until its generators land)
+pub mod city_set; // a city's landmark set from its own data file (`--city-landmarks`): its harbour bridge
 pub mod data;
 pub mod features;
 pub mod flora2; // the second flora pass: the Battery Spencer knoll's bare chert, the Baker bluff's serpentinite rock and boulders
