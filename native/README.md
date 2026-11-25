@@ -1111,7 +1111,11 @@ every vehicle way the contract does not draw
 signal junctions, a server and `sim_bench`): once a street world exists no
 ribbon is drawn for a way without a segment, so a lane there would run
 over bare ground. A way's segments name it in `sid`, `<prefix>-<way id>`
-(`eo_data::street_contract`). With `--no-streets` the ribbons are back and
+(`eo_data::street_contract`), the OpenStreetMap way id. A city file can
+hold one way as several road records (Sydney's builder names the further
+pieces of a way cut at the extent `<way id>-p<n>`): a record belongs to
+the way `eo_data::sim_source::way_of_road_id` gives for its id, and every
+record of a drawn way keeps its traffic. With `--no-streets` the ribbons are back and
 every way keeps its traffic. San Francisco and a city without a contract
 are not touched, and no file is read for them.
 
