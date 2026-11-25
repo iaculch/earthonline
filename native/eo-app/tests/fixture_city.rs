@@ -485,7 +485,7 @@ fn the_citys_own_bench_paths_run_and_the_report_names_the_city() {
         assert!(o.contains(&format!("[{path}] 8 frames after 2 warm-up")), "{path}:\n{o}\n{e}");
     }
     assert!(!e.contains("has no shore_walk path"), "{e}");
-    assert!(e.contains("; then the city's own night_street_walk, extent_overview, shore_walk where its data gives them"), "{e}");
+    assert!(e.contains("; then the city's own night_street_walk, extent_overview, shore_walk, route_walk, night_route_walk where its data gives them"), "{e}");
     assert!(o.contains("budget check: not run (none of [\"street_walk\", \"elevated_sweep\"] ran)"), "{o}");
     assert!(!o.contains("authored_street") && !o.contains("kit_street") && !o.contains("sidewalk_walk"), "a San Francisco path is named:\n{o}");
     let reports: Vec<PathBuf> = files_under(&out_dir).into_iter().filter(|p| p.extension().is_some_and(|x| x == "json")).collect();

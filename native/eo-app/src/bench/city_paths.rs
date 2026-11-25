@@ -11,12 +11,18 @@
 //! * `shore_walk`: along the shore nearest the spawn, read from the shore
 //!   field (eo-water), looking out over the water. A city with no water
 //!   data, or no shore within the field, has no such path: `shore_segment`
-//!   returns the line that says why and `super::run` says it once.
+//!   returns the line that says why and `super::run` says it once;
+//! * `route_walk` and `night_route_walk`: a walk along the longest stretch
+//!   of the city's tracked walk route (`native/shots/<city>-walk.json`,
+//!   `eo_player::walk_route`) whose waypoints claim a drawn footway, the eye
+//!   over the drawn surface, by day and under the night. A city with no
+//!   tracked route has neither and nothing is said (as a city with no
+//!   extent has no overview).
 //!
 //! San Francisco never reaches this file: its paths are its named places
 //! (`super::segments`), under their own names, budgets and thresholds.
 
-use super::{EYE_HEIGHT_M, Segment, yaw_of};
+use super::{EYE_HEIGHT_M, Segment, WALK_M_PER_FRAME, yaw_of};
 use crate::World;
 use eo_render::camera::{Camera, GAME_FOV_Y_DEG};
 use glam::{DVec2, Vec3};
@@ -27,8 +33,11 @@ pub const NIGHT_STREET_WALK: &str = "night_street_walk";
 pub const EXTENT_OVERVIEW: &str = "extent_overview";
 /// The walk along the shore nearest the spawn.
 pub const SHORE_WALK: &str = "shore_walk";
+/// The walk along the footway stretch of the city's tracked walk route, and the same under the night.
+pub const ROUTE_WALK: &str = "route_walk";
+pub const NIGHT_ROUTE_WALK: &str = "night_route_walk";
 /// The names above, in the order `city_segments` adds them.
-pub const NAMES: [&str; 3] = [NIGHT_STREET_WALK, EXTENT_OVERVIEW, SHORE_WALK];
+pub const NAMES: [&str; 5] = [NIGHT_STREET_WALK, EXTENT_OVERVIEW, SHORE_WALK, ROUTE_WALK, NIGHT_ROUTE_WALK];
 
 /// Pitch of the overview: almost straight down (San Francisco's `city_overview` uses the same).
 const OVERVIEW_PITCH_RAD: f32 = -1.45;
@@ -227,6 +236,87 @@ pub fn shore_segment(world: &World, spawn: [f32; 2], frames: usize, aspect: f32,
     })
 }
 
+/// Why a city with a tracked walk route has no `route_walk`, in one line.
+pub fn no_route_line(city: &eo_data::CityId, why: &str) -> String {
+    format!("bench: city {city} has no {ROUTE_WALK} path: {why}")
+}
+
+/// The point `s` metres along `path` (held at its end) and the unit direction there.
+pub fn along_path(path: &[[f64; 2]], s: f64) -> ([f64; 2], [f64; 2]) {
+    let mut left = s.max(0.0);
+    let mut dir = [0.0, -1.0];
+    for w in path.windows(2) {
+        let (dx, dz) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+        let l = dx.hypot(dz);
+        if l == 0.0 {
+            continue;
+        }
+        dir = [dx / l, dz / l];
+        if left <= l {
+            return ([w[0][0] + dir[0] * left, w[0][1] + dir[1] * left], dir);
+        }
+        left -= l;
+    }
+    (*path.last().unwrap_or(&[0.0, 0.0]), dir)
+}
+
+/// `route_walk` (`name` is `ROUTE_WALK`) or `night_route_walk`: the walk of
+/// `street_walk` (1.4 m/s at a nominal 60 fps, the view turning once) along
+/// the longest stretch of the tracked route whose waypoints claim a
+/// footway. The eye is `EYE_HEIGHT_M` over the drawn surface under it where
+/// the run has a street world and one is drawn there (over the last drawn
+/// height across a gap of the surface), else over the terrain, so a run
+/// with `--no-streets` stands at the same places on the terrain. None
+/// where no two waypoints in a row claim a footway.
+pub fn route_segment(world: &World, route: &eo_player::walk_route::WalkRouteFile, name: &'static str, frames: usize, aspect: f32, far: f32) -> Option<Segment> {
+    let run = route.longest_footway_run()?;
+    let length = eo_player::routes::polyline_length(&run);
+    let street = world.street.as_ref().map(|s| s.world.clone());
+    let mut held: Option<f64> = None;
+    let mut gaps = 0usize;
+    let samples: Vec<(Vec3, f32)> = (0..=1024)
+        .map(|i| {
+            let (p, d) = along_path(&run, WALK_M_PER_FRAME as f64 * i as f64);
+            let y = match &street {
+                Some(s) => match s.paved_at(p[0], p[1]) {
+                    Some(y) => {
+                        held = Some(y);
+                        y
+                    }
+                    None => {
+                        gaps += 1;
+                        held.unwrap_or_else(|| world.elevation.ground(p[0], p[1]))
+                    }
+                },
+                None => world.elevation.ground(p[0], p[1]),
+            };
+            (Vec3::new(p[0] as f32, y as f32 + EYE_HEIGHT_M, p[1] as f32), yaw_of(Vec3::new(d[0] as f32, 0.0, d[1] as f32)))
+        })
+        .collect();
+    let night = if name == NIGHT_ROUTE_WALK { "(sky) 21 h, clear -- " } else { "" };
+    Some(Segment {
+        name,
+        description: format!(
+            "{night}eye {EYE_HEIGHT_M} m above {} along the tracked walk route {} ({}): its longest stretch of footway waypoints, {length:.0} m from ({:.0}, {:.0}), walking 1.4 m/s (per frame at a nominal 60 fps) while the view turns one full 360 degrees over the segment",
+            match &street {
+                Some(_) => format!("the drawn street surface ({gaps} of {} camera places have none under them and keep the last drawn height)", samples.len()),
+                None => "the terrain (no street world)".to_string(),
+            },
+            route.name,
+            route.street,
+            run[0][0],
+            run[0][1]
+        ),
+        camera: Box::new(move |i, n| {
+            let (eye, yaw) = samples[i.min(1024)];
+            Camera { far, ..Camera::new(eye, yaw + std::f32::consts::TAU * i as f32 / n as f32, 0.0, aspect) }
+        }),
+        frames,
+        paced: false,
+        streams: false,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -284,6 +374,18 @@ mod tests {
         }
         // 160 m of a circle of radius 194 m, all one way.
         assert!((turned.abs() - 160.0 / 194.0).abs() < 0.01, "{turned}");
+    }
+
+    /// A path is followed by arc length, corner and all, and held at its end.
+    #[test]
+    fn a_path_is_followed_by_arc_length_and_held_at_its_end() {
+        let path = [[0.0, 0.0], [0.0, -10.0], [5.0, -10.0]];
+        assert_eq!(along_path(&path, 0.0), ([0.0, 0.0], [0.0, -1.0]));
+        assert_eq!(along_path(&path, 4.0), ([0.0, -4.0], [0.0, -1.0]));
+        assert_eq!(along_path(&path, 12.0), ([2.0, -10.0], [1.0, 0.0]));
+        assert_eq!(along_path(&path, 99.0), ([5.0, -10.0], [1.0, 0.0]));
+        let city = eo_data::CityId::parse(eo_data::city::SYDNEY).unwrap();
+        assert_eq!(no_route_line(&city, "no two waypoints in a row claim a footway"), "bench: city sydney has no route_walk path: no two waypoints in a row claim a footway");
     }
 
     /// No shore within reach (all land, or a flat field): no path, and the

@@ -229,6 +229,20 @@ fn with<'a>(a: &[&'a str], b: &[&'a str]) -> Vec<&'a str> {
     a.iter().chain(b).copied().collect()
 }
 
+/// The bench paths of a city without named places, in the order they run:
+/// the two standard paths, the paths found from its data, the walk along
+/// its tracked walk route by day and at night where it has one (Sydney:
+/// `native/shots/sydney-walk.json`; the fixture has none), then the rain
+/// and fog variants.
+fn paths_of(city: &str) -> Vec<&'static str> {
+    let mut paths = vec!["street_walk", "elevated_sweep", "night_street_walk", "extent_overview", "shore_walk"];
+    if city == SYDNEY {
+        paths.extend(["route_walk", "night_route_walk"]);
+    }
+    paths.extend(["rain_street_walk", "fog_elevated_sweep"]);
+    paths
+}
+
 /// `--bench`, short, with no budget switch: every path the city has runs
 /// its frames and the report names the city and those paths. It asserts no
 /// frame time.
@@ -239,8 +253,8 @@ fn the_bench_runs_every_path_the_city_has() {
         let mut said = WORLD_AND_SIM.to_vec();
         said.push(Said::BenchPaths);
         let files = r.check("--bench", 0, &said);
-        let paths = ["street_walk", "elevated_sweep", "night_street_walk", "extent_overview", "shore_walk", "rain_street_walk", "fog_elevated_sweep"];
-        for p in paths {
+        let paths = paths_of(city);
+        for p in &paths {
             assert!(r.stdout.contains(&format!("[{p}] 8 frames after 2 warm-up")), "{city}: {p} did not run:\n{}", r.text());
         }
         assert_eq!(files.len(), 1, "{city}: {files:?}");
@@ -259,7 +273,7 @@ fn a_san_francisco_bench_path_is_a_clean_error() {
     for city in [SYDNEY, FIXTURE] {
         let r = boot(city, "segments", &with(&["--bench", "--frames", "8", "--warmup", "2", "--segments", "golden_gate"], SMALL));
         let files = r.check("--bench --segments golden_gate", 1, WORLD);
-        assert_eq!(r.error(), format!("Error: bench: city {city} has no bench path named golden_gate (--segments); its paths are street_walk, elevated_sweep, night_street_walk, extent_overview, shore_walk, rain_street_walk, fog_elevated_sweep"));
+        assert_eq!(r.error(), format!("Error: bench: city {city} has no bench path named golden_gate (--segments); its paths are {}", paths_of(city).join(", ")));
         assert!(!r.stderr.contains(&Said::BenchPaths.line(city)), "no path ran:\n{}", r.stderr);
         assert_eq!(files, Vec::<String>::new());
         r.done();
@@ -276,6 +290,24 @@ fn the_play_bench_walks_and_drives_or_says_the_city_has_no_route() {
     let files = r.check("--bench --play --no-render", 0, WORLD);
     assert_eq!(files, ["play.json"]);
     assert!(r.stdout.contains("[walk_player] 300 frames") && r.stdout.contains("[drive_player] 300 frames"), "{}", r.text());
+    // the walk is Sydney's tracked route, and the report says what was under the feet by kind of surface;
+    // the drive is the route found from the data and carries no such key.
+    let play: serde_json::Value = serde_json::from_slice(&std::fs::read(r.out_dir.join("play.json")).unwrap()).unwrap();
+    let (walk, drive) = (&play["segments"][0], &play["segments"][1]);
+    assert_eq!((walk["name"].as_str(), drive["name"].as_str()), (Some("walk_player"), Some("drive_player")));
+    assert_eq!(walk["route"]["name"], "george-street-martin-place-to-circular-quay", "{walk}");
+    assert_eq!(walk["route"]["file"], "shots/sydney-walk.json");
+    assert_eq!(walk["route"]["street_world"], true);
+    let kinds = walk["route"]["surface_kinds_frames"].as_object().expect("the kinds of surface");
+    assert_eq!(kinds.values().map(|v| v.as_u64().unwrap()).sum::<u64>(), 300, "every frame has a kind: {kinds:?}");
+    for kind in ["footway", "verge", "pedestrian_street_surface", "vehicle_carriageway_in_crossing", "vehicle_carriageway_outside_crossing", "drawn_surface_not_stood_on", "terrain"] {
+        assert!(kinds.contains_key(kind), "{kind}: {kinds:?}");
+    }
+    // the first 300 frames are on the drawn stretch south of Martin Place: most stand on its footway.
+    assert!(kinds["footway"].as_u64().unwrap() > 150, "{kinds:?}");
+    assert!(walk["route"]["worst_height_step_m"].is_number() && walk["route"]["held_and_carried"].is_array() && !walk["route"]["undrawn_legs"].as_array().unwrap().is_empty(), "{walk}");
+    assert_eq!(walk["frames_feet_under_ground"], 0);
+    assert!(drive.get("route").is_none(), "{drive}");
     r.done();
 
     let r = boot(FIXTURE, "play", &["--bench", "--play", "--no-render", "--frames", "300"]);
@@ -307,7 +339,7 @@ fn the_interface_captures_and_its_bench_run() {
 }
 
 /// `--shots`: Sydney's tracked list (`native/shots/sydney.json`) gives a
-/// picture and a manifest for each of its thirteen poses, each manifest
+/// picture and a manifest for each of its twenty poses, each manifest
 /// naming the city's own projection; the fixture takes a list of two poses
 /// over its centre, written here.
 #[test]
@@ -317,7 +349,7 @@ fn the_shot_lists_render_and_their_manifests_name_the_city() {
     let pose = |name: &str, alt: f64, range: f64, tilt: f64| serde_json::json!({ "name": name, "geo": { "lat": lat, "lon": lon, "alt": alt, "range": range, "heading": 45.0, "tilt": tilt, "fov": 50.0 } });
     std::fs::write(&fixture_list, serde_json::json!([pose("01-above", 0.0, 600.0, 0.0), pose("02-along", 20.0, 80.0, 80.0)]).to_string()).unwrap();
     let sydney_list = workspace_root().join("native/shots/sydney.json");
-    for (city, list, shots) in [(SYDNEY, &sydney_list, 13), (FIXTURE, &fixture_list, 2)] {
+    for (city, list, shots) in [(SYDNEY, &sydney_list, 20), (FIXTURE, &fixture_list, 2)] {
         let r = boot(city, "shots", &with(&["--shots", list.to_str().unwrap()], SMALL));
         let files = r.check("--shots", 0, WORLD_AND_SIM);
         let (png, json): (Vec<&String>, Vec<&String>) = files.iter().partition(|f| f.ends_with(".png"));

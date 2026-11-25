@@ -1367,11 +1367,33 @@ mod tests {
             assert!(s.hour.is_some() && s.weather.is_some() && s.what.as_deref().is_some_and(|w| !w.is_empty()), "{}: a tracked shot names its hour, weather and view", s.name);
         }
         let names: Vec<&str> = specs.iter().map(|s| s.name.as_str()).collect();
-        for part in ["spawn-day", "spawn-night", "spawn-rain", "harbour", "dawes-point", "park", "edge-north", "edge-south", "edge-east", "edge-west"] {
+        for part in ["spawn-day", "spawn-night", "spawn-rain", "harbour", "dawes-point", "park", "edge-north", "edge-south", "edge-east", "edge-west", "walk-south-of-martin-place", "walk-martin-place", "walk-hunter-street", "walk-bond-bridge", "walk-alfred-street", "walk-alfred-street-night", "walk-quay"] {
             assert!(names.iter().any(|n| n.contains(part)), "no {part} shot in {names:?}");
         }
         let of = |part: &str| specs.iter().find(|s| s.name.contains(part)).unwrap();
         assert_eq!((of("spawn-night").hour, of("spawn-rain").weather), (Some(21.0), Some(Kind::Rain)));
+        // the walk shots stand on the tracked walk route: each camera is within a footway's reach of one of
+        // its waypoints (the middle of the widest footway the route's waypoints claim, from the route's own lines).
+        let route: Value = serde_json::from_str(&std::fs::read_to_string(root.join("native/shots/sydney-walk.json")).expect("native/shots/sydney-walk.json")).unwrap();
+        let waypoints: Vec<([f64; 2], [f64; 2])> = route["waypoints"].as_array().unwrap().iter().map(|w| ([w["x"].as_f64().unwrap(), w["z"].as_f64().unwrap()], [w["line"][0].as_f64().unwrap(), w["line"][1].as_f64().unwrap()])).collect();
+        let reach = waypoints.iter().map(|(p, l)| (p[0] - l[0]).hypot(p[1] - l[1])).fold(0.0, f64::max);
+        let near_route = |x: f64, z: f64| {
+            waypoints.windows(2).any(|w| {
+                let (a, b) = (w[0].0, w[1].0);
+                let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+                let t = (((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz).max(1e-9)).clamp(0.0, 1.0);
+                (x - a[0] - dx * t).hypot(z - a[1] - dz * t) <= reach
+            })
+        };
+        let walk_shots: Vec<_> = specs.iter().filter(|s| s.name.contains("-walk-")).collect();
+        assert_eq!(walk_shots.len(), 7, "{names:?}");
+        for s in walk_shots {
+            let Pose::Geo { lat, lon, alt, range, heading, tilt } = s.pose else { unreachable!() };
+            let (clat, clon, _) = look_at_camera(lat, lon, alt, range, heading, tilt);
+            let (x, z) = ((clon - meta.center.lon) * meta.projection.meters_per_degree_lon, -(clat - meta.center.lat) * meta.projection.meters_per_degree_lat);
+            assert!(near_route(x, z), "{}: the camera ({x:.1}, {z:.1}) is more than {reach:.2} m from the tracked walk route", s.name);
+        }
+        assert_eq!(of("walk-alfred-street-night").hour, Some(21.0));
         // each edge shot's target is on that edge of the extent.
         for (part, at) in [("edge-north", bbox.max_lat), ("edge-south", bbox.min_lat), ("edge-east", bbox.max_lon), ("edge-west", bbox.min_lon)] {
             let Pose::Geo { lat, lon, .. } = of(part).pose else { unreachable!() };

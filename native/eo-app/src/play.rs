@@ -476,6 +476,12 @@ fn settle(g: &Gpu, world: &World, models: &mut ModelRuntime, cam: &Camera, timeo
     Ok(t.elapsed().as_secs_f64() * 1e3)
 }
 
+/// The tracked walk: the feet stand on a drawn surface within this of it (the tolerance the player's
+/// tests hold a walker on a kerb to), and a walker that has not moved a metre in this many frames (5 s)
+/// is held: counted with its place and carried to the waypoint it was walking toward.
+const TRACKED_STAND_M: f64 = 0.03;
+const TRACKED_HELD_FRAMES: usize = 300;
+
 fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
     // the player steps on this thread: above normal, workers below.
     let raised = args.perf.thread_priority && eo_render::hitch::raise_render_thread();
@@ -485,6 +491,10 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
     let mut world = load_world(args)?;
     let t = Instant::now();
     let walk = routes::find_walk_route(&world.city, &world.elevation).ok_or_else(|| anyhow!("play bench: {}", routes::no_walk_route(&eo_data::city::name())))?;
+    // a city with a tracked walk route (`native/shots/<city>-walk.json`; San Francisco has none) walks that
+    // one, and says what is under the feet by kind of surface; the drive keeps the route found from the data.
+    let tracked = eo_player::walk_route::load(&world.paths.city.to_string())?;
+    let surface_kinds = tracked.as_ref().and(world.street.as_ref()).map(|s| eo_player::walk_route::SurfaceKinds::new(&s.world));
     let routes_ms = t.elapsed().as_secs_f64() * 1e3;
     eprintln!("play bench: data at {:.0} ms, routes {:.0} ms", process_start.elapsed().as_secs_f64() * 1e3, routes_ms);
     let aspect = args.width as f32 / args.height as f32;
@@ -534,12 +544,21 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
         const ACCESS_ENTER: usize = 1;
         const ACCESS_EXIT: usize = 240;
         const ACCESS_FRAMES: usize = 450;
-        let (path, steep_s) = uphill_route(&walk.path, &world.elevation);
-        // Start far enough before the steepest stretch that the path crosses
-        // several blocks on the level and then climbs it.
-        let lead = if driving { 500.0 } else { 450.0 };
-        let frames = opts.frames.unwrap_or(if access_path { ACCESS_FRAMES } else if driving { 3600 } else { 7200 });
-        let path = from_arc(&path, (steep_s - lead).max(0.0));
+        // the tracked route is walked from its first waypoint to its last, as written.
+        let on_tracked = tracked.as_ref().filter(|_| name == "walk_player");
+        // (the tracked route is longer than the 7200 frames San Francisco's walk runs carry a sprint: half as many again.)
+        let frames = opts.frames.unwrap_or(if access_path { ACCESS_FRAMES } else if driving { 3600 } else if on_tracked.is_some() { 10800 } else { 7200 });
+        let path = match on_tracked {
+            Some(route) => route.path(),
+            None => {
+                let (path, steep_s) = uphill_route(&walk.path, &world.elevation);
+                // Start far enough before the steepest stretch that the path crosses
+                // several blocks on the level and then climbs it.
+                let lead = if driving { 500.0 } else { 450.0 };
+                from_arc(&path, (steep_s - lead).max(0.0))
+            }
+        };
+        let route_intersections = on_tracked.map(|_| routes::intersections_on(&world.city, &path));
         let (mut cw, _door) = collision_world(&world, opts.collision_threads, args.landmark_access)?;
         let mut start = DVec3::new(path[0][0], world.elevation.ground(path[0][0], path[0][1]), path[0][1]);
         let t_spawn = Instant::now();
@@ -624,6 +643,13 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
         let mut under_ground = 0usize;
         let mut min_gap = f64::MAX;
         let mut four_wheels = 0usize;
+        // the tracked walk: what is under the feet by kind of surface, the largest change of the feet's height
+        // between two grounded frames, and where the walker was held for 5 s and carried to its next waypoint.
+        let mut kinds_seen = eo_player::walk_route::KindHistogram::default();
+        let mut last_grounded: Option<f64> = None;
+        let mut worst_height_step = 0.0f64;
+        let mut held: Vec<[f64; 3]> = vec![];
+        let mut last_progress = (0usize, start);
         let mut step_ms = Vec::with_capacity(frames);
         let mut camera_ms = Vec::with_capacity(frames);
         let mut subs: Vec<wgpu::SubmissionIndex> = vec![];
@@ -688,6 +714,31 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
             if i % 10 == 0 {
                 track.push(pos);
             }
+            if on_tracked.is_some() {
+                // after the timed step: none of this is in the player's time.
+                kinds_seen.add(match (&surface_kinds, &world.street) {
+                    (Some(k), Some(s)) => k.at(&s.world, pos.x, pos.y, pos.z, TRACKED_STAND_M),
+                    _ => eo_player::walk_route::SurfaceKind::Terrain,
+                });
+                if player.character.grounded {
+                    if let Some(y) = last_grounded {
+                        worst_height_step = worst_height_step.max((pos.y - y).abs());
+                    }
+                    last_grounded = Some(pos.y);
+                }
+                if (pos - last_progress.1).length() > 1.0 {
+                    last_progress = (i, pos);
+                } else if i - last_progress.0 > TRACKED_HELD_FRAMES && !walk_pilot.done() {
+                    held.push([pos.x, pos.y, pos.z]);
+                    let to = walk_pilot.waypoints[walk_pilot.next];
+                    let mut on = DVec3::new(to[0], cw.surface_y(to[0], to[1]), to[1]);
+                    cw.load_blocking(on, pworld::LOAD_RADIUS_M);
+                    on.y = cw.surface_y(on.x, on.z);
+                    player.character.teleport_feet(on);
+                    last_progress = (i, on);
+                    last_grounded = None;
+                }
+            }
             if let Some((ctx, renderer, color, tv, targets, models)) = &mut gpu_state {
                 let cam = if access_path { first.clone() } else { to_camera(&view, aspect, args.far) };
                 models.set_camera(cam.eye);
@@ -742,7 +793,7 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
         }
         let distance: f64 = track.windows(2).map(|w| (w[1] - w[0]).length()).sum();
         let climbed = track.iter().map(|p| p.y).fold(f64::MIN, f64::max) - track.iter().map(|p| p.y).fold(f64::MAX, f64::min);
-        let crossed = walk.intersections.iter().filter(|q| track.iter().any(|p| (p.x - q[0]).hypot(p.z - q[1]) < 10.0)).count();
+        let crossed = route_intersections.as_ref().unwrap_or(&walk.intersections).iter().filter(|q| track.iter().any(|p| (p.x - q[0]).hypot(p.z - q[1]) < 10.0)).count();
         // Steepest 20 m stretch actually travelled.
         let mut steepest: f64 = 0.0;
         for a in 0..track.len() {
@@ -810,7 +861,42 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
             camera_ms.get(worst).copied().unwrap_or(f64::NAN),
             eo_render::hitch::thread_priority(),
         );
+        if let Some(route) = on_tracked {
+            println!(
+                "  route: {} ({} waypoints, {:.0} m, {}); walked to waypoint {} of {}{}\n  under the feet, frames: {kinds_seen}{}\n  largest change of the feet's height between two grounded frames {worst_height_step:.3} m; held for 5 s and carried to the next waypoint {} times{}",
+                route.name,
+                route.waypoints.len(),
+                routes::polyline_length(&path),
+                eo_player::walk_route::tracked_file(&route.city).strip_prefix(eo_data::native_dir()).map(|p| p.display().to_string()).unwrap_or_default(),
+                walk_pilot.next.min(route.waypoints.len()),
+                route.waypoints.len(),
+                if walk_pilot.done() { "" } else { " (the frames ran out before its end)" },
+                if world.street.is_none() { " (no street world: every frame is the terrain)" } else { "" },
+                held.len(),
+                held.iter().map(|h| format!(" ({:.1}, {:.1})", h[0], h[2])).collect::<String>(),
+            );
+            let undrawn = route.undrawn_legs();
+            if !undrawn.is_empty() {
+                println!("  not drawn on the route: {}", undrawn.join("; "));
+            }
+        }
         verdicts.push((name, pass_med && pass_max));
+        let tracked_report = on_tracked.map(|route| {
+            json!({
+                "name": route.name,
+                "file": eo_player::walk_route::tracked_file(&route.city).strip_prefix(eo_data::native_dir()).map(|p| p.display().to_string()).unwrap_or_default(),
+                "waypoints": route.waypoints.len(),
+                "length_m": routes::polyline_length(&path),
+                "reached_waypoint": walk_pilot.next.min(route.waypoints.len()),
+                "finished": walk_pilot.done(),
+                "undrawn_legs": route.undrawn_legs(),
+                "street_world": world.street.is_some(),
+                "surface_kinds_frames": kinds_seen.to_json(),
+                "surface_kinds_definition": format!("frames by what the street world has under the feet: a kind is counted when the feet are within {TRACKED_STAND_M} m of the drawn surface there (footway: sidewalk, kerb top or kerb ramp; a carriageway is in a crossing inside a junction of the plan and its crossing bands), drawn_surface_not_stood_on when a drawn surface is under the feet and they are not on it, terrain when no drawn street is under them"),
+                "worst_height_step_m": worst_height_step,
+                "held_and_carried": held,
+            })
+        });
         reports.push(json!({
             "name": name,
             "frames": player_ms.len(),
@@ -840,6 +926,10 @@ fn bench(args: &Args, opts: &PlayOpts, process_start: Instant) -> Result<()> {
             "longest_step": { "frame": worst, "wall_ms": player_ms.get(worst), "ran_ms": player_ran.get(worst), "fixed_step_ms": step_ms.get(worst), "collision_pump_ms": pump_ms.get(worst), "camera_ms": camera_ms.get(worst) },
             "thread_priority": eo_render::hitch::thread_priority(),
         }));
+        // only a walk of a tracked route carries the key: San Francisco's report is what it was.
+        if let (Some(route), Some(report)) = (tracked_report, reports.last_mut()) {
+            report["route"] = route;
+        }
     }
     let dir = args.out_dir.clone().unwrap_or_else(|| std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../bench-out"));
     std::fs::create_dir_all(&dir)?;

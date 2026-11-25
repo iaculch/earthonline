@@ -280,8 +280,10 @@ pub(crate) fn spawn_heading(world: &World) -> Vec3 {
 /// map origin), the walk along the nearest road and the orbit round the
 /// spawn at San Francisco's radius and altitude; then the paths found from
 /// the city's data, under names San Francisco has none of (`city_paths`):
-/// the walk again at night, the view from above the file's extent, and the
-/// walk along the shore nearest the spawn where the shore field has one.
+/// the walk again at night, the view from above the file's extent, the
+/// walk along the shore nearest the spawn where the shore field has one,
+/// and the walk along the city's tracked walk route where it has one, by
+/// day and at night.
 /// The budget check enforces the first two (`CITY_STANDARD_SEGMENTS`). San
 /// Francisco's named paths (Folsom, Castro, Geary, the waterfront, the
 /// bridges) are skipped; `run` says so once (`no_named_paths_line`) when the
@@ -319,6 +321,26 @@ fn city_segments(world: &World, args: &Args, aspect: f32, far: f32) -> (Vec<Segm
     match city_paths::shore_segment(world, spawn(), frames, aspect, far) {
         Ok(seg) => segs.push(seg),
         Err(line) => left_out.push(line),
+    }
+    // the walk along the city's tracked route, by day and (as the other night paths, not under the
+    // occlusion check) under the night; a city with no tracked route has neither and says nothing.
+    match eo_player::walk_route::load(&world.paths.city.to_string()) {
+        Ok(Some(route)) => {
+            for name in [city_paths::ROUTE_WALK, city_paths::NIGHT_ROUTE_WALK] {
+                if name == city_paths::NIGHT_ROUTE_WALK && args.perf.occlusion_check {
+                    continue;
+                }
+                match city_paths::route_segment(world, &route, name, frames, aspect, far) {
+                    Some(seg) => segs.push(seg),
+                    None => {
+                        left_out.push(city_paths::no_route_line(&world.paths.city, "no two waypoints in a row of its tracked walk route claim a footway"));
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(None) => {}
+        Err(e) => left_out.push(city_paths::no_route_line(&world.paths.city, &format!("{e:#}"))),
     }
     (segs, left_out)
 }
@@ -2796,7 +2818,7 @@ mod named_place_gate_tests {
             let line = no_named_paths_line(&city, [15.4, -3.2]).unwrap();
             assert!(line.starts_with(&format!("bench: city {id} has no named bench paths: running street_walk and elevated_sweep at its spawn (15, -3); skipping San Francisco's ")), "{line}");
             // and names the paths found from the city's own data, on the same line.
-            assert!(line.ends_with("; then the city's own night_street_walk, extent_overview, shore_walk where its data gives them") && line.lines().count() == 1, "{line}");
+            assert!(line.ends_with("; then the city's own night_street_walk, extent_overview, shore_walk, route_walk, night_route_walk where its data gives them") && line.lines().count() == 1, "{line}");
         }
     }
 
@@ -2859,12 +2881,13 @@ mod city_measure_tests {
     /// Francisco's paths get, and the night walk has the night's hour.
     #[test]
     fn the_data_found_paths_have_names_san_francisco_has_none_of() {
-        assert_eq!(city_paths::NAMES, ["night_street_walk", "extent_overview", "shore_walk"]);
+        assert_eq!(city_paths::NAMES, ["night_street_walk", "extent_overview", "shore_walk", "route_walk", "night_route_walk"]);
         for name in city_paths::NAMES {
             assert!(!STANDARD_SEGMENTS.contains(&name) && !NAMED_PLACE_SEGMENTS.split(", ").any(|n| n == name), "{name}");
             assert!(!["night_kit_street", "rain_street_walk", "fog_elevated_sweep", "night_waterfront", "waterfront", "bay", "city_overview"].contains(&name), "{name}");
         }
         assert!(sky_shots::is_sky_path(city_paths::NIGHT_STREET_WALK) && !sky_shots::is_sky_path(city_paths::EXTENT_OVERVIEW) && !sky_shots::is_sky_path(city_paths::SHORE_WALK));
+        assert!(sky_shots::is_sky_path(city_paths::NIGHT_ROUTE_WALK) && !sky_shots::is_sky_path(city_paths::ROUTE_WALK));
         // San Francisco's sky variants are the four they were.
         for name in ["night_kit_street", "rain_street_walk", "fog_elevated_sweep", "night_waterfront"] {
             assert!(sky_shots::is_sky_path(name), "{name}");

@@ -48,6 +48,8 @@ fn look_of(name: &str) -> Option<(f64, WeatherMode)> {
         "night_waterfront" => (21.0, WeatherMode::Preset(Kind::Clear)),
         // a city without named places: its walk at the spawn under the same night (`city_segments`).
         super::city_paths::NIGHT_STREET_WALK => (21.0, WeatherMode::Preset(Kind::Clear)),
+        // ... and its walk along its tracked route under it.
+        super::city_paths::NIGHT_ROUTE_WALK => (21.0, WeatherMode::Preset(Kind::Clear)),
         _ => return None,
     })
 }
