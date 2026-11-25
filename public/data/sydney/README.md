@@ -16,7 +16,7 @@ size (ground scale 1.0).
 | File | What it is | Licence | Notice |
 | --- | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
-| `sydney-street-city.json.gz` | The drawn-street contract: every at-grade vehicle street of `sydney-city.json.gz` as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey**, and the engine does not load it yet (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
+| `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey**, and the engine does not load it yet (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -370,8 +370,8 @@ What is in it, and what is not:
 - **No pedestrian street is drawn**, and so not George Street's mall
   between Martin Place and Alfred Street, Martin Place, or Pitt Street
   Mall. The street code paints a limit line, and at some junctions a
-  crosswalk, across the mouth of any drawn street whatever its class, lays
-  it as a kerbed carriageway, and keeps walkers off it; that cannot be
+  crosswalk, across the mouth of any drawn street whatever its class, and lays
+  it as a kerbed carriageway; that cannot be
   turned off for one class without editing `native/eo-street/src`, which
   is frozen into San Francisco's cache keys. See native/README.md
   ("Pedestrian streets"). The stretch of George Street between Bond Street
