@@ -5,7 +5,8 @@
 //! Engine: Rapier (`rapier3d`), as the JS game uses Rapier for the same jobs.
 //! See `world.rs` for the tile stream, `character.rs` for the walk,
 //! `vehicle.rs` for the car, `camera.rs` for the rigs, `routes.rs` for the
-//! scripted walk and drive the bench and tests run.
+//! scripted walk and drive the bench and tests run, `walk_route.rs` for a
+//! city's tracked walk route and the kind of surface a walk stands on.
 
 pub mod camera;
 pub mod character;
@@ -17,6 +18,7 @@ pub mod routes;
 pub mod street_ground;
 pub mod tuning;
 pub mod vehicle;
+pub mod walk_route;
 pub mod world;
 
 pub use player::{CameraView, Mode, Player, PlayerState, StepInput}; // + PlayerState
