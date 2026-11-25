@@ -383,7 +383,9 @@ What a player still sees wrong, from the data's side:
 
 What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need"): a drawn-street contract
-built from this file, a level table for the bridge and tunnel ways, the
+built from this file (it will be `sydney-street-city.json.gz` here, with
+its NOTICE; the engine's loader for a city's own contract file exists, and
+no such file is built yet), a level table for the bridge and tunnel ways, the
 pylon and Opera House outlines for their generators, the pier outlines for
 decks, a loader for `buildingParts`, and a wider extent with far terrain.
 
