@@ -10,8 +10,8 @@ Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/cop
                Open Database License (ODbL) 1.0.
 
 Produced by:   scripts/world-data/build-streets.py (eo-street-city-v1, rules street-contract-rules-v1), from public/data/sydney/sydney-city.json.gz
-Output sha256: a46a78c4b0602eed7be0548291ff04395d5a8042c0eaa8cc516ca08661c27394 (sydney-street-city.json.gz, 569540 bytes)
-JSON sha256:   c188e94152e15ce37beb4a7fb74d1518f305d9577c69205c247359670ec80b1d (the JSON inside, 8915796 bytes)
+Output sha256: a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e (sydney-street-city.json.gz, 569915 bytes)
+JSON sha256:   adfb7a96bcefb59896887aa758c5634958f942bf11621884a63d46745e385055 (the JSON inside, 8927274 bytes)
 
 This file is a Derivative Database of OpenStreetMap: the at-grade
 vehicle streets of public/data/sydney/sydney-city.json.gz, cut into
@@ -126,6 +126,17 @@ way of the same name running the other way (579 sides), and left out
 on the inside of a roundabout (545 sides). On 384 segment sides the
 estimated carriageway itself reaches a building outline; nothing is
 narrowed for that.
+
+Signals (inferred positions). The city file carries 1016
+traffic-signal nodes, most of them mapped on an approach and not on
+the junction. Each is given to the nearest vertex where three or more
+drawn segment ends meet, within the simulation's own junction
+distance: 15 already lie on such a vertex (resolved, survey), 897 are
+moved onto one (resolved, inferred; median 12.6 m, at most 24.9 m) and
+104 have no such vertex in reach (unresolved, left out). They make 411
+junction records. On each record `moved` is how many signals were
+moved onto it and `tier` is `survey` where a signal node lies on the
+vertex itself, else `inferred`; the engine reads neither.
 
 Rebuild: python3 -I scripts/world-data/build-streets.py --city sydney --write
          (the same inputs give the same bytes)
