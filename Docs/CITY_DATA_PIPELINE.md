@@ -243,6 +243,15 @@ git-ignored `external/world-data/sydney/raw/`. How to rebuild and how to
 move to a newer extract are in
 [public/data/sydney/README.md](../public/data/sydney/README.md).
 
+A drawn-street contract is built from the city file alone by
+`scripts/world-data/build-streets.py` (its rules and table ids are in
+`scripts/world-data/eo_citydata/street-contract-rules.json`; see "Building
+a city's contract" in [native/README.md](../native/README.md)). It writes
+into a folder it is given and not yet into `public/data/sydney/`; every
+width it writes is an estimate from the standards table.
+`scripts/verify/score-street-contract.py` measures such a file against San
+Francisco's frozen contract and has no pass mark.
+
 | File | Contents | Licence |
 | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn, and `nonBuildingOutlines`: the outlines tagged as buildings that are not (canopies, ships, and the Harbour Bridge pylon outlines the city config lists by id), kept out of the buildings and drawn by nothing | ODbL 1.0 (OSM) |
