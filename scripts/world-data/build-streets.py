@@ -185,7 +185,7 @@ def notice(city, entry, report, rules, table):
         f"Check:   python3 -I scripts/verify/verify-city-data.py --city {city.id}",
     ]
     return common.notice_text(
-        f"{city.id}-street-city.json.gz - {city.name} drawn streets: every at-grade vehicle street as centreline segments with an estimated cross-section, the signalised junctions and the crossings",
+        f"{city.id}-street-city.json.gz - {city.name} drawn streets: the at-grade vehicle streets the selection rules leave drawn, as centreline segments with an estimated cross-section, the signalised junctions and the crossings",
         [source],
         f"{SCRIPT} ({rules.contract['version']}, rules {rules.doc['version']}), from {common.rel(city.file('city.json.gz'))}",
         [("Output sha256", f"{out['sha256']} ({out['file']}, {out['bytes']} bytes)"),
