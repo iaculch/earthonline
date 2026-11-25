@@ -568,13 +568,29 @@ everything that walks keeps the route found from the data.
 
 ```sh
 EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0            # print the route
-EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file
-cargo test --release -p eo-player --test sydney_first_walk -- --nocapture                                                # hold the file to that output, and walk it
+EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file and its NOTICE
+cargo test --release -p eo-player --test sydney_first_walk -- --nocapture                                                # hold both to that output, and walk the route
+python3 -I scripts/verify/verify-city-data.py --city sydney                                                              # from the repository's root: the NOTICE's digests
 ```
 
 The file is written by the second command and never by hand:
 `the_tracked_route_is_what_its_generator_writes` generates it again from
-the tracked city file and the contract's plan and compares the bytes. The
+the tracked city file and the contract's plan and compares the bytes. It
+is a built file derived from OpenStreetMap, so the same command writes a
+NOTICE beside it
+([`shots/sydney-walk.NOTICE.txt`](shots/sydney-walk.NOTICE.txt)): the
+extract the city file was built from (source, licence, attribution and
+digest, read from the city file's `meta.sources`), the digest of each
+tracked input (the city file, the contract, the street options, the city's
+definition under `scripts/world-data/cities/`) and the route's own. The
+test regenerates the NOTICE and compares it, and holds its digests to the
+ones the Python builders wrote into the NOTICE files of the city file and
+the contract; `verify-city-data.py` checks it as it checks the NOTICE files
+of the data folder, and fails when a tracked route has none. eo-player has
+no hashing dependency, so `eo-player/src/sha256.rs` is SHA-256 written
+from the standard and held to the standard's examples. A rebuilt contract
+changes the NOTICE (its digest is in it) even where the route's bytes
+stay the same: run the second command again. The
 chain is the street's at-grade records of a vehicle class or the class
 `pedestrian`, each cut to its vertices inside the box, joined at the
 vertices they share; where two records share none the shortest straight
@@ -1094,7 +1110,8 @@ roads. Its ground is an estimate, not a survey. The named bench paths are
 San Francisco's; `--bench` runs Sydney's own set (see "Paths of a city
 without named places" under [Bench](#bench)): `street_walk` and
 `elevated_sweep` at the spawn, `night_street_walk`, `extent_overview`,
-`shore_walk`, `rain_street_walk` and `fog_elevated_sweep`.
+`shore_walk`, `rain_street_walk` and `fog_elevated_sweep`, and
+`route_walk` and `night_route_walk` along its tracked walk route.
 
 **Measuring Sydney.** The defaults draw its streets; the first such run
 cooks its kit tiles and far levels under their street keys (`--cache
@@ -1385,6 +1402,19 @@ on San Francisco on this machine ("Known failing tests"). The budget
 check, which holds `street_walk` and `elevated_sweep` to a 10 ms median,
 fails with streets (on `elevated_sweep`) and passes with `--no-streets`.
 Nothing in this stage reduces any of it.
+
+Two more matched rounds on the stage's last code (2026-11-26, load
+average 2 to 7, single measurements again): the streets cost 0.7 to 1.2
+ms of the median on `street_walk` and `route_walk`, 0.7 and 1.2 on
+`elevated_sweep`, 0.5 to 2.3 on the two night paths, 0.1 to 0.3 on
+`extent_overview` and 0.4 to 1.4 on the others. Every median but
+`fog_elevated_sweep`'s (14.0 and 14.2 ms with streets, 12.9 and 13.3
+without) was under 10 ms in both rounds, with `elevated_sweep` at 9.5 ms
+and `rain_street_walk` at 9.9 ms with streets, so the budget check passed
+with and without streets in these two rounds and failed with them in the
+three above: Sydney's `elevated_sweep` sits at the budget, and which side
+it falls on is the machine's load. The worst frame of every path was over
+10 ms either way, but for `extent_overview` (9.5 to 10.3 ms).
 
 The walk itself (`--bench --play`, rendered, 1920 x 1080): the player's
 step has a median of 0.045 ms with streets and 0.035 ms without (budget
@@ -1805,8 +1835,10 @@ first boot; each item names what it waits for.
   (the street profile and the terrain need one datum: a surveyed ground,
   or a terrain pressed to the streets); and the mall is crossed by drawn
   streets that have no junction with it. The props rules need Sydney's own street points
-  (`streetPoints` of the city file has benches, bollards, bus stops and
-  hydrants and no loader) and a tree source.
+  (`streetPoints` of the city file has the mapped nodes, among them 8,266
+  trees, 2,542 benches, 1,587 street lamps, 676 bollards, 381 bus stops
+  and 20 hydrants, and no loader); a tree mapped as a row or an area is
+  not in the file.
   **Pedestrian streets** need an edit under `eo-street/src` before any
   city can draw one ("Pedestrian streets are not drawn" above): no limit
   line and no crosswalk on a leg of the class (`plan.rs` where
@@ -1866,6 +1898,124 @@ first boot; each item names what it waits for.
   Sydney's 370 unbuilt bridge and tunnel ways needs a switch that puts the
   traffic back: it has none, because the ways are neither drawn nor levelled
   and a server and its clients must run the same lanes.
+
+**The same by stage, with what the street work found.** Nothing here is
+started. Counts are from the two tracked files
+(`sydney-city.json.gz`, `sydney-street-city.json.gz`) unless a line says
+otherwise.
+
+*Structures and the harbour (the next stage).*
+
+- **A level table for the 370 bridge and tunnel ways a vehicle drives**
+  (208 bridge, 162 tunnel; 142 service, 110 motorway, 85 motorway link,
+  9 tertiary, 6 primary, 6 secondary, 5 residential, 3 unclassified, 4
+  other links). The contract leaves out a bridge or tunnel of every class,
+  the simulation drops them, and `CityId::structures_built` is false for a
+  city file, so `--structures` and `--tunnels` stay off. The level table
+  comes first; then the contract's selection, the simulation's drop and
+  that flag change together, and Sydney's kit and far-level keys move
+  again with the contract's bytes.
+- **Drawn streets end as stubs where those ways begin.** A drawn way
+  shares a vertex with a bridge or tunnel vehicle way at 174 places (180
+  drawn ways, 138 of the 370); at 163 of them one drawn segment ends
+  there and nothing continues it, at 11 two do. The simulation's lanes end
+  at the same places.
+- **The `structure-only` rule** takes 33 at-grade controlled-access ways
+  joined only to bridges, tunnels and each other (2.58 km, 493 m of it in
+  the walk corridor: pieces of the Cahill Expressway, the Bradfield
+  Highway and the Western Distributor). They belong to the structures
+  they join and should be drawn with them, not as streets on the ground.
+- **The Cahill Expressway and the railway over Circular Quay.** Nothing
+  stands above Alfred Street today. The first spike's run of the
+  grade-separated planner on Sydney's roads held the Harbour Bridge, the
+  Cahill lanes on it and the Anzac Bridge as "no sourced clearance" and
+  one of the two Circular Quay viaduct chains as "end too low", and knew
+  no rail line under a viaduct (the spike's record; not run again here).
+- **The Circular Quay station block.** Building record 51065527 of the
+  city file (`train_station`, layer 1, four levels, 4,276 m2, x 114 to
+  284 m, z -536 to -493 m) is the station on the viaduct. The kit takes a
+  building record as a volume from the ground up. No drawn street passes
+  through its outline; footways, steps, a pedestrian way, the Cahill Walk
+  and a link of the expressway of the city file do. It needs a level, or
+  to leave the kit, with the viaduct.
+- **Quay walls and pier decks** from `sydney-map-citywide.json.gz` (the
+  pier outlines and lines): the landmark set that builds decks is San
+  Francisco's pack, and its shore design values are San Francisco's, which
+  is an owner decision before they are used here.
+- **Plaza fills.** A mapped pedestrian area (`highway=pedestrian` with
+  `area=yes`; George Street between Bond Street and Grosvenor Street is
+  one) is counted and left out by `build-city.py`
+  (`eo_citydata/cityfile.py`), so no built file holds one. The builder
+  must carry them before a plaza or the connector can be drawn.
+- **Tram rails and wires.** `railWays` of the city file has 243 light-rail
+  records (190 at grade, 35 in a tunnel, 18 on a bridge). Nothing draws
+  a rail or a wire for Sydney: the track builder is part of the landmark
+  pack and the wire tables are San Francisco's street survey.
+- **The pause map** drew the bridge and tunnel ways the world does not
+  when the first boot was looked at (`--capture-ui`); it was not looked at
+  again in this stage.
+- Spawn and bot rules skip bridge and tunnel ways; once decks are driven
+  they need levels too.
+
+*Rules, standards and look (the stage after).*
+
+- **Left-hand traffic** is a change in the simulation (lane sides, turn
+  conflicts, a roundabout rule; `eo-sim/src/network.rs` builds lanes for
+  right-hand traffic) and in the drawn street: `eo-street/src` lays out
+  the lanes and their paint for right-hand traffic (`paint.rs`,
+  `mesh.rs`), and it is hashed into San Francisco's cache keys. So it
+  needs the owner's decision on a San Francisco recook before any edit, as
+  the pedestrian class does; both edits are best made in one recook.
+- **A New South Wales standards table**, which retires the blanket record
+  and with it every borrowed width, kerb, crossing and speed of the
+  contract (the builder reads table ids from
+  `eo_citydata/street-contract-rules.json`; the file is then rebuilt).
+- **Centre lines.** The engine paints a centre line yellow and decides a
+  multi-lane two-way street from `multiLaneTwoWay` of
+  `eo-street/data/street-options.json`, a list of 1,291 San Francisco way
+  ids (`eo-structures/tests/sydney_contract.rs` checks Sydney's way ids
+  against it). A white centre line and a rule or a list for Sydney are
+  both under eo-street's hashed files.
+- **Bus lanes.** The city file carries no bus-lane tag (a road record has
+  `lanes`, `oneway`, `maxspeed`, `sidewalk`, `surface`, `junction` and
+  the structure tags), so `build-city.py` must carry them before a lane
+  can be painted or reserved.
+- **Sign and signal artwork** for Sydney, and its street furniture in
+  place of San Francisco's.
+- **Walkers.** 868 at-grade vehicle ways are tagged `sidewalk=separate`
+  and 194 `sidewalk=no`; the builder infers or omits a footway there, and
+  the 2,522 mapped sidewalk ways of the city file are read by nothing.
+  Whether walkers follow the mapped sidewalk and crossing ways, and where
+  they walk on a mall, is open. Walker points on a drawn carriageway are
+  counted in "The first walk".
+- **Surveyed street points and tree rows**: a loader for `streetPoints`
+  (above), and a source for trees mapped as rows.
+- **A flush mall surface**: the pedestrian class drawn as paving level
+  with the footways ("Pedestrian streets are not drawn").
+- Sydney facades, a light table and a climatology, sound places: the
+  third bullet above.
+
+*A wider extent (after that).* The fourth bullet above. The contract is
+rebuilt from the wider city file by the same command; every count in this
+section and in the NOTICE changes with it, and the kit and far-level
+cooks grow with the extent.
+
+**Tried and not adopted: joining a way's edges into longer segments.**
+The engine mitres a bend only inside a segment, so with one segment per
+edge every bend between two segments leaves a wedge with no paving on its
+outside; the three holes of George Street's footways are such wedges. A
+builder change that wrote runs of edges (9,255 segments for the same
+4,684 ways, the joint moved up to 2 m off a bend where the cross-section
+changes) was built and measured on 2026-11-25 and is not in the tree. On
+it the walk test's bars on the drawn legs held (never held, no step on
+the terrain, largest change of height 0.141 m), and three counts of
+`eo-agents/tests/sydney_traffic.rs` grew past their pins: lane points
+outside their way's drawn carriageway 23 to 29, lane points on the wrong
+side 7 to 13, walker points on a drawn carriageway 70 to 79.
+`eo-data/tests/sydney_street_contract.rs` also holds every segment to two
+points. A pin is not loosened to take a change, so the change waits for a
+joint rule that does not move a lane; the contract is still one segment
+per edge.
 
 **A city's files.** A city needs two files in `public/data/<id>/`: its
 extract `<id>-city.json.gz` (San Francisco's schema: `meta` with the
