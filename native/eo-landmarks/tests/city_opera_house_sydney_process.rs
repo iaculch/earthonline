@@ -112,6 +112,9 @@ fn the_opera_house_stands_on_its_data_and_is_gone_with_its_switches() {
     let ca = eo_data::CaStandards::load(&paths).unwrap();
     let elevation = eo_data::ElevationGrid::load(&paths).unwrap();
     let ground = |x: f64, z: f64| elevation.sample(x, z);
+    // the quay edge is off here (`--no-quay-edge`); tests/city_quay_sydney_process.rs
+    // builds it and holds the rest of the set the same with and without it.
+    features::set_city_feature(CityFeature::QuayEdge, false);
     let build = || LandmarkSet::build_with(&paths, &ground, &ca, Options::default()).unwrap();
     let claims = || (set::claimed_records_with(Options::default()), city_set::claimed_records());
     let none = (HashSet::new(), HashSet::new());

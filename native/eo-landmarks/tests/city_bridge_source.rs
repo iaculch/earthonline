@@ -1,5 +1,5 @@
 //! What is typed into the generators of a city's landmark set of its own
-//! data (`src/city_set.rs`, `src/arch_bridge.rs`, `src/shells.rs`), held on the source's
+//! data (`src/city_set.rs`, `src/arch_bridge.rs`, `src/shells.rs`, `src/quay.rs`), held on the source's
 //! tokens. A figure of a landmark (a level, a width, a position) has to
 //! come from the landmarks file, from the street-standards table through
 //! `eo_data::CaStandards`, or from the ground the caller hands in. So:
@@ -25,14 +25,15 @@
 //!
 //!   cargo test --release -p eo-landmarks --test city_bridge_source -- --nocapture
 
-const FILES: [&str; 3] = ["src/city_set.rs", "src/arch_bridge.rs", "src/shells.rs"];
+const FILES: [&str; 4] = ["src/city_set.rs", "src/arch_bridge.rs", "src/shells.rs", "src/quay.rs"];
 /// None, one, a pair, three.
 const STRUCTURAL: [&str; 4] = ["0", "1", "2", "3"];
 /// Every constant of the files: (file, name, whether it is a typed rule, what it is).
-const CONSTANTS: [(&str, &str, bool, &str); 20] = [
+const CONSTANTS: [(&str, &str, bool, &str); 26] = [
     ("src/city_set.rs", "VERSION", false, "the file version read"),
     ("src/city_set.rs", "CM_A_METRE", true, "the file's ground samples agree with the ground to a centimetre"),
     ("src/city_set.rs", "MS_A_SECOND", false, "a unit"),
+    ("src/city_set.rs", "QUAY_POINT", false, "the figures of a quay edge point: x, z, crest, foot"),
     ("src/arch_bridge.rs", "ZERO", false, "none"),
     ("src/arch_bridge.rs", "ONE", false, "one"),
     ("src/arch_bridge.rs", "TWO", false, "a pair"),
@@ -50,6 +51,11 @@ const CONSTANTS: [(&str, &str, bool, &str); 20] = [
     ("src/shells.rs", "CM", true, "a centimetre: the precision of the file's plan figures; a ring's earcut fills its area to a square centimetre"),
     ("src/shells.rs", "FAR_STEPS", true, "the far model's facets are at most ten lanes wide"),
     ("src/shells.rs", "MS_A_SECOND", false, "a unit"),
+    ("src/quay.rs", "ZERO", false, "none"),
+    ("src/quay.rs", "ONE", false, "one"),
+    ("src/quay.rs", "TWO", false, "a pair"),
+    ("src/quay.rs", "CM", true, "a centimetre: the precision of the file's plan figures; a pier outline's earcut fills its area to a square centimetre"),
+    ("src/quay.rs", "MS_A_SECOND", false, "a unit"),
 ];
 const SUFFIXES: [&str; 14] = ["u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64"];
 

@@ -19,8 +19,9 @@
 //! record's prism stays, an invisible volume round the drawn podium and
 //! shells). The viaducts are eo-structures' (the city's structures file;
 //! `eo_structures::contract`), which reads the bridge's carried ways and
-//! deck table from here. The quay edge is not built yet; its part of the
-//! file is kept as read.
+//! deck table from here. The quay edge (`quay.rs`), from the file's `quay`
+//! alone: a wall face and kerb lip along its shore edges and its piers as
+//! decks, in the collision world as floors and walls ([`quay_parts`]).
 //!
 //! Every figure of a landmark itself is a figure of the file, a value of
 //! the street-standards table read through `eo_data::CaStandards`, or the
@@ -59,9 +60,9 @@ pub struct CityLandmarks {
     /// The Opera House's podium and shell rings (`shells.rs`).
     #[serde(default)]
     pub opera_house: Option<OperaHouse>,
-    /// Not read yet (the quay edge's generator).
+    /// The quay's shore edges and piers (`quay.rs`).
     #[serde(default)]
-    pub quay: serde_json::Value,
+    pub quay: Option<Quay>,
     /// Not read yet (the viaducts' clearance floor).
     #[serde(default)]
     pub station_floor: serde_json::Value,
@@ -321,6 +322,85 @@ impl OperaHouse {
     }
 }
 
+/// The file's `quay`: the shore edges of the city file's boundary rings
+/// inside a typed box and the pier outlines there. Its heights are metres
+/// above the elevation grid's datum as read, and the game's y after
+/// [`Quay::lifted`].
+#[derive(Deserialize, Debug, Clone)]
+pub struct Quay {
+    #[serde(rename = "box")]
+    pub r#box: QuayBox,
+    pub edges: Vec<QuayEdge>,
+    pub piers: Vec<QuayPier>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct QuayBox {
+    pub name: String,
+    pub min_x: f64,
+    pub min_z: f64,
+    pub max_x: f64,
+    pub max_z: f64,
+    /// When the box was typed (it is a typed selection, not a survey).
+    pub typed: String,
+}
+
+/// The figures of a quay edge point: x, z, crest, foot.
+pub const QUAY_POINT: usize = 4;
+
+/// One run of a boundary ring's shore edge inside the box.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct QuayEdge {
+    pub boundary_ring: usize,
+    /// `[x, z, crest, foot]`: the land cell's ground and the water cell's seabed beside the point.
+    pub points: Vec<[f64; QUAY_POINT]>,
+    pub length_m: f64,
+}
+
+/// One pier of the city's pier file inside the box.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct QuayPier {
+    pub osm: String,
+    /// An outline (true) or a pier line.
+    pub area: bool,
+    /// Flat `[x, z, ...]`.
+    pub points: Vec<f64>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub tag: String,
+    /// The extract's floating tag (None: untagged, or not matched to an element of the extract).
+    #[serde(default)]
+    pub floating: Option<bool>,
+    /// The crest of the shore edge the pier touches (None: it touches none).
+    #[serde(default)]
+    pub deck: Option<f64>,
+    #[serde(default)]
+    pub left_out: Option<String>,
+}
+
+impl Quay {
+    /// The quay with every height raised by `dy`.
+    pub fn lifted(&self, dy: f64) -> Quay {
+        let mut q = self.clone();
+        for e in &mut q.edges {
+            for p in &mut e.points {
+                p[2] += dy;
+                p[3] += dy;
+            }
+        }
+        for p in &mut q.piers {
+            if let Some(d) = &mut p.deck {
+                *d += dy;
+            }
+        }
+        q
+    }
+}
+
 /// The city's landmarks file, read and checked for its version.
 pub fn load(paths: &eo_data::DataPaths) -> Result<CityLandmarks> {
     let kind = paths.city.landmarks_file().with_context(|| format!("city {} names no landmarks file", paths.city))?;
@@ -371,6 +451,19 @@ impl CityLandmarks {
         let Some(o) = &self.opera_house else { return Ok(None) };
         Ok(Some(o.lifted(self.datum_shift(height_at)?)))
     }
+}
+
+impl CityLandmarks {
+    /// The file's quay in the game's y on the ground `height_at` ([`CityLandmarks::datum_shift`]).
+    pub fn quay_on(&self, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<Option<Quay>> {
+        let Some(q) = &self.quay else { return Ok(None) };
+        Ok(Some(q.lifted(self.datum_shift(height_at)?)))
+    }
+}
+
+/// The elevation grid's cell (metres): the quay's pieces are read one cell to either side.
+pub fn grid_cell(paths: &eo_data::DataPaths) -> Result<f64> {
+    Ok(eo_data::ElevationGrid::load(paths)?.meta.cell_size)
 }
 
 impl Bridge {
@@ -424,13 +517,15 @@ impl BridgeStandards {
 }
 
 /// The city's set: its harbour bridge (`--no-harbour-bridge` leaves it
-/// out) and its Opera House (`--no-opera-house` leaves it out), on the
-/// ground `height_at`. One line each says what was built.
+/// out), its Opera House (`--no-opera-house` leaves it out) and its quay
+/// edge (`--no-quay-edge` leaves it out), on the ground `height_at`. One
+/// line each says what was built.
 pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<LandmarkSet> {
     let mut set = LandmarkSet::default();
     let bridge_on = features::city_feature_in(&paths.city, CityFeature::HarbourBridge);
     let opera_on = features::city_feature_in(&paths.city, CityFeature::OperaHouse);
-    if !bridge_on && !opera_on {
+    let quay_on = features::city_feature_in(&paths.city, CityFeature::QuayEdge);
+    if !bridge_on && !opera_on && !quay_on {
         return Ok(set);
     }
     let t0 = std::time::Instant::now();
@@ -453,6 +548,17 @@ pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option
                 let std = crate::shells::ShellStandards::load(ca)?;
                 let (landmark, report) = crate::shells::landmark(&opera, height_at, &std)?;
                 eprintln!("landmarks: {}: {}", opera.name, report.line());
+                set.landmarks.push(landmark);
+            }
+        }
+    }
+    if quay_on {
+        match file.quay_on(height_at)? {
+            None => eprintln!("landmarks: {} has no quay in its landmarks file: none built", paths.city),
+            Some(quay) => {
+                let std = crate::quay::QuayStandards::load(ca)?;
+                let (landmark, report) = crate::quay::landmark(&quay, height_at, grid_cell(paths)?, &std)?;
+                eprintln!("landmarks: {}: {}", quay.r#box.name, report.line());
                 set.landmarks.push(landmark);
             }
         }
@@ -483,6 +589,19 @@ pub fn deck_floor(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Op
     }
     let Some(bridge) = load(paths)?.bridge_on(height_at)? else { return Ok(None) };
     Ok(Some(crate::arch_bridge::floor(&bridge, height_at, &BridgeStandards::load(ca)?)?))
+}
+
+/// The quay edge as the collision world takes it (`quay::floor`: each
+/// pier's top a floor, its sides, the wall face and the lip walls). Empty
+/// with the quay edge off or for a file without a quay. The same on a
+/// server and every client: it is the file, the table and the elevation
+/// grid (`height_at` and its `cell`) alone.
+pub fn quay_parts(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option<f64>, cell: f64, ca: &eo_data::CaStandards) -> Result<Vec<crate::quay::Part>> {
+    if !features::city_feature_in(&paths.city, CityFeature::QuayEdge) {
+        return Ok(vec![]);
+    }
+    let Some(quay) = load(paths)?.quay_on(height_at)? else { return Ok(vec![]) };
+    Ok(crate::quay::floor(&quay, height_at, cell, &crate::quay::QuayStandards::load(ca)?))
 }
 
 /// The building records the city's set draws in place of their kit block,

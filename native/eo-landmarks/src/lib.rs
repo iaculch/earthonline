@@ -34,6 +34,7 @@ pub mod lights;
 pub mod palms;
 pub mod plaza;
 pub mod promenade;
+pub mod quay; // the quay edge (wall, kerb lip, pier decks) from a city's landmarks file
 pub mod rocks; // the shore's boulders and the seawall's armour stone
 pub mod set;
 pub mod shells; // the Opera House's podium and shell rings from a city's landmarks file

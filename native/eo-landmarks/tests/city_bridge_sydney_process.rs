@@ -125,8 +125,11 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
     let ground = |x: f64, z: f64| elevation.sample(x, z);
     // the bridge alone: the Opera House is off here (`--no-opera-house`);
     // tests/city_opera_house_sydney_process.rs builds both and holds the
-    // bridge's bytes the same with and without it.
+    // bridge's bytes the same with and without it. The quay edge is off
+    // too (`--no-quay-edge`); tests/city_quay_sydney_process.rs builds it
+    // and holds the rest of the set the same with and without it.
     features::set_city_feature(CityFeature::OperaHouse, false);
+    features::set_city_feature(CityFeature::QuayEdge, false);
     let build = || LandmarkSet::build_with(&paths, &ground, &ca, Options::default()).unwrap();
     let mut not_met: Vec<String> = vec![];
 
