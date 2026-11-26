@@ -283,8 +283,10 @@ entry of the street-standards table, or INFERRED by a formula of
 tags, measurements of cleared geometry, table ids or structural integers;
 nothing is a survey, and what a rule cannot give is left out and counted.
 They are read only behind the opt-in `--city-landmarks`, off by
-default: the harbour bridge is built from the landmarks file's `bridge`
-(native/README.md, "The harbour bridge"), the road decks from the
+default: the harbour bridge's pylons are built from the landmarks file's
+`bridge`, whose `held` block holds its deck and arch, none of either
+built (native/README.md, "Fix round after the final review" and "The
+harbour bridge"), the road decks from the
 structures file's segments (native/README.md, "The road decks") and the
 Opera House from the landmarks file's `operaHouse` (native/README.md,
 "The Opera House") and the quay edge's pier decks from its `quay`, whose
