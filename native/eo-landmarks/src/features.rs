@@ -181,7 +181,7 @@ pub fn city_landmarks_line_of(city: &eo_data::CityId, asked: OptIn, allowed: boo
         return Some(format!("city: {city} landmark set asked for ({how}) and off: --no-landmarks and --no-landmarks2 turn it off"));
     }
     let list = CityFeature::ALL.iter().zip(parts).map(|(f, on)| if on { format!("{} on", f.words()) } else { format!("{} off ({})", f.words(), f.switch()) }).collect::<Vec<_>>().join(", ");
-    Some(format!("city: {city} landmark set on ({how}): {list}; of them only the harbour bridge builds anything yet"))
+    Some(format!("city: {city} landmark set on ({how}): {list}; of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet"))
 }
 
 static FERRY_BUILDING: AtomicBool = AtomicBool::new(true);

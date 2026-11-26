@@ -76,7 +76,7 @@ fn the_opt_in_is_off_by_default_changes_nothing_with_the_pack_and_gives_sydney_a
     assert!(features::city_landmarks_in(&sydney) && all(&sydney) == [true; 4]);
     assert_eq!(
         features::city_landmarks_line(&sydney).as_deref(),
-        Some("city: sydney landmark set on (--city-landmarks): the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; of them only the harbour bridge builds anything yet")
+        Some("city: sydney landmark set on (--city-landmarks): the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet")
     );
     // ... and one part is built from it, the harbour bridge, on the grid its file was built
     // on and on no other ground: here (a flat ground, in a process whose city is San
@@ -110,7 +110,7 @@ fn the_opt_in_is_off_by_default_changes_nothing_with_the_pack_and_gives_sydney_a
     }
     assert_eq!(
         features::city_landmarks_line(&sydney).as_deref(),
-        Some("city: sydney landmark set on (--city-landmarks): the harbour bridge off (--no-harbour-bridge), the viaducts off (--no-viaducts), the Opera House off (--no-opera-house), the quay edge off (--no-quay-edge); of them only the harbour bridge builds anything yet")
+        Some("city: sydney landmark set on (--city-landmarks): the harbour bridge off (--no-harbour-bridge), the viaducts off (--no-viaducts), the Opera House off (--no-opera-house), the quay edge off (--no-quay-edge); of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet")
     );
     // with every part off the set is the empty one again, the opt-in still on.
     assert!(is_empty(&eo_landmarks::LandmarkSet::build_with(&sydney_paths, &flat, &ca, Options::default()).unwrap()));
@@ -132,7 +132,7 @@ fn the_opt_in_is_off_by_default_changes_nothing_with_the_pack_and_gives_sydney_a
     // The opt-in by the environment alone reads the same and names itself.
     features::set_city_landmarks(false);
     assert_eq!(features::city_landmarks_asked(), None);
-    assert_eq!(features::city_landmarks_line_of(&sydney, OptIn::Environment, true, [true, false, true, true]).as_deref(), Some("city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House on, the quay edge on; of them only the harbour bridge builds anything yet"));
+    assert_eq!(features::city_landmarks_line_of(&sydney, OptIn::Environment, true, [true, false, true, true]).as_deref(), Some("city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House on, the quay edge on; of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet"));
     assert_eq!(features::city_landmarks_line_of(&sf, OptIn::Environment, true, [true; 4]).as_deref(), Some("city: sf has no landmark set of its own data: EO_CITY_LANDMARKS=1 has no effect"));
     for line in [features::city_landmarks_line_of(&sydney, OptIn::Switch, true, [true; 4]), features::city_landmarks_line_of(&sydney, OptIn::Switch, false, [true; 4]), features::city_landmarks_line_of(&sf, OptIn::Switch, true, [true; 4])] {
         assert_eq!(line.unwrap().lines().count(), 1);

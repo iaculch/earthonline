@@ -11,8 +11,11 @@
 //! pack, with a landmarks file and with the opt-in on, so a city with the
 //! pack never reaches this file.
 //!
-//! What is built: the harbour bridge (`arch_bridge.rs`), from the file's
-//! `bridge` alone. The viaducts, the Opera House and the quay edge are not
+//! What is built here: the harbour bridge (`arch_bridge.rs`), from the
+//! file's `bridge` alone, with its deck as a floor of the collision world
+//! ([`deck_floor`]). The viaducts are eo-structures' (the city's structures
+//! file; `eo_structures::contract`), which reads the bridge's carried ways
+//! and deck table from here. The Opera House and the quay edge are not
 //! built yet; their parts of the file are kept as read.
 //!
 //! Every figure of a landmark itself is a figure of the file, a value of
@@ -366,6 +369,19 @@ pub fn guards(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option
         return Ok(vec![]);
     }
     Ok(load(paths)?.bridge_on(height_at)?.map(|b| crate::arch_bridge::guards(&b, height_at)).unwrap_or_default())
+}
+
+/// The bridge's deck as the collision world takes it
+/// (`arch_bridge::floor`: the deck top as drawn to stand, walk and drive
+/// on; its barriers, sides, soffit, fill and piers as solids). None with
+/// the bridge off or for a file without a bridge. The same on a server and
+/// every client: it is the file, the table and the elevation grid alone.
+pub fn deck_floor(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option<f64>, ca: &eo_data::CaStandards) -> Result<Option<crate::arch_bridge::Floor>> {
+    if !features::city_feature_in(&paths.city, CityFeature::HarbourBridge) {
+        return Ok(None);
+    }
+    let Some(bridge) = load(paths)?.bridge_on(height_at)? else { return Ok(None) };
+    Ok(Some(crate::arch_bridge::floor(&bridge, height_at, &BridgeStandards::load(ca)?)?))
 }
 
 /// The building records the city's set draws in place of their kit block,

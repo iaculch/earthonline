@@ -719,8 +719,44 @@ fn guard(name: String, ring: Vec<P2>, bottom: f64, top: f64) -> Guard {
     Guard { name, ring, bottom, top, triangles }
 }
 
+/// The deck as the collision world takes it: what is drawn, and nothing
+/// that is not.
+#[derive(Clone, Debug)]
+pub struct Floor {
+    pub name: String,
+    /// The deck top, as drawn: stood, walked and driven on.
+    pub walk: Vec<[V3; 3]>,
+    /// The edge barriers, the deck's edge faces, its soffit, the closed
+    /// sides and ends of the stretches without a soffit, and the piers.
+    pub solid: Vec<[V3; 3]>,
+}
+
+fn triangles(meshes: &[&MeshArrays]) -> Vec<[V3; 3]> {
+    let mut out = vec![];
+    for m in meshes {
+        let at = |i: u32| -> V3 {
+            let p = &m.positions[i as usize * UP.len()..][..UP.len()];
+            [p[0], p[1], p[2]]
+        };
+        out.extend(m.indices.chunks_exact(UP.len()).map(|t| [at(t[0]), at(t[1]), at(t[2])]));
+    }
+    out
+}
+
+/// The deck's floor and solids from the near model's own meshes
+/// ([`Parts::build`] with detail, on the plan [`landmark`] draws): a body
+/// stands where the deck top is drawn and is stopped where a barrier, a
+/// side, the fill or a pier is drawn. Where the deck is left out there is
+/// no floor; where a carriageway leaves the deck through its edge there is
+/// no barrier, as drawn.
+pub fn floor(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &BridgeStandards) -> Result<Floor> {
+    let plan = Plan::new(b, table.lane_w)?;
+    let near = Parts::build(b, &plan, ground, table, true);
+    Ok(Floor { name: format!("bridge:deck:{}", id_of(b)), walk: triangles(&[&near.deck_top]), solid: triangles(&[&near.barriers, &near.sides, &near.soffit, &near.fill, &near.piers]) })
+}
+
 /// The pylons as the collision world takes them: each tower and each piece
-/// of a base, as drawn. Nothing of the deck: it is not walked or driven yet.
+/// of a base, as drawn. The deck is [`floor`].
 pub fn guards(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>) -> Vec<Guard> {
     let mut out: Vec<Guard> = b.pylons.towers.iter().map(|t| guard(format!("bridge:tower:{}", t.id), pairs(&t.ring), t.bottom, t.top)).collect();
     for base in &b.pylons.bases {
