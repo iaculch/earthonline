@@ -180,8 +180,15 @@ pub fn city_landmarks_line_of(city: &eo_data::CityId, asked: OptIn, allowed: boo
     if !allowed {
         return Some(format!("city: {city} landmark set asked for ({how}) and off: --no-landmarks and --no-landmarks2 turn it off"));
     }
-    let list = CityFeature::ALL.iter().zip(parts).map(|(f, on)| if on { format!("{} on", f.words()) } else { format!("{} off ({})", f.words(), f.switch()) }).collect::<Vec<_>>().join(", ");
-    Some(format!("city: {city} landmark set on ({how}): {list}; all four are built"))
+    // the quay edge on builds its pier decks only: its wall is held out (`quay::WALL_HELD`).
+    let on_words = |f: CityFeature| if f == CityFeature::QuayEdge { format!("{} on (its pier decks; its wall held out)", f.words()) } else { format!("{} on", f.words()) };
+    let list = CityFeature::ALL.iter().zip(parts).map(|(f, on)| if on { on_words(*f) } else { format!("{} off ({})", f.words(), f.switch()) }).collect::<Vec<_>>().join(", ");
+    let built = match parts.iter().filter(|on| **on).count() {
+        4 => "all four are built".to_string(),
+        0 => "none of the four is built".to_string(),
+        n => format!("{} of the four are built", ["", "one", "two", "three"][n]),
+    };
+    Some(format!("city: {city} landmark set on ({how}): {list}; {built}"))
 }
 
 static FERRY_BUILDING: AtomicBool = AtomicBool::new(true);
