@@ -22,14 +22,16 @@
 //! (nothing on a city without such a set). The parts that change the
 //! collision world ride the handshake beside the structures: a client or
 //! bot with other ones is refused. Of the parts the harbour bridge is built
-//! (its pylons are walls and its deck a floor of the collision world) and
-//! the viaducts (the city's structures file: built decks collide and carry
-//! the simulation's traffic on their level, without `--structures`). The
-//! Opera House is built too, by the clients alone: it is drawn in place of
-//! its record's kit block and changes neither the collision world (the
-//! record's prism stays) nor traffic, so it has no handshake bit. The quay
-//! edge is built too: its pier decks and wall are in the collision world
-//! (handshake bit 16).
+//! as its pylons alone (walls of the collision world; the landmarks file
+//! holds its deck and arch, so no deck floor and none of its carried ways
+//! among the structures) and the viaducts (the city's structures file:
+//! built decks collide and carry the simulation's traffic on their level,
+//! without `--structures`). The Opera House is built too, by the clients
+//! alone: it is drawn in place of its record's kit block and changes
+//! neither the collision world (the record's prism stays) nor traffic, so
+//! it has no handshake bit. The quay edge is built too: its pier decks are
+//! in the collision world (handshake bit 16); its wall is held out, none
+//! of it built (`eo_landmarks::quay::WALL_HELD`).
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
