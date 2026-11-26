@@ -18,7 +18,7 @@ size (ground scale 1.0).
 | `sydney-city.json.gz` | Roads, footways, steps and paths, rail ways, traffic-signal nodes, separately mapped sidewalks and crossings, street points, the land boundary, and the buildings with their footprints and stated heights, in local metres | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-city.NOTICE.txt`; sources in `meta.sources` |
 | `sydney-street-city.json.gz` | The drawn-street contract: the at-grade vehicle streets of `sydney-city.json.gz` that its selection rules leave drawn (4,684 of 5,564 ways; the NOTICE counts each rule) as centreline segments with a cross-section, the signalised junctions and the crossings. **Every width is an estimate, not a survey.** The engine builds Sydney's streets from it (see Drawn streets below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-street-city.NOTICE.txt` |
 | `sydney-structures.json.gz` | The grade-separated road segments the street contract leaves out and a partition keeps: 146 of the 370 bridge and tunnel ways and 30 at-grade pieces between them, as separated segments in the contract's layout. **Every width is an estimate.** The engine reads it behind the opt-in `--city-landmarks` and builds road decks from it (see Landmarks and structures below) | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-structures.NOTICE.txt` |
-| `sydney-landmarks.json.gz` | The harbour bridge (outlines, pylon parts, carried ways, a deck top, arch chords), the Opera House (podium and shell rings), the quay's shore edge and piers, and the station on the viaduct. **Every height that is not an OpenStreetMap tag is inferred on an estimated ground; nothing is a survey.** Its `bridge` is read behind the opt-in `--city-landmarks` (the bridge as drawn, its deck as a floor, its carried carriageways and deck table for the road decks); its `operaHouse` is read behind the same opt-in (the podium and the 86 shells with a rise, drawn in place of the record's kit block; `--no-opera-house` gives the block back); the station record is read by a test that lists what stands in a deck; nothing reads the quay yet | ODbL 1.0 (© OpenStreetMap contributors); heights from the elevation grid (Copernicus DEM licence, CC BY 3.0) | `sydney-landmarks.NOTICE.txt` |
+| `sydney-landmarks.json.gz` | The harbour bridge (outlines, pylon parts, carried ways, a deck top, arch chords), the Opera House (podium and shell rings), the quay's shore edge and piers, and the station on the viaduct. **Every height that is not an OpenStreetMap tag is inferred on an estimated ground; nothing is a survey.** Its `bridge` is read behind the opt-in `--city-landmarks` (the bridge as drawn, its deck as a floor, its carried carriageways and deck table for the road decks); its `operaHouse` is read behind the same opt-in (the podium and the 86 shells with a rise, drawn in place of the record's kit block; `--no-opera-house` gives the block back); the station record is read by a test that lists what stands in a deck; its `quay` is read behind the same opt-in (a wall face and kerb lip on 356 of its 404 shore-edge pieces and the 5 piers with a deck height as solid decks; `--no-quay-edge` leaves them out) | ODbL 1.0 (© OpenStreetMap contributors); heights from the elevation grid (Copernicus DEM licence, CC BY 3.0) | `sydney-landmarks.NOTICE.txt` |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-lots-parks.NOTICE.txt` |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the pier layers of the citywide map, and nothing else of it | ODbL 1.0 (© OpenStreetMap contributors) | `sydney-map-citywide.NOTICE.txt` |
 | `sydney-elevation.bin.gz` | Ground and seabed on an 8 m grid, in metres above the Australian Height Datum. **The ground is an estimate, not a survey** (see Elevation below) | Copernicus DEM licence (ground), CC BY 3.0 (seabed), ODbL 1.0 (land and water split, building outlines) | `sydney-elevation.NOTICE.txt`; sources in the file's header |
@@ -424,8 +424,13 @@ same opt-in (native/README.md, "The Opera House"): the podium over the
 record's outline to the file's podium top and the 86 rings with a rise,
 each lofted by its roof:shape rule, drawn in place of the record's kit
 block and its far box; the 4 untagged rings are left out, as the file
-says. The record keeps its prism in the collision world. The quay of the
-landmarks file is read by nothing yet; its station record is read only
+says. The record keeps its prism in the collision world. **And the
+landmarks file's `quay`**, behind the same opt-in (native/README.md,
+"The quay edge"): a plain wall face from foot to crest and a kerb lip
+along each shore-edge piece with land on one side and water on the
+other, and the 5 piers with a deck height as solid decks from the seabed
+to their deck, floors and walls of the collision world; the 9 piers
+with no deck height are left out, as the file says. Its station record is read only
 by a test, which asks that the chain through it is held. Writing the files moved no cache
 key of either city; reading the structures file moves Sydney's kit tile
 key while a road part is on (the street is built again with the decks'
@@ -641,7 +646,13 @@ bents).
   each cut by the ring's own walls: boxes with vaulted and domed lids,
   not the building's sail-like shells.
 - The quay's crest and foot are the 8 m grid's cells (crest 1.0 to 7.3 m,
-  foot -8.8 to -0.7 m), not a wall anyone measured.
+  foot -8.8 to -0.7 m), not a wall anyone measured. Drawn (native/README.md,
+  "The quay edge"), the crest is the land cell's ground, which stands
+  above the grid's interpolated ground on both sides of the shore line:
+  the wall reads as a ridge over the drawn ground on most of its length,
+  and the ground beside it is the grid's slope cell. A wharf's deck is
+  the crest of the shore it touches, so two of the five decks are more
+  than 0.3 m off the drawn ground beside them.
 
 The NOTICE lists, for each group of figures, the public source that would
 give the true ones. None of them is cleared for this repository; the owner
@@ -759,7 +770,8 @@ What a player still sees wrong, from the data's side:
   their podiums, the Opera House is a block of its outline (behind
   `--city-landmarks` it is the landmarks file's podium and shells, whose
   rings are the Opera House's `building:part` rings), and there is no
-  quay wall or pier deck.
+  quay wall or pier deck (behind `--city-landmarks`, the landmarks file's
+  quay wall and the 5 pier decks it gives a height).
 - The greens have rule-placed trees only with streets on, and none in the
   streets; no tree is from a survey.
 - The extent's straight edges are the end of the world: the land beyond is
@@ -778,9 +790,9 @@ segments the street contract leaves out, in the contract's layout); see
 `--city-landmarks` (or `EO_CITY_LANDMARKS=1`), off by default; with it the
 harbour bridge is built from the first file's `bridge`, the road
 decks from the second file's segments and the Opera House from the first
-file's `operaHouse`; the quay of the first file is not read yet
+file's `operaHouse` and the quay edge from its `quay`
 (native/README.md, "The landmark opt-in", "The harbour bridge", "The
-road decks" and "The Opera House"). Without it the city runs exactly as it did before
+road decks", "The Opera House" and "The quay edge"). Without it the city runs exactly as it did before
 they were written. Each
 has a NOTICE written by its builder, and `verify-city-data.py --city
 sydney` checks it as it checks every NOTICE it finds here.
