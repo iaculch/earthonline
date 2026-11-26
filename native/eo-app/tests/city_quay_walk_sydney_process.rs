@@ -1,7 +1,7 @@
 //! A walk along Sydney's quay edge in the collision world of a Sydney
 //! process with the landmark opt-in (`EO_CITY=sydney`, `EO_CITY_LANDMARKS=1`;
-//! the quay edge's walls and pier decks in, `eo_landmarks::quay`), and the
-//! same walk with `--no-quay-edge` as the control.
+//! the quay edge's pier decks in, its wall held out, `eo_landmarks::quay`
+//! `WALL_HELD`), and the same walk with `--no-quay-edge` as the control.
 //!
 //! The waypoints are this test's, computed from the city file and the
 //! landmarks file, nothing typed but the steps of the reading:
@@ -9,7 +9,7 @@
 //! * the promenade strip north of the Circular Quay station's outline
 //!   (record 51065527): at every grid cell of x along the outline (less a
 //!   cell at either end, where the shore turns south past it), the
-//!   point of the strip between the outline and the first walled piece of
+//!   point of the strip between the outline and the first selected (held) piece of
 //!   the quay edge north of it (1 m steps, 2 m off either side) nearest
 //!   the strip's middle whose straight leg from the last waypoint keeps
 //!   over 0.6 m (the body) from every building ring;
@@ -25,9 +25,12 @@
 //! unless on a pier deck, grounded over 90 % of the steps, and the worst
 //! height step between two steps printed against the kerb bar (the table's
 //! 'curb-height-sf-standard' + 0.03 m). Then a walker steered from the
-//! promenade straight at the nearest walled piece and 10 m past it: stopped
-//! by the lip or the wall if its feet end landward of the wall's line at
-//! the crest's level.
+//! promenade straight at the nearest selected piece and 10 m past it: stopped
+//! if its feet end landward of the piece's line above sea level. While the
+//! wall is held nothing is there to stop it, and the bar is NOT MET.
+//! Last, what a wall on the selected pieces would meet on the drawn ground
+//! (the reason it is held): its crest over the ground 1 m landward, and
+//! the pieces whose ground 1 m landward is under sea level.
 //!
 //! A bar that is not met is printed `NOT MET` and fails the test at its end.
 //!
@@ -281,9 +284,10 @@ fn a_walk_along_the_quay_edge_stays_on_its_surfaces() {
     let past = (end.x - mid[0]) * w.seaward[0] + (end.z - mid[1]) * w.seaward[1];
     println!("edge: from ({:.1}, {:.1}) at the wall piece ({:.1}, {:.1}) (crest {crest:.2} m) and 10 m past it: the feet end at ({:.1}, {:.2}, {:.1}), {past:+.2} m seaward of the wall's line", start[0], start[1], mid[0], mid[1], end.x, end.y, end.z);
     if past > 0.0 || end.y < SEA_LEVEL_Y {
-        not_met.push(format!("a walker steered at the quay edge is not stopped by the lip or the wall: its feet end {past:+.2} m seaward of the wall's line at {:.2} m (crest {crest:.2} m)", end.y));
+        not_met.push(format!("a walker steered at the quay edge is not stopped (the wall is held out): its feet end {past:+.2} m seaward of the selected piece's line at {:.2} m (its crest would be {crest:.2} m)", end.y));
     }
-    // the wall's top against the drawn ground 1 m landward of each piece's middle (the crest is the land cell's ground).
+    // a wall's top on the selected pieces against the drawn ground 1 m landward of each piece's middle (the crest is the
+    // land cell's ground): why the wall is held.
     let ridges: Vec<f64> = walls
         .iter()
         .map(|w| {
@@ -292,8 +296,13 @@ fn a_walk_along_the_quay_edge_stays_on_its_surfaces() {
         })
         .collect();
     let over = |h: f64| ridges.iter().filter(|r| **r > h).count();
+    let wet_behind = walls
+        .iter()
+        .filter(|w| world.ground.ground_y((w.a[0] + w.b[0]) / 2.0 - w.seaward[0], (w.a[1] + w.b[1]) / 2.0 - w.seaward[1]) < SEA_LEVEL_Y)
+        .count();
+    println!("held: the drawn ground 1 m landward of the selected piece is under sea level on {wet_behind} of {} pieces", walls.len());
     println!(
-        "ridge: the wall's top over the drawn ground 1 m landward, over {} pieces: the most {:.3} m, the least {:.3} m; over the kerb bar {kerb_bar:.3} m on {}, over the body's step ({} m) on {}",
+        "ridge (held, not built): a wall's top over the drawn ground 1 m landward, over {} selected pieces: the most {:.3} m, the least {:.3} m; over the kerb bar {kerb_bar:.3} m on {}, over the body's step ({} m) on {}",
         ridges.len(),
         ridges.iter().copied().fold(f64::NEG_INFINITY, f64::max),
         ridges.iter().copied().fold(f64::INFINITY, f64::min),
