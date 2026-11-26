@@ -102,6 +102,9 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
         std::env::set_var(features::CITY_LANDMARKS_ENV, "1");
     }
     let paths = eo_data::DataPaths::discover().unwrap();
+    // the bridge alone among the landmark decks: the quay edge is off here (`--no-quay-edge`);
+    // tests/city_quay_sydney_process.rs holds the other decks the same with and without it.
+    features::set_city_feature(CityFeature::QuayEdge, false);
     let ca = eo_data::CaStandards::load(&paths).unwrap();
     let elevation = Arc::new(eo_data::ElevationGrid::load(&paths).unwrap());
     let ground = |x: f64, z: f64| elevation.sample(x, z);

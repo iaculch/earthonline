@@ -131,7 +131,10 @@ pub fn landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
 ///   (`eo_landmarks::city_set::guards`);
 /// * its deck as drawn (`eo_landmarks::city_set::deck_floor`): the deck top
 ///   to stand, walk and drive on, and the edge barriers, the deck's sides
-///   and soffit, the closed fill and the piers as solids.
+///   and soffit, the closed fill and the piers as solids;
+/// * the quay edge's piers (`eo_landmarks::city_set::quay_parts`, none with
+///   `--no-quay-edge`): each pier's top a floor, its sides walls; the
+///   quay wall's face and its kerb lip walls.
 ///
 /// No prism cut and no lift. The carriageways the deck carries are also
 /// landmark chains of the city's structures (`GameWorld::decks`), at the
@@ -148,6 +151,9 @@ pub fn city_landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Dec
     if let Some(f) = eo_landmarks::city_set::deck_floor(&paths, &height_at, &ca).expect("the bridge of the city's landmarks file") {
         parts.push(eo_player::DeckPart { name: f.name, walk: f.walk, barrier: f.solid });
     }
+    // the quay edge (`--no-quay-edge` leaves it out): pier tops as floors, pier sides, the wall face and its lip as walls.
+    let quay = eo_landmarks::city_set::quay_parts(&paths, &height_at, elevation.meta.cell_size, &ca).expect("the quay of the city's landmarks file");
+    parts.extend(quay.into_iter().map(|q| eo_player::DeckPart { name: q.name, walk: q.walk, barrier: q.barrier }));
     eo_player::Decks { parts, cuts: vec![], lifts: vec![] }
 }
 
