@@ -284,9 +284,10 @@ tags, measurements of cleared geometry, table ids or structural integers;
 nothing is a survey, and what a rule cannot give is left out and counted.
 They are read only behind the opt-in `--city-landmarks`, off by
 default: the harbour bridge is built from the landmarks file's `bridge`
-(native/README.md, "The harbour bridge") and the road decks from the
-structures file's segments (native/README.md, "The road decks"); the
-Opera House and the quay of the landmarks file are not read yet
+(native/README.md, "The harbour bridge"), the road decks from the
+structures file's segments (native/README.md, "The road decks") and the
+Opera House from the landmarks file's `operaHouse` (native/README.md,
+"The Opera House"); the quay of the landmarks file is not read yet
 ([public/data/sydney/README.md](../public/data/sydney/README.md),
 "Landmarks and structures").
 
@@ -294,8 +295,8 @@ Opera House and the quay of the landmarks file are not read yet
 | --- | --- | --- |
 | `sydney-city.json.gz` | Roads, footways and steps, rail ways, traffic-signal nodes, sidewalks, crossings, street points and the land boundary of the first extent (the city centre, Central station to Milsons Point); every OpenStreetMap building of the extent with its outline, tags and, where something states it, a height and the rule that gave it (`heightSource`), plus the `building:part` records, kept and not drawn, and `nonBuildingOutlines`: the outlines tagged as buildings that are not (canopies, ships, and the Harbour Bridge pylon outlines the city config lists by id), kept out of the buildings and drawn by nothing | ODbL 1.0 (OSM) |
 | `sydney-street-city.json.gz` | The drawn-street contract built from `sydney-city.json.gz`: its at-grade vehicle streets as centreline segments with a cross-section whose widths are **estimated** from the street-standards table, the signalised junctions (positions inferred) and the crossings. Sydney's definition names it, so the engine builds Sydney's streets from it | ODbL 1.0 (OSM) |
-| `sydney-structures.json.gz` | The grade-separated road segments the contract leaves out and a partition keeps (146 of 370 bridge and tunnel ways, and 30 at-grade pieces between them), separated, in the contract's layout, widths **estimated**; read by nothing yet | ODbL 1.0 (OSM) |
-| `sydney-landmarks.json.gz` | The harbour bridge, the Opera House, the quay's shore edge and piers, the station on the viaduct: outlines and tags, with heights **inferred** on the estimated ground by stated rules; read by nothing yet | ODbL 1.0 (OSM); heights from the elevation grid's sources |
+| `sydney-structures.json.gz` | The grade-separated road segments the contract leaves out and a partition keeps (146 of 370 bridge and tunnel ways, and 30 at-grade pieces between them), separated, in the contract's layout, widths **estimated**; read only behind the opt-in `--city-landmarks`, for the road decks | ODbL 1.0 (OSM) |
+| `sydney-landmarks.json.gz` | The harbour bridge, the Opera House, the quay's shore edge and piers, the station on the viaduct: outlines and tags, with heights **inferred** on the estimated ground by stated rules; its bridge and its Opera House are read only behind the opt-in `--city-landmarks`, its quay by nothing yet | ODbL 1.0 (OSM); heights from the elevation grid's sources |
 | `sydney-lots-parks.json.gz` | Green areas (parks, gardens, pitches, woods, scrub), car parks and inland standing water | ODbL 1.0 (OSM) |
 | `sydney-map-citywide.json.gz` | Piers, wharves and breakwaters: the `piers` and `pierLines` layers of the citywide map, and no other layer of it | ODbL 1.0 (OSM) |
 | `sydney-elevation.bin.gz` | 8 m grid of the extent plus 1,500 m, AHD: a seabed from the Sydney Harbour 10 m bathymetry compilation in every water cell, and in every land cell a ground that is **estimated** from a 30 m surface model with buildings and trees in it, not surveyed | Copernicus DEM licence (GLO-30), CC BY 3.0 (bathymetry), ODbL 1.0 (land and water split, building outlines) |
