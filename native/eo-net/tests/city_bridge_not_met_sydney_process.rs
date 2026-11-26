@@ -1,6 +1,12 @@
 //! THIS TEST FAILS TODAY, and is meant to: it holds the bars Sydney's
 //! harbour bridge (`eo_landmarks::arch_bridge`, behind `--city-landmarks`)
 //! does NOT meet, as they are written, so the suite is not green on them.
+//!
+//! The landmarks file HOLDS the bridge's deck and arch (`bridge.held`,
+//! final review of stage 6): none of either is built, drawn or collided,
+//! and these failing bars are why. This test measures the whole form the
+//! file describes (`Parts::build`, which still builds it), not what the
+//! engine builds (`Parts::as_built`).
 //! Nothing here is a tolerance to tune: each bar goes green when the
 //! landmarks file (or the generator) is changed so that the bridge meets
 //! it, and the test then needs no edit.

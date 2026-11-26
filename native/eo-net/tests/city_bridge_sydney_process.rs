@@ -2,14 +2,20 @@
 //! street, in a process whose city is Sydney with the landmark opt-in from
 //! the environment (`EO_CITY=sydney`, `EO_CITY_LANDMARKS=1`):
 //!
-//! * a body walked at every face of every pylon tower and base piece is
-//!   stopped by it;
-//! * a body walked along every way the bridge carries, through both pylon
-//!   outlines, is not stopped by any pylon part;
+//! * a body walked at every face of every pylon tower and base is stopped
+//!   by it;
+//! * THE LANDMARKS FILE HOLDS THE DECK (`bridge.held`; final review of
+//!   stage 6): nothing of it is in the collision world, the pylon bases
+//!   are their whole mapped rings, and a body let go over the deck's line
+//!   at the deck's level falls through to the floor under it: no
+//!   invisible deck is stood on. (Before the hold, a body walked along
+//!   every carried way through both pylon outlines at the deck's level;
+//!   with no deck the bases are solid there, and nothing is walked.);
 //! * with `--no-harbour-bridge` the same walks at the faces go through:
 //!   no pylon is in the collision world;
-//! * the deck's two ends against the drawn street (the street as built
-//!   without the bridge joined to it), and the piers against its
+//! * the held deck's whole form (`Parts::build`, as the file describes it;
+//!   none of it built): its two ends against the drawn street (the street
+//!   as built without the bridge joined to it), and the piers against its
 //!   carriageways, and the drawn carriageways under the deck's closed
 //!   fill (none buried in it).
 //!
@@ -21,7 +27,7 @@
 //! with the other bars the bridge does not meet.
 //!
 //! The walks are on a flat test floor at the height they need (a tower
-//! starts 59 m over the pylon's ground; the deck is not walkable yet), so
+//! starts 59 m over the pylon's ground; the deck is held), so
 //! they test the walls, not the bridge's floor. A bar that is not met is
 //! printed as `NOT MET` and fails the test at its end.
 //!
@@ -95,7 +101,7 @@ fn faces(g: &Guard) -> Vec<(P2, P2)> {
 }
 
 #[test]
-fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() {
+fn the_pylons_stop_a_body_the_held_deck_holds_up_nothing_and_its_form_meets_the_street() {
     // SAFETY: the only test of this process, before any other thread reads the environment.
     unsafe {
         std::env::set_var(eo_data::city::ENV, eo_data::city::SYDNEY);
@@ -113,9 +119,11 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
     let b = &lifted;
     let guards = city_set::guards(&paths, &ground).unwrap();
     let decks = eo_net::game::landmark_decks(&elevation);
-    // the pylon walls, and the deck as drawn (one part).
-    assert_eq!(decks.parts.iter().filter(|p| !p.name.starts_with("bridge:deck:")).count(), guards.len());
-    assert_eq!(decks.parts.len(), guards.len() + 1);
+    // the pylon walls alone: the file holds the deck, so no deck part.
+    assert!(b.deck_held(), "the file no longer holds the deck: this test is to be read again");
+    assert!(decks.parts.iter().all(|p| !p.name.starts_with("bridge:deck:")), "the held deck is in the collision world");
+    assert_eq!(decks.parts.len(), guards.len());
+    assert_eq!(guards.len(), b.pylons.towers.len() + b.pylons.bases.len(), "the pylon walls are not the towers and one whole piece a base");
     let mut not_met: Vec<String> = vec![];
 
     // ---- (a) every face of every tower and base piece stops a body walked at it.
@@ -147,50 +155,34 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
         not_met.push(format!("{} of {tested} pylon faces do not stop a body: {passed_through:?}", passed_through.len()));
     }
 
-    // ---- (b) every carried way passes both pylon outlines.
+    // ---- (b) the held deck is stood on by nothing: a body let go over the deck's line, at the
+    // deck's level, falls to a floor 20 m under it, at every 50 m of the line outside the pylons.
     let outlines: Vec<Vec<P2>> = b.pylons.bases.iter().map(|x| eo_landmarks::geometry::pairs(&x.mapped_ring)).collect();
-    let deck_y = b.deck.top.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let mut cw = flat_world(deck_y, &decks, b.axis.origin);
-    let (mut crossings, mut blocked) = (0usize, vec![]);
-    let mut by_kind: BTreeMap<String, usize> = BTreeMap::new();
-    for way in &b.carried {
-        for pl in &way.polylines {
-            let line = Line::new(pl);
-            if line.pts.len() < 2 {
-                continue;
-            }
-            // the stretches of the way inside each pylon outline, sampled every half metre.
-            let n = (line.length() / 0.5).ceil() as usize;
-            for ring in &outlines {
-                let ins: Vec<f64> = (0..=n).map(|i| line.length() * i as f64 / n as f64).filter(|s| inside(line.point(*s), ring)).collect();
-                let (Some(first), Some(last)) = (ins.first(), ins.last()) else { continue };
-                if last - first < 2.0 {
-                    continue;
-                }
-                let (from, to) = ((first - 3.0).max(0.0), (last + 3.0).min(line.length()));
-                // waypoints every 2 m, so a bend of the way is followed.
-                let m = ((to - from) / 2.0).ceil().max(1.0) as usize;
-                let mut at = line.point(from);
-                cw.load_blocking(DVec3::new(at[0], deck_y, at[1]), 120.0);
-                let mut ok = true;
-                for i in 1..=m {
-                    let next = line.point(from + (to - from) * i as f64 / m as f64);
-                    let end = walk(&mut cw, deck_y, at, next, 400);
-                    if (end[0] - next[0]).hypot(end[1] - next[1]) > 0.5 {
-                        ok = false;
-                        blocked.push(format!("{} {} stopped at ({:.1}, {:.1}) on the way to ({:.1}, {:.1})", way.kind, way.id, end[0], end[1], next[0], next[1]));
-                        break;
-                    }
-                    at = next;
-                }
-                crossings += 1;
-                *by_kind.entry(way.kind.clone()).or_default() += usize::from(ok);
-            }
+    let line = Line::new(&b.deck.centreline);
+    let (mut dropped, mut held_up) = (0usize, vec![]);
+    let mut s_at = 0.0;
+    while s_at <= line.length() {
+        let p = line.point(s_at);
+        s_at += 50.0;
+        if outlines.iter().any(|r| inside(p, r)) {
+            continue;
+        }
+        let top = arch_bridge::deck_top(b, line.station_of(p));
+        let floor = top - 20.0;
+        let mut cw = flat_world(floor, &decks, p);
+        let mut body = Player::new(DVec3::new(p[0], top + 0.1, p[1]), 0.0);
+        for _ in 0..240 {
+            body.fixed_step(&mut cw, &StepInput::default());
+        }
+        dropped += 1;
+        let y = body.character.feet().y;
+        if y > floor + 1.0 {
+            held_up.push(format!("({:.1}, {:.1}): feet at {y:.2} m over a floor at {floor:.2} m", p[0], p[1]));
         }
     }
-    println!("(b) carried ways: {crossings} passages of a pylon outline walked at the deck's level ({deck_y:.2} m), passed by kind {by_kind:?}, {} stopped {blocked:?}", blocked.len());
-    if !blocked.is_empty() || crossings == 0 {
-        not_met.push(format!("{} of {crossings} passages of a carried way through a pylon outline are stopped: {blocked:?}", blocked.len()));
+    println!("(b) the held deck: no deck part in the collision world; {dropped} bodies let go at the deck's level over its line, {} held up by something {held_up:?}", held_up.len());
+    if !held_up.is_empty() || dropped == 0 {
+        not_met.push(format!("{} of {dropped} bodies let go over the held deck are held up: {held_up:?}", held_up.len()));
     }
 
     // ---- (c) the drawn street, built without the bridge joined to it.
@@ -239,7 +231,7 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
             on_road.push(format!("{:.0}", w.s));
         }
     }
-    println!("    piers: {} walls, {} with a corner or the middle on a drawn carriageway (stations {on_road:?})", parts.pier_walls.len(), on_road.len());
+    println!("    piers of the held form: {} walls, {} with a corner or the middle on a drawn carriageway (stations {on_road:?})", parts.pier_walls.len(), on_road.len());
     if !on_road.is_empty() {
         not_met.push(format!("{} piers stand on a drawn carriageway, at stations {on_road:?}", on_road.len()));
     }

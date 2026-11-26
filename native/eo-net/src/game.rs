@@ -128,17 +128,20 @@ pub fn landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
 /// alone), none of it with `--no-harbour-bridge`:
 ///
 /// * the harbour bridge's pylon towers and base pieces as walls
-///   (`eo_landmarks::city_set::guards`);
+///   (`eo_landmarks::city_set::guards`; while the landmarks file holds the
+///   deck, each base on its whole mapped ring);
 /// * its deck as drawn (`eo_landmarks::city_set::deck_floor`): the deck top
 ///   to stand, walk and drive on, and the edge barriers, the deck's sides
-///   and soffit, the closed fill and the piers as solids;
+///   and soffit, the closed fill and the piers as solids. None while the
+///   landmarks file holds the deck (`bridge.held`: Sydney's does);
 /// * the quay edge's piers (`eo_landmarks::city_set::quay_parts`, none with
 ///   `--no-quay-edge`): each pier's top a floor, its sides walls; the
 ///   quay wall is held out, none of it built (`eo_landmarks::quay::WALL_HELD`).
 ///
-/// No prism cut and no lift. The carriageways the deck carries are also
-/// landmark chains of the city's structures (`GameWorld::decks`), at the
-/// same heights.
+/// No prism cut and no lift. While the deck is built, the carriageways it
+/// carries are also landmark chains of the city's structures
+/// (`GameWorld::decks`), at the same heights; while it is held they are
+/// not among the structures (`eo_landmarks::city_set::bridge_deck_built`).
 ///
 /// A landmarks file that cannot be read stops the process here: a world
 /// that silently lacked its walls would differ from its server's.

@@ -3,7 +3,8 @@
 //! `EO_CITY_LANDMARKS=1`, set here before anything reads them): the byte
 //! carries the bits of the parts that are on, and what the opt-in adds to
 //! the collision world is the harbour bridge's pylon walls (four towers,
-//! four base pieces) and its deck, and the quay edge's wall and pier decks
+//! two bases each on its whole mapped ring; the landmarks file holds the
+//! bridge's deck, so no deck), and the quay edge's pier decks
 //! (`tests/city_quay_sydney_process.rs` holds those): no cut, no lift.
 //!
 //! One test, alone in its process: it sets the environment.
@@ -38,18 +39,17 @@ fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_the_pylon_walls(
     // the grade-separated roads' own bits ride beside them as they did.
     assert_eq!(proto::world_structures_code(Some(StructureOptions { tunnels: true })), 28 | 3);
     assert_eq!(proto::structures_code(Some(StructureOptions { tunnels: true })), 3, "structures_code itself is not this process's world");
-    // behind the opt-in: the bridge's eight pylon walls, none of them walkable, its deck as drawn
-    // (a floor and its solids), and nothing else.
+    // behind the opt-in: the bridge's six pylon walls, none of them walkable, no deck (the file
+    // holds it), and nothing else.
     let decks = eo_net::game::landmark_decks(&elevation);
     // the quay edge's parts (one wall, one per drawn pier) are counted apart.
     let quay = decks.parts.iter().filter(|p| p.name.starts_with("quay:")).count();
     assert!(quay > 0, "no quay part behind the opt-in");
-    assert_eq!(count(&decks), (9 + quay, 0, 0));
+    assert_eq!(count(&decks), (6 + quay, 0, 0));
     let (deck, walls): (Vec<_>, Vec<_>) = decks.parts.iter().filter(|p| !p.name.starts_with("quay:")).partition(|p| p.name.starts_with("bridge:deck:"));
-    assert_eq!((deck.len(), walls.len()), (1, 8));
+    assert_eq!((deck.len(), walls.len()), (0, 6));
     assert!(walls.iter().all(|p| p.walk.is_empty() && !p.barrier.is_empty() && p.name.starts_with("bridge:")));
-    assert!(deck.iter().all(|p| !p.walk.is_empty() && !p.barrier.is_empty()));
-    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (9 + quay, 0, 0));
+    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (6 + quay, 0, 0));
     // without the bridge: the quay's parts alone; without both, none, as without the opt-in.
     features::set_city_feature(CityFeature::HarbourBridge, false);
     assert_eq!(count(&eo_net::game::landmark_decks(&elevation)), (quay, 0, 0));

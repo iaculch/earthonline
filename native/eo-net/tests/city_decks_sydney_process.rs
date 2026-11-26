@@ -6,11 +6,12 @@
 //!
 //! * the world holds the built roads, claims no `--structures` of its own
 //!   and carries them in the handshake's landmark bits;
-//! * a car driven along the bridge's carriageway 171978153 toward Milsons
-//!   Point and one along 388949144 back stay on the deck: the datum within
-//!   0.3 m of the deck top at every step, never under the ground, between
-//!   the edge barriers, four wheels down over 95 % of the steps, through
-//!   both pylon outlines, to the end of the way;
+//! * THE LANDMARKS FILE HOLDS THE BRIDGE'S DECK (`bridge.held`; final
+//!   review of stage 6): the world has no chain on it and no level for a
+//!   way it carries, and over its line, every 20 m outside its no-soffit
+//!   stretches, nothing is within a metre under its top: no invisible
+//!   deck is driven on. (Before the hold, a car was driven along its
+//!   carriageways 171978153 and 388949144.);
 //! * a walker on a drawn street under a built viaduct stays on the street;
 //! * a car driven at every dead end of a built deck is stopped by its
 //!   barrier and is still on the deck;
@@ -24,7 +25,7 @@
 //!
 //!   cargo test --release -p eo-net --test city_decks_sydney_process -- --nocapture
 
-use eo_landmarks::arch_bridge::{self, Line, inside};
+use eo_landmarks::arch_bridge::{self, Line};
 use eo_landmarks::city_set;
 use eo_net::game::GameWorld;
 use eo_net::landmark_features as features;
@@ -69,7 +70,7 @@ fn handles(w: &CollisionWorld) -> Vec<(u32, u32, [u32; 3])> {
 }
 
 #[test]
-fn sydneys_decks_carry_a_car_over_the_bridge_and_stop_it_at_every_dead_end() {
+fn sydneys_decks_hold_nothing_of_the_held_bridge_deck_and_stop_a_car_at_every_dead_end() {
     // SAFETY: the only test of this process, before any other thread reads the environment.
     unsafe {
         std::env::set_var(eo_data::city::ENV, eo_data::city::SYDNEY);
@@ -90,61 +91,34 @@ fn sydneys_decks_carry_a_car_over_the_bridge_and_stop_it_at_every_dead_end() {
     let ground = |x: f64, z: f64| elevation.sample(x, z);
     let b = city_set::load(&paths).unwrap().bridge_on(&ground).unwrap().unwrap();
     let line = Line::new(&b.deck.centreline);
-    let barrier = b.deck.barrier.width;
 
-    // ---- (b) the bridge drives.
-    for way in ["171978153", "388949144"] {
-        let carried = b.carried.iter().find(|w| w.id == way).unwrap_or_else(|| panic!("the landmarks file carries no way {way}"));
-        let path: Vec<P2> = carried.polylines.iter().flat_map(|p| p.chunks_exact(2).map(|q| [q[0], q[1]])).collect();
-        let total: f64 = path.windows(2).map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1])).sum();
-        let (p0, p1) = (path[0], path[1]);
-        let (dx, dz) = (p1[0] - p0[0], p1[1] - p0[1]);
-        let l = dx.hypot(dz);
-        // 6 m in from the way's first point, so the whole car stands on the way.
-        let start = [p0[0] + dx / l * 6.0, p0[1] + dz / l * 6.0];
-        let mut world = game.collision_world(4);
-        let top0 = arch_bridge::deck_top(&b, line.station_of(start));
-        let mut player = car_at(&mut world, start, top0, dx.atan2(dz), [-dz / l, dx / l]).unwrap_or_else(|| panic!("way {way}: could not enter the car"));
-        let mut pilot = DrivePilot::new(path.clone(), 14.0);
-        let (mut steps, mut contact4, mut max_dev, mut min_over_floor, mut max_off) = (0usize, 0usize, 0f64, f64::INFINITY, 0f64);
-        let mut through = vec![false; b.pylons.bases.len()];
-        while !pilot.done() && steps < 60 * 60 * 4 {
-            let input = pilot.input(&player, &world);
-            player.fixed_step(&mut world, &input);
-            let v = &player.vehicles[0];
-            let d = v.datum(&world);
-            world.pump(d);
-            steps += 1;
-            if v.wheels_in_contact() == 4 {
-                contact4 += 1;
-            }
-            let top = arch_bridge::deck_top(&b, line.station_of([d.x, d.z]));
-            max_dev = max_dev.max((d.y - top).abs());
-            assert!((d.y - top).abs() < 0.3, "way {way} step {steps}: the car's datum {:.3} m off the deck top at {d:?}", d.y - top);
-            min_over_floor = min_over_floor.min(d.y - world.floor_y(d.x, d.z));
-            assert!(d.y > world.floor_y(d.x, d.z) - 0.25, "way {way} step {steps}: datum under the ground at {d:?}");
-            // between the barriers: never further from its own way's line than half its width.
-            let off = path.windows(2).map(|w| {
-                let (ex, ez) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
-                let t = (((d.x - w[0][0]) * ex + (d.z - w[0][1]) * ez) / (ex * ex + ez * ez)).clamp(0.0, 1.0);
-                (w[0][0] + ex * t - d.x).hypot(w[0][1] + ez * t - d.z)
-            });
-            let off = off.fold(f64::INFINITY, f64::min);
-            max_off = max_off.max(off);
-            assert!(off <= carried.width / 2.0 + barrier, "way {way} step {steps}: {off:.2} m off its way's line (half its width {:.2} m) at {d:?}", carried.width / 2.0);
-            for (k, base) in b.pylons.bases.iter().enumerate() {
-                through[k] |= inside([d.x, d.z], &eo_landmarks::geometry::pairs(&base.mapped_ring));
-            }
-        }
-        println!(
-            "(b) way {way}: drove {total:.0} m in {:.1} s on the deck: datum within {max_dev:.3} m of the deck top, at least {min_over_floor:.1} m over the ground, at most {max_off:.2} m off the way's line; four wheels down {:.1} %; through the pylon outlines {through:?}",
-            steps as f64 / 60.0,
-            contact4 as f64 * 100.0 / steps as f64
-        );
-        assert!(pilot.done(), "way {way}: did not finish the drive in {steps} steps");
-        assert!(contact4 as f64 / steps as f64 > 0.95, "way {way}: four wheels down only {:.1} % of the steps", contact4 as f64 * 100.0 / steps as f64);
-        assert!(through.iter().all(|t| *t), "way {way}: not through both pylon outlines: {through:?}");
+    // ---- (b) the held deck carries nothing.
+    assert!(b.deck_held(), "the file no longer holds the deck: this test is to be read again");
+    assert_eq!(c.landmark, 0, "a chain on the held deck");
+    assert!(sw.unlevelled_ways().is_empty(), "a way left unlevelled for the held deck");
+    for way in b.carried.iter().filter(|w| w.kind == "carriageway") {
+        assert!(!sw.way_levels().contains_key(&way.id), "way {} of the held deck has a level", way.id);
     }
+    let in_strip = |s: f64| b.deck.surface_strip.iter().any(|r| s >= r[0] && s <= r[1]);
+    let (mut probed, mut under_top) = (0usize, vec![]);
+    let mut world = game.collision_world(4);
+    let mut s_at = 0.0;
+    while s_at <= line.length() {
+        let (p, s) = (line.point(s_at), s_at);
+        s_at += 20.0;
+        if in_strip(s) {
+            continue;
+        }
+        let top = arch_bridge::deck_top(&b, s);
+        world.load_blocking(DVec3::new(p[0], top, p[1]), 60.0);
+        let under = world.surface_below(p[0], p[1], top + 1.0);
+        probed += 1;
+        if top - under < 1.0 {
+            under_top.push(format!("station {s:.0} ({:.1}, {:.1}): a surface at {under:.2} m under a top of {top:.2} m", p[0], p[1]));
+        }
+    }
+    println!("(b) the held deck: no chain on it, no way of it levelled; {probed} points of its line outside its no-soffit stretches, {} with a surface within a metre under its top {under_top:?}", under_top.len());
+    assert!(probed > 0 && under_top.is_empty(), "something is stood on where the held deck would be: {under_top:?}");
 
     // ---- (c) a walker under a built viaduct stays on the street.
     let sg = Arc::new(StreetGround::build_joined(&game.city, elevation.clone(), Some(Default::default())).unwrap());
