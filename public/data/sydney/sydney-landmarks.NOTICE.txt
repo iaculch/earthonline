@@ -26,8 +26,8 @@ Attribution:   Wilson, K. M.; Power, H. E. (2018): Seamless bathymetry and topog
                Read only through the tracked elevation grid built from it (its heights are in this file's heights).
 
 Produced by:   scripts/world-data/build-landmarks.py (eo-city-landmarks-v1, rules landmark-rules-v1), from the pinned extract and public/data/sydney/sydney-city.json.gz
-Output sha256: 59b9f67079a3b37b5d49dd21e504f35d023bd92f687e19efa58066e5a9d27f81 (sydney-landmarks.json.gz, 21379 bytes)
-JSON sha256:   c533b43dadf938e1d706863968fdcdc8c06694684cd7459349004252967203a7 (the JSON inside, 77563 bytes)
+Output sha256: 4d8ead9d9dfec5b0deabd31ec3e28c2491ee654e300d99f5f0425b5c3a7df1d5 (sydney-landmarks.json.gz, 22302 bytes)
+JSON sha256:   d447a9a9cdffc6ba1e19e804e8772684ff310ed0b585ce41064723cf685d17b6 (the JSON inside, 79625 bytes)
 
 This file is a Derivative Database of OpenStreetMap: outlines, ways
 and tags of the pinned extract (through
@@ -48,7 +48,7 @@ Inputs, all tracked:
   (public/data/sydney/sydney-street-city.json.gz, sha256 a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e)
   (public/data/sydney/sydney-map-citywide.json.gz, sha256 4958d00ea9171fb7a9cb510534e5c6dc9fc01352fadad655d775fe4d0d801644)
   (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
-  (scripts/world-data/eo_citydata/landmark-rules.json, sha256 a2ccf2df84c676bca75470ef0306da61a8e142ca3966a8311fddbcdbcaaea1cf)
+  (scripts/world-data/eo_citydata/landmark-rules.json, sha256 e7157ddc281e999590d44a6b356f8d6a98fd0a37308d1c409de9f5d22ff16331)
   (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 ccf7cfce542511093b29d6699d06503f50a77d48d1271933a7989f9f4ade7790)
   (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
 
@@ -93,16 +93,17 @@ clearance 4.572, floor 47.301); Cumberland Street at 281.235 m (ground
 at 608.749 m (ground 3.938, clearance 4.572, floor 14.547); Olympic
 Drive at 1087.607 m (ground 4.693, clearance 4.572, floor 15.303);
 Fitzroy Street at 1421.574 m (ground 37.562, clearance 4.572, floor
-48.172). Surface strip (the deck on the ground, no soffit, no pier):
-192.969 m, stations 0..15.469, 1453.128..1630.628. STEEPEST GRADE
-0.3657 against the table's limits 0.04 (rolling) and 0.06
-(mountainous): OVER THE LIMIT. A touch-down is ground + roadLift and
-the floor over a drawn street is that street's ground + roadLift +
-clearance + deck depth; the nearest crossed street is Argyle Street,
-27.6 m from a touch-down, so on the estimated ground the rule cannot
-both touch down and clear it within the limit. The deck is therefore
-for the picture and for standing on only: no traffic level is to be
-given to a way it carries.
+48.172). Surface strip (the deck top within a deck depth of the
+ground: no soffit and no pier, its sides closed down to the ground; it
+does not lie on the ground): 192.969 m, stations 0..15.469,
+1453.128..1630.628. STEEPEST GRADE 0.3657 against the table's limits
+0.04 (rolling) and 0.06 (mountainous): OVER THE LIMIT. A touch-down is
+ground + roadLift and the floor over a drawn street is that street's
+ground + roadLift + clearance + deck depth; the nearest crossed street
+is Argyle Street, 27.6 m from a touch-down, so on the estimated ground
+the rule cannot both touch down and clear it within the limit. The
+deck is held (below): no traffic level is to be given to a way it
+carries.
 
 The arch (INFERRED). Top chord through [[0, 64.133], [281.71, 141],
 [563.419, 63.751]], lower chord through [[11.705, 4.55], [281.181,
@@ -116,6 +117,39 @@ members at the profile way's mapped vertices between the pylon lines:
 1 hanger, 2 post. Approach piers at mapped vertices outside the pylon
 lines: 25 written; dropped: 4 in a surface-strip stretch; 2 inside a
 building outline.
+
+WHAT IS HELD (rules file `held`, written as `bridge.held`; the engine
+builds nothing a held part names). The deck is HELD: written in full
+and built by no engine part (no deck top, soffit, side, fill, barrier,
+line or approach pier is drawn, and none is in the collision world;
+its carried carriageways are not among the structures, as with the
+bridge off). It waits for the owner, because it departs from the
+standards table where the table's bars are read (AGENTS.md, Stop and
+ask) and because what holds it up is in no cleared source. Reasons,
+measured: clearance: this builder proves a crossed street's clearance
+where the two centrelines cross only, not over the street's paved
+width under the deck's drawn width (eo-net
+tests/city_bridge_not_met_sydney_process.rs measures that and finds it
+short); grade: the steepest grade of the deck table is over the
+table's mountainous limit (0.3657 against 0.06); support: the approach
+piers stand at the profile way's mapped vertices and are as wide as
+that way, while the deck is drawn as wide as the bridge's outlines; no
+cleared figure says what carries the rest. Held with it: 1630.628 m of
+deck centreline, 25 approach piers, the 7 crossed streets' floors. The
+arch is HELD with the deck: no chord and no panel member is drawn. Its
+panel members stand on the deck; the lower chord's depth rule
+(`bridge.archLowerChord`) is this builder's assumption; and the panel
+points, the profile way's mapped vertices, leave a stretch of the main
+span with no member that is longer than the deck's longest mapped span
+(`bridge.deckDepth`), the span the deck's depth is sized for. Held: 2
+chords a rib and 3 panel points; the longest stretch of the main span
+without a member is 394.282 m against the deck's longest mapped span
+139.683 m. The pylons are built while the deck is held: each tower on
+its mapped ring as `bridge.pylonTower` says, each base on its WHOLE
+mapped ring from the ground to the towers' min_height tag (no corridor
+is taken out of it: nothing passes through it while the deck is held),
+so every tower stands on its base. The corridor-cut pieces
+(`bridge.pylonBase`) are written for a later deck and not drawn.
 
 Bridge rules, with where each constant comes from:
   bridge.deckTop (INFERRED): the lowest concave profile along the
@@ -146,7 +180,9 @@ Bridge rules, with where each constant comes from:
     profile centreline's ways in the pinned extract
   bridge.surfaceStrip (INFERRED): the stretches of the deck table
   where deck top - (ground + roadLift) is under the deck depth: there
-  the deck lies on the ground as a strip with no soffit and no pier.
+  the deck has no soffit and no pier, and its sides go down to the
+  ground as a closed fill (the deck top still stands over the ground
+  there, by up to the deck depth).
     - deck depth: see bridge.deckDepth
   bridge.carriedWidth (survey, borrowed or INFERRED by kind): a
   carriageway: the street contract's own cross-section
@@ -286,11 +322,12 @@ street. No railway structure is in this file.
 
 What would give the true figures (public sources that are NOT cleared for this repository; the owner clears a source before it is read):
   bridge.deckTop, bridge.archTopChord, bridge.archLowerChord,
-  bridge.pylonTower: the New South Wales State Heritage Register
-  listing of the Sydney Harbour Bridge and the bridge's published
-  general arrangement drawings (Transport for NSW): deck level, arch
-  crown and springing levels, chord depths at crown and springing,
-  pylon height, panel count.
+  bridge.pylonTower, bridge.hangers, bridge.approachPiers: the New
+  South Wales State Heritage Register listing of the Sydney Harbour
+  Bridge and the bridge's published general arrangement drawings
+  (Transport for NSW): deck level, arch crown and springing levels,
+  chord depths at crown and springing, pylon height, panel count and
+  hanger positions, the approach spans' pier positions and widths.
   operaHouse.podiumTop, operaHouse.ringRise, operaHouse.ringBase: the
   Sydney Opera House Conservation Management Plan and the published
   shell geometry (Sydney Opera House Trust): podium level, ridge
