@@ -6,10 +6,13 @@
 //! * the switches: off by default, gone with `--no-quay-edge`,
 //!   `--no-landmarks` and `--no-landmarks2`, and the rest of the set the
 //!   same bytes with and without it; no collision part from it while off;
-//! * every piece of the file's shore edges accounted as walled or left out
-//!   by reason, every pier as drawn (by its floating tag) or left out, and
+//! * the wall held out (`quay::WALL_HELD`, fix round of step s6): no wall
+//!   or lip draw, no wall part in the collision world, none built in the
+//!   report, the held rule's words in it;
+//! * every piece of the file's shore edges accounted as selected (held) or
+//!   left out by reason, every pier as drawn (by its floating tag) or left out, and
 //!   the pier lines left out, each with its denominator;
-//! * every wall foot below sea level (`eo_water::shoreline::SEA_LEVEL_Y`)
+//! * of the selected pieces (what a later wall would stand on): every foot below sea level (`eo_water::shoreline::SEA_LEVEL_Y`)
 //!   and every crest at or above the ground at its own point;
 //! * no walled piece on an extent-clip edge (the bounding box of the city
 //!   file's boundary rings) and none with land on both sides at 1 to 8 m
@@ -165,10 +168,18 @@ fn the_quay_edge_stands_on_its_data_and_is_gone_with_its_switches() {
         *join.entry(match p.floating { Some(true) => "floating=yes", Some(false) => "floating=no", None => "untagged or unmatched" }.into()).or_default() += 1;
     }
     println!(
-        "edges: {} of {total_pieces} pieces walled ({:.1} m), left out {:?}\npiers: {} in the box: {} drawn {:?}, left out {:?}, {} pier lines left out; the file's join of the floating tag over all {}: {join:?}",
+        "edges: {} of {total_pieces} pieces selected for a wall, all held ({:.1} m), left out {:?}\npiers: {} in the box: {} drawn {:?}, left out {:?}, {} pier lines left out; the file's join of the floating tag over all {}: {join:?}",
         report.walled, report.walled_m, report.pieces_left_out, raw.piers.len(), report.piers_drawn, report.piers_drawn_by_floating, report.piers_left_out, pier_lines, raw.piers.len()
     );
     assert!(report.walled > 0 && report.piers_drawn > 0);
+
+    // ---- the wall held: selected, reported, not built.
+    assert_eq!(report.wall_built, 0, "a wall piece built while the wall is held");
+    assert_eq!(report.wall_held, quay::WALL_HELD);
+    let keys: Vec<&str> = l.draws.iter().map(|d| d.key.as_str()).collect();
+    assert_eq!(keys, ["quay-piers", "far"], "the quay's draws: a wall or lip drawn while the wall is held");
+    assert_eq!(l.stats["wall_built"], 0);
+    println!("wall: held ({}); {} pieces selected ({:.1} m), {} built", quay::WALL_HELD, report.walled, report.walled_m, report.wall_built);
 
     // ---- the wall against the ground.
     let rings = boundary_rings(&paths);
@@ -207,7 +218,7 @@ fn the_quay_edge_stands_on_its_data_and_is_gone_with_its_switches() {
         }
     }
     println!(
-        "wall: {} pieces; feet at or above sea level ({SEA_LEVEL_Y} m): {}; crests under the ground at their point: {} (the least crest over ground {worst_crest:.3} m); on an extent-clip edge (box {lo:?}..{hi:?}): {on_clip}; land on both sides at 1 to 8 m: {land_both}; ground 1 to 8 m seaward all below sea level: {seaward_water} of {} ({:.1} %), the rest a slope cell seaward of the wall (no terrain press)",
+        "selected pieces (held): {} pieces; feet at or above sea level ({SEA_LEVEL_Y} m): {}; crests under the ground at their point: {} (the least crest over ground {worst_crest:.3} m); on an extent-clip edge (box {lo:?}..{hi:?}): {on_clip}; land on both sides at 1 to 8 m: {land_both}; ground 1 to 8 m seaward all below sea level: {seaward_water} of {} ({:.1} %), the rest a slope cell seaward of the wall (no terrain press)",
         walls.len(),
         foot_above.len(),
         crest_below.len(),
@@ -220,6 +231,8 @@ fn the_quay_edge_stands_on_its_data_and_is_gone_with_its_switches() {
     assert_eq!(land_both, 0, "a walled piece with land on both sides");
 
     // ---- the piers.
+    // eo-net's quay test reads eo-data's sea level (it has no eo-water dependency): the two are one.
+    assert_eq!(eo_data::SEA_LEVEL_Y.to_bits(), SEA_LEVEL_Y.to_bits(), "eo-data's sea level is not eo_water::shoreline's");
     let table = QuayStandards::load(&ca).unwrap();
     assert!((table.kerb - ca.metric("curb-height-sf-standard").unwrap()).abs() < 1e-12);
     let (mut worst_area, mut worst_out) = (0.0f64, 0.0f64);
@@ -244,8 +257,7 @@ fn the_quay_edge_stands_on_its_data_and_is_gone_with_its_switches() {
             println!("pier {} left out: {why}", p.osm);
         }
     }
-    // the collision parts: one wall part, one per drawn pier, each pier with a floor.
-    assert_eq!(on_parts.len(), usize::from(!walls.is_empty()) + piers.len());
-    assert!(on_parts.iter().filter(|p| p.name.starts_with("quay:pier:")).all(|p| !p.walk.is_empty() && !p.barrier.is_empty()));
-    assert!(on_parts.iter().filter(|p| p.name.starts_with("quay:wall:")).all(|p| p.walk.is_empty() && !p.barrier.is_empty()));
+    // the collision parts: one per drawn pier, each with a floor and walls; no wall part (held).
+    assert_eq!(on_parts.len(), piers.len());
+    assert!(on_parts.iter().all(|p| p.name.starts_with("quay:pier:") && !p.walk.is_empty() && !p.barrier.is_empty()), "a quay part that is not a pier deck");
 }

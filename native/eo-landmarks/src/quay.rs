@@ -6,19 +6,31 @@
 //!
 //! What is drawn, and from which figure:
 //!
-//! * the wall: along each selected piece of the file's shore edges (two
-//!   consecutive points `[x, z, crest, foot]`) a plain vertical face from
-//!   the foot up to the crest, facing the water. The crest is the file's
+//! * the wall: NOT BUILT. Its pieces are still selected (below) and
+//!   reported, but no face, no lip and no collision part is made of them:
+//!   the rule `WALL_HELD` (fix round of step s6, after review). Why: the
+//!   pieces are selected on the elevation grid (`ElevationGrid::sample`),
+//!   while the engine draws and collides another ground, the ground carpet
+//!   (`eo_street::StreetWorld::carpet_y`, which `eo_player::StreetGround`
+//!   collides with). Measured against that carpet (the review's check and
+//!   `eo-app/tests/city_quay_walk_sydney_process.rs`), the crest stood
+//!   more than the body's 0.3 m step over the walk 1 m landward on 309 of
+//!   356 selected pieces (by up to 8.25 m) and the carpet 1 m landward was
+//!   under sea level on 139 of them: a barrier over the walkway with water
+//!   behind it. eo-landmarks cannot read that carpet (no eo-street
+//!   dependency, and no Cargo change in this stage), so no piece can be
+//!   checked against it here; the whole wall is held out rather than built
+//!   wrong. What would let it be built is the owner's choice: (a) a terrain
+//!   press for Sydney's shore under the opt-in, or (b) a crest read from
+//!   the drawn carpet handed in by the caller. The selection and the
+//!   crest and foot rules below stand for that later build:
+//!   the crest is the file's
 //!   (the land cell's ground beside the edge), or the ground the caller
-//!   hands in at the point itself where that is higher (the grid's
-//!   interpolation between cells can stand over the nearest land cell
-//!   there): the wall's top is never under the ground it meets. The foot is the file's (the
-//!   water cell's seabed beside it) or `eo_water::shoreline::SEABED_Y`
-//!   where that is lower (the ground carpet is pressed to it under open
-//!   water), so no gap is left over the drawn seabed;
-//! * the lip: on the wall's crest, a kerb of the table's kerb height
-//!   ('curb-height-sf-standard', borrowed under the blanket deviation),
-//!   drawn on both sides; no width (no table entry gives a lip one);
+//!   hands in at the point itself where that is higher; the foot is the
+//!   file's (the water cell's seabed beside it) or
+//!   `eo_water::shoreline::SEABED_Y` where that is lower; the lip would be
+//!   a kerb of the table's kerb height ('curb-height-sf-standard', borrowed
+//!   under the blanket deviation), reported, not drawn;
 //! * the piers: each pier outline of the file with a deck height (the crest
 //!   of the shore edge it touches, the builder's rule) as a solid prism
 //!   from the seabed (`SEABED_Y`, or the ground under its vertices where
@@ -29,19 +41,20 @@
 //!
 //! The selection of a piece, by a stated rule: the ground the caller hands
 //! in is read at the piece's middle one grid cell to either side across it
-//! (the cell is the elevation grid's own, handed in). A piece is walled
+//! (the cell is the elevation grid's own, handed in). A piece is selected
 //! when one side is above sea level (`eo_water::shoreline::SEA_LEVEL_Y`)
-//! and the other below it; the wall faces the lower side. Left out and
+//! and the other below it; it would face the lower side. Left out and
 //! counted: land on both sides, water on both sides, a side off the grid,
 //! a crest not above sea level, a crest not above its foot, a piece of no
-//! length. Left out and counted among the piers: a pier the builder left
+//! length. Every selected piece is then held (`WALL_HELD`). Left out and
+//! counted among the piers: a pier the builder left
 //! out (its `leftOut`: no deck height), a pier line (no outline, no width
 //! tag), a deck not above sea level, and an outline earcut cannot fill to
 //! its own area (it crosses itself).
 //!
 //! The collision world (`city_set::quay_parts`): each pier's top as a
-//! floor to walk on, its sides as walls; the wall face and the lip as
-//! walls. No terrain press: the ground's seaward slope stays as it was.
+//! floor to walk on, its sides as walls; nothing of the held wall. No
+//! terrain press: the ground's seaward slope stays as it was.
 //!
 //! What IS typed here, each a named constant that
 //! `tests/city_bridge_source.rs` lists and holds the file to: `CM`, a
@@ -72,6 +85,11 @@ const CM: f64 = ONE / (100 as f64);
 const MS_A_SECOND: f64 = 1000 as f64;
 
 type P2 = [f64; 2];
+
+/// STATED RULE (fix round of step s6, after review): the wall is held out,
+/// none of it built, drawn or collided; why, in the module's doc. The words
+/// go into the report and the log line.
+pub const WALL_HELD: &str = "the wall held out, none built: its pieces are selected on the elevation grid, and the engine draws and collides the ground carpet, which this crate cannot read to check them against (owner choice: (a) a terrain press, or (b) a crest from the drawn carpet)";
 
 /// The table value the quay reads beside the file's own figures.
 #[derive(Clone, Copy, Debug)]
@@ -124,8 +142,15 @@ pub enum Pier {
 pub struct Report {
     pub edges: usize,
     pub pieces: usize,
+    /// Pieces the selection rule selects (all held: [`WALL_HELD`]) and their length.
     pub walled: usize,
     pub walled_m: f64,
+    /// Pieces built as a wall: none while [`WALL_HELD`] stands.
+    pub wall_built: usize,
+    /// Why the selected pieces are not built ([`WALL_HELD`]).
+    pub wall_held: String,
+    /// The table's kerb the lip would be ('curb-height-sf-standard'); not drawn, held with the wall.
+    pub lip_kerb: f64,
     /// Pieces left out, by reason.
     pub pieces_left_out: BTreeMap<String, usize>,
     pub piers: usize,
@@ -151,7 +176,7 @@ impl Report {
     pub fn line(&self) -> String {
         let list = |m: &BTreeMap<String, usize>| if m.is_empty() { "none".to_string() } else { m.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ") };
         format!(
-            "wall on {} of {} pieces of {} shore edges ({:.1} m; feet down to {:.2} m, crests up to {:.2} m; {} wall points raised to the ground at the point, by up to {:.2} m), {} left out ({}); {} of {} piers drawn as decks (floating {}), {} left out ({}); {} pier lines left out (no outline); a kerb lip on the crest; no terrain press; near {} / far {} triangles",
+            "{} of {} pieces of {} shore edges selected for a wall ({:.1} m; feet down to {:.2} m, crests up to {:.2} m; {} wall points raised to the ground at the point, by up to {:.2} m), {} left out ({}); {} built as a wall: {}, its kerb lip of {:.3} m with it; {} of {} piers drawn as decks (floating {}), {} left out ({}); {} pier lines left out (no outline); no terrain press; near {} / far {} triangles",
             self.walled,
             self.pieces,
             self.edges,
@@ -162,6 +187,9 @@ impl Report {
             self.most_raised,
             self.pieces - self.walled,
             list(&self.pieces_left_out),
+            self.wall_built,
+            self.wall_held,
+            self.lip_kerb,
             self.piers_drawn,
             self.piers,
             list(&self.piers_drawn_by_floating),
@@ -262,24 +290,6 @@ fn at_y(p: P2, y: f64) -> V3 {
     [p[0], y, p[1]]
 }
 
-/// The wall face of a piece into `m`, facing the water.
-fn wall(m: &mut MeshArrays, w: &WallPiece, colour: Rgb) {
-    // quad a-b-c-d counter-clockwise seen from outside: from the water, b is left of a when
-    // the seaward normal is to the right of a->b; pick the order whose normal points seaward.
-    let d = [w.b[0] - w.a[0], w.b[1] - w.a[1]];
-    let right = [-d[1], d[0]];
-    let (p, q, cp, cq, fp, fq) = if right[0] * w.seaward[0] + right[1] * w.seaward[1] > ZERO { (w.a, w.b, w.crest[0], w.crest[1], w.foot[0], w.foot[1]) } else { (w.b, w.a, w.crest[1], w.crest[0], w.foot[1], w.foot[0]) };
-    m.quad(at_y(p, fp), at_y(q, fq), at_y(q, cq), at_y(p, cp), colour);
-}
-
-/// The lip on a piece's crest into `m`: the same face from the crest up a kerb, both sides.
-fn lip(m: &mut MeshArrays, w: &WallPiece, kerb: f64, colour: Rgb) {
-    let (a, b) = (at_y(w.a, w.crest[0]), at_y(w.b, w.crest[1]));
-    let (au, bu) = (at_y(w.a, w.crest[0] + kerb), at_y(w.b, w.crest[1] + kerb));
-    m.quad(a, b, bu, au, colour);
-    m.quad(b, a, au, bu, colour);
-}
-
 /// A pier's prism into `m`: its sides from the bottom to the deck, its flat top; `top` and
 /// `sides` choose which.
 fn pier_mesh(m: &mut MeshArrays, p: &PierDeck, colour: Rgb, top: bool, sides: bool) {
@@ -300,7 +310,7 @@ fn pier_mesh(m: &mut MeshArrays, p: &PierDeck, colour: Rgb, top: bool, sides: bo
 /// Everything the generator builds from the file: the walled pieces, the piers as drawn and
 /// the report.
 pub fn plan(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64) -> (Vec<WallPiece>, Vec<PierDeck>, Report) {
-    let mut report = Report { edges: q.edges.len(), lowest_foot: f64::INFINITY, highest_crest: f64::NEG_INFINITY, ..Default::default() };
+    let mut report = Report { edges: q.edges.len(), wall_held: WALL_HELD.into(), lowest_foot: f64::INFINITY, highest_crest: f64::NEG_INFINITY, ..Default::default() };
     let mut walls = vec![];
     for p in pieces(q, ground, cell) {
         report.pieces += 1;
@@ -346,24 +356,20 @@ pub fn plan(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64) -> (V
     (walls, piers, report)
 }
 
-/// The near meshes (wall, lip, piers), the far mesh and the report.
-pub fn meshes(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64, table: &QuayStandards) -> ([MeshArrays; 3], MeshArrays, Report) {
-    let stone = srgb_hex(0x85837d);
+/// The near mesh (the piers), the far mesh and the report; the selected wall pieces are
+/// held ([`WALL_HELD`]): no face and no lip of them.
+pub fn meshes(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64, table: &QuayStandards) -> (MeshArrays, MeshArrays, Report) {
     let deck = srgb_hex(0x6f6a62);
-    let (walls, piers, mut report) = plan(q, ground, cell);
-    let (mut near_wall, mut near_lip, mut near_piers, mut far) = (MeshArrays::new("quay-wall"), MeshArrays::new("quay-lip"), MeshArrays::new("quay-piers"), MeshArrays::new("far"));
-    for w in &walls {
-        wall(&mut near_wall, w, stone);
-        lip(&mut near_lip, w, table.kerb, stone);
-        wall(&mut far, w, stone);
-    }
+    let (_held, piers, mut report) = plan(q, ground, cell);
+    report.lip_kerb = table.kerb;
+    let (mut near_piers, mut far) = (MeshArrays::new("quay-piers"), MeshArrays::new("far"));
     for p in &piers {
         pier_mesh(&mut near_piers, p, deck, true, true);
         pier_mesh(&mut far, p, deck, true, true);
     }
-    report.near_triangles = near_wall.triangles() + near_lip.triangles() + near_piers.triangles();
+    report.near_triangles = near_piers.triangles();
     report.far_triangles = far.triangles();
-    ([near_wall, near_lip, near_piers], far, report)
+    (near_piers, far, report)
 }
 
 /// The landmark's id: the box's name in lower case, its spaces as hyphens.
@@ -371,20 +377,18 @@ pub fn id_of(q: &Quay) -> String {
     q.r#box.name.to_lowercase().split_whitespace().collect::<Vec<_>>().join("-")
 }
 
-/// The quay edge as a landmark: its wall, lip and piers near, one far draw, no light and no
-/// collider box (its collision is [`floor`]).
+/// The quay edge as a landmark: its piers near (the wall held, [`WALL_HELD`]), one far draw,
+/// no light and no collider box (its collision is [`floor`]).
 pub fn landmark(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64, table: &QuayStandards) -> Result<(Landmark, Report)> {
     let t0 = std::time::Instant::now();
-    let ([near_wall, near_lip, near_piers], far, report) = meshes(q, ground, cell, table);
-    if near_wall.triangles() + near_piers.triangles() == 0 {
-        anyhow::bail!("{}: no wall piece and no pier of the landmarks file is built", q.r#box.name);
+    let (near_piers, far, report) = meshes(q, ground, cell, table);
+    if near_piers.triangles() == 0 {
+        anyhow::bail!("{}: no pier of the landmarks file is built (and the wall is held: {WALL_HELD})", q.r#box.name);
     }
     let frozen = |m: &MeshArrays, name: &str| merge(name, &[&m.freeze()]);
     let plain = far_material();
     let stone = crate::data::Material { surface: Some("concrete".into()), ..far_material() };
     let draws = vec![
-        Draw { key: "quay-wall".into(), role: Role::Near, material: stone.clone(), mesh: frozen(&near_wall, "quay-wall") },
-        Draw { key: "quay-lip".into(), role: Role::Near, material: stone.clone(), mesh: frozen(&near_lip, "quay-lip") },
         Draw { key: "quay-piers".into(), role: Role::Near, material: stone, mesh: frozen(&near_piers, "quay-piers") },
         Draw { key: "far".into(), role: Role::Far, material: plain, mesh: frozen(&far, "far") },
     ];
@@ -429,21 +433,12 @@ fn triangles(m: &MeshArrays) -> Vec<[V3; 3]> {
     m.indices.chunks_exact(usize::from(3u8)).map(|t| [at(t[0]), at(t[1]), at(t[2])]).collect()
 }
 
-/// The quay as the collision world takes it, from the same pieces and piers it is drawn
-/// with: the wall face and its lip as one wall part, and each pier's top as a floor and its
-/// sides as walls.
-pub fn floor(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64, table: &QuayStandards) -> Vec<Part> {
-    let (walls, piers, _) = plan(q, ground, cell);
-    let colour = srgb_hex(0x85837d);
+/// The quay as the collision world takes it, from the same piers it is drawn with: each
+/// pier's top as a floor and its sides as walls. Nothing of the held wall ([`WALL_HELD`]).
+pub fn floor(q: &Quay, ground: &dyn Fn(f64, f64) -> Option<f64>, cell: f64) -> Vec<Part> {
+    let (_held, piers, _) = plan(q, ground, cell);
+    let colour = srgb_hex(0x6f6a62);
     let mut out = vec![];
-    let mut face = MeshArrays::new("quay-wall");
-    for w in &walls {
-        wall(&mut face, w, colour);
-        lip(&mut face, w, table.kerb, colour);
-    }
-    if face.triangles() > 0 {
-        out.push(Part { name: format!("quay:wall:{}", id_of(q)), walk: vec![], barrier: triangles(&face) });
-    }
     for p in &piers {
         let (mut top, mut sides) = (MeshArrays::new("pier-top"), MeshArrays::new("pier-sides"));
         pier_mesh(&mut top, p, colour, true, false);

@@ -29,7 +29,7 @@ const FILES: [&str; 4] = ["src/city_set.rs", "src/arch_bridge.rs", "src/shells.r
 /// None, one, a pair, three.
 const STRUCTURAL: [&str; 4] = ["0", "1", "2", "3"];
 /// Every constant of the files: (file, name, whether it is a typed rule, what it is).
-const CONSTANTS: [(&str, &str, bool, &str); 26] = [
+const CONSTANTS: [(&str, &str, bool, &str); 27] = [
     ("src/city_set.rs", "VERSION", false, "the file version read"),
     ("src/city_set.rs", "CM_A_METRE", true, "the file's ground samples agree with the ground to a centimetre"),
     ("src/city_set.rs", "MS_A_SECOND", false, "a unit"),
@@ -56,6 +56,7 @@ const CONSTANTS: [(&str, &str, bool, &str); 26] = [
     ("src/quay.rs", "TWO", false, "a pair"),
     ("src/quay.rs", "CM", true, "a centimetre: the precision of the file's plan figures; a pier outline's earcut fills its area to a square centimetre"),
     ("src/quay.rs", "MS_A_SECOND", false, "a unit"),
+    ("src/quay.rs", "WALL_HELD", true, "the wall held out, none built (fix round of step s6): words, no number"),
 ];
 const SUFFIXES: [&str; 14] = ["u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64"];
 

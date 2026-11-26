@@ -20,8 +20,9 @@
 //! shells). The viaducts are eo-structures' (the city's structures file;
 //! `eo_structures::contract`), which reads the bridge's carried ways and
 //! deck table from here. The quay edge (`quay.rs`), from the file's `quay`
-//! alone: a wall face and kerb lip along its shore edges and its piers as
-//! decks, in the collision world as floors and walls ([`quay_parts`]).
+//! alone: its piers as decks, in the collision world as floors and walls
+//! ([`quay_parts`]); its wall along the shore edges is held out, none of it
+//! built (`quay::WALL_HELD`).
 //!
 //! Every figure of a landmark itself is a figure of the file, a value of
 //! the street-standards table read through `eo_data::CaStandards`, or the
@@ -592,7 +593,9 @@ pub fn deck_floor(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Op
 }
 
 /// The quay edge as the collision world takes it (`quay::floor`: each
-/// pier's top a floor, its sides, the wall face and the lip walls). Empty
+/// pier's top a floor, its sides walls; nothing of the held wall,
+/// `quay::WALL_HELD`). The table must still hold the kerb entry the held
+/// wall's lip names (`QuayStandards`). Empty
 /// with the quay edge off or for a file without a quay. The same on a
 /// server and every client: it is the file, the table and the elevation
 /// grid (`height_at` and its `cell`) alone.
@@ -601,7 +604,8 @@ pub fn quay_parts(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Op
         return Ok(vec![]);
     }
     let Some(quay) = load(paths)?.quay_on(height_at)? else { return Ok(vec![]) };
-    Ok(crate::quay::floor(&quay, height_at, cell, &crate::quay::QuayStandards::load(ca)?))
+    crate::quay::QuayStandards::load(ca)?;
+    Ok(crate::quay::floor(&quay, height_at, cell))
 }
 
 /// The building records the city's set draws in place of their kit block,
