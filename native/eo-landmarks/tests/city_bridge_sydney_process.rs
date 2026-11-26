@@ -3,6 +3,14 @@
 //! against the data it is built from, in a process whose city is Sydney
 //! with the opt-in from the environment.
 //!
+//! THE FILE HOLDS THE DECK AND THE ARCH (`bridge.held`; final review of
+//! stage 6): only the pylons are built, each tower on its base's whole
+//! mapped ring. Bars (1) to (9) measure the whole form the file describes
+//! (`Parts::build`), held and all, so what is held and why stays measured;
+//! bar (10) holds what is built (`Parts::as_built`, the landmark's draws,
+//! the collision world): nothing of a held part, and every tower triangle
+//! over its base.
+//!
 //! Every bar prints its denominator. A bar that is not met is printed as
 //! `NOT MET` with what was found, and the test fails at its end listing all
 //! of them. One bar is NOT MET today (`BUILDINGS_IN_THE_BRIDGE`: four
@@ -33,8 +41,10 @@ use eo_landmarks::{LandmarkSet, Role};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
 
-/// The building records that intersect the bridge as it is built today (bar 7,
-/// NOT MET): the bridge's levels are inferred, and nothing here moves a building.
+/// The building records that intersect the bridge's whole form (bar 7, NOT
+/// MET), all four in its deck, which the file holds (none of it is built):
+/// the bridge's levels are inferred, and nothing here moves a building. The
+/// pylons as built (towers and whole bases, among the solids of bar 7) strike none.
 const BUILDINGS_IN_THE_BRIDGE: [&str; 4] = ["1069460235", "1069460237", "1441556448", "152762463"];
 
 type P2 = [f64; 2];
@@ -167,7 +177,13 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
     let l = &on.landmarks[0];
     let (near, far): (usize, usize) = l.draws.iter().fold((0, 0), |(n, f), d| if d.role == Role::Far { (n, f + d.mesh.triangles()) } else { (n + d.mesh.triangles(), f) });
     println!("rebuild: {} bytes of mesh equal in two builds; near {near} / far {far} triangles; draws {:?}", frozen_bytes(&on).len(), l.draws.iter().map(|d| (d.key.as_str(), d.mesh.triangles())).collect::<Vec<_>>());
-    assert!(far > 0 && far < near, "the far draw is not a smaller model");
+    if lifted_held(&paths, &ground) {
+        // the pylons alone: the far model's prisms are the near model's (its barriers, lines and
+        // fewer sections are of the held deck).
+        assert!(far > 0 && far == near, "the far draw of the pylons is not the near one");
+    } else {
+        assert!(far > 0 && far < near, "the far draw is not a smaller model");
+    }
     println!("stats: {}", l.stats);
 
     // ---- the parts, as built.
@@ -482,9 +498,45 @@ fn the_harbour_bridge_stands_on_its_data_and_is_gone_with_its_switches() {
         not_met.push(format!("{drowned} of {wet} deck points over water are not clear of the sea"));
     }
 
+    // (10) as built: nothing of a held part, and every tower triangle stands over its base.
+    assert!(b.deck_held() && b.arch_held(), "the file no longer holds the deck and the arch: bar (10) is to be read again");
+    let built = Parts::build(b, &plan, &ground, &table, true).as_built(b, &ground);
+    for (name, m) in [("deck top", &built.deck_top), ("soffit", &built.soffit), ("sides", &built.sides), ("fill", &built.fill), ("barriers", &built.barriers), ("lines", &built.paint), ("piers", &built.piers), ("arch", &built.arch)] {
+        assert_eq!(m.triangles(), 0, "held, yet the {name} is built");
+    }
+    assert!(built.pier_walls.is_empty(), "held, yet a pier wall is built");
+    assert!(arch_bridge::floor(b, &ground, &table).unwrap().is_none() && city_set::deck_floor(&paths, &ground, &ca).unwrap().is_none(), "the held deck is a floor of the collision world");
+    assert_eq!(l.draws.iter().map(|d| d.key.as_str()).collect::<Vec<_>>(), ["stone", "far"], "a held part is drawn");
+    let pieces = arch_bridge::base_pieces(b, &ground);
+    assert_eq!(pieces.len(), b.pylons.bases.len(), "a base is not one whole piece");
+    let guards = arch_bridge::guards(b, &ground);
+    assert_eq!(guards.len(), b.pylons.towers.len() + pieces.len(), "the collision world's pylon walls are not the towers and the whole bases");
+    let (mut tower_tris, mut unsupported) = (0usize, 0usize);
+    for t in &b.pylons.towers {
+        let base = b.pylons.bases.iter().find(|x| x.of == t.of).expect("a tower with no base");
+        let piece = pieces.iter().find(|p| p.0 == format!("bridge:base:{}:whole", base.id)).expect("the base's whole piece");
+        assert!((piece.3 - t.bottom).abs() < 1e-9, "tower {}: its bottom {} is not its base's top {}", t.id, t.bottom, piece.3);
+        assert!(piece.2 < t.bottom, "tower {}: its base has no height under it", t.id);
+        let ring = pairs(&t.ring);
+        for tri in tris(&built.towers).iter().filter(|x| x.iter().all(|v| inside([v[0], v[2]], &ring) || dist_to_ring([v[0], v[2]], &ring) < 1e-9)) {
+            tower_tris += 1;
+            unsupported += usize::from(!tri.iter().all(|v| inside([v[0], v[2]], &piece.1) || dist_to_ring([v[0], v[2]], &piece.1) < 1e-9));
+        }
+    }
+    println!("(10) as built: no deck, pier, line or arch drawn or collided; {} base pieces (whole mapped rings), {} pylon walls; {tower_tris} tower triangles, {unsupported} with a corner outside their base's ring", pieces.len(), guards.len());
+    assert!(tower_tris > 0, "no tower triangle: the bar tested nothing");
+    if unsupported > 0 {
+        not_met.push(format!("{unsupported} of {tower_tris} tower triangles have a corner over no base"));
+    }
+
     println!("\n{} bars not met", not_met.len());
     for n in &not_met {
         println!("NOT MET: {n}");
     }
     assert!(not_met.is_empty(), "{} bars not met:\n{}", not_met.len(), not_met.join("\n"));
+}
+
+/// Whether the file holds the bridge's deck (read on its own, before the parts are built).
+fn lifted_held(paths: &eo_data::DataPaths, ground: &dyn Fn(f64, f64) -> Option<f64>) -> bool {
+    city_set::load(paths).unwrap().bridge_on(ground).unwrap().unwrap().deck_held()
 }

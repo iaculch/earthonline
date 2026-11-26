@@ -181,7 +181,13 @@ pub fn city_landmarks_line_of(city: &eo_data::CityId, asked: OptIn, allowed: boo
         return Some(format!("city: {city} landmark set asked for ({how}) and off: --no-landmarks and --no-landmarks2 turn it off"));
     }
     // the quay edge on builds its pier decks only: its wall is held out (`quay::WALL_HELD`).
-    let on_words = |f: CityFeature| if f == CityFeature::QuayEdge { format!("{} on (its pier decks; its wall held out)", f.words()) } else { format!("{} on", f.words()) };
+    // The harbour bridge on builds its pylons only: Sydney's landmarks file holds its deck and
+    // its arch (`bridge.held`, `city_set::Bridge::deck_held`); the only file with a bridge.
+    let on_words = |f: CityFeature| match f {
+        CityFeature::QuayEdge => format!("{} on (its pier decks; its wall held out)", f.words()),
+        CityFeature::HarbourBridge => format!("{} on (its pylons; its deck and arch held out by the landmarks file)", f.words()),
+        _ => format!("{} on", f.words()),
+    };
     let list = CityFeature::ALL.iter().zip(parts).map(|(f, on)| if on { on_words(*f) } else { format!("{} off ({})", f.words(), f.switch()) }).collect::<Vec<_>>().join(", ");
     let built = match parts.iter().filter(|on| **on).count() {
         4 => "all four are built".to_string(),

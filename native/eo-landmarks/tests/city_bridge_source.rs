@@ -29,7 +29,7 @@ const FILES: [&str; 4] = ["src/city_set.rs", "src/arch_bridge.rs", "src/shells.r
 /// None, one, a pair, three.
 const STRUCTURAL: [&str; 4] = ["0", "1", "2", "3"];
 /// Every constant of the files: (file, name, whether it is a typed rule, what it is).
-const CONSTANTS: [(&str, &str, bool, &str); 27] = [
+const CONSTANTS: [(&str, &str, bool, &str); 26] = [
     ("src/city_set.rs", "VERSION", false, "the file version read"),
     ("src/city_set.rs", "CM_A_METRE", true, "the file's ground samples agree with the ground to a centimetre"),
     ("src/city_set.rs", "MS_A_SECOND", false, "a unit"),
@@ -39,7 +39,6 @@ const CONSTANTS: [(&str, &str, bool, &str); 27] = [
     ("src/arch_bridge.rs", "TWO", false, "a pair"),
     ("src/arch_bridge.rs", "HALF", false, "one of a pair"),
     ("src/arch_bridge.rs", "CM", true, "a centimetre: the precision of the file's plan figures, used as a tolerance"),
-    ("src/arch_bridge.rs", "PAINT_LIFT", true, "the lines lie two centimetres over the deck top"),
     ("src/arch_bridge.rs", "FAR_STEPS", true, "the far model's sections are ten lanes apart"),
     ("src/arch_bridge.rs", "MIN_DECK_BARRIERS", true, "no barrier on a section narrower than four barrier widths"),
     ("src/arch_bridge.rs", "MS_A_SECOND", false, "a unit"),

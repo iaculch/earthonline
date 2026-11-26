@@ -20,11 +20,29 @@
 //! * one wall pier at each of `approachPiers`, as wide as the profile way
 //!   whose mapped vertex it stands at and one barrier width thick;
 //! * the four towers as prisms on their mapped rings and the bases on the
-//!   file's corridor-cut rings;
+//!   file's corridor-cut rings (while the deck is held, on their whole
+//!   mapped rings: below);
 //! * two ribs, each a top and a lower chord (a parabola through the file's
 //!   three points) and one member at each of the file's panel points, all
 //!   strips `arch.memberWidth` wide. No bracing and no laced member: the
 //!   file has none.
+//!
+//! WHAT IS HELD (the file's `bridge.held`, written by the builder by the
+//! rules file's `held`; final review of stage 6): while the file holds the
+//! deck ([`Bridge::deck_held`]) none of the deck is built: no deck top,
+//! soffit, side, fill, barrier, line or approach pier is drawn, and none is
+//! in the collision world ([`floor`] gives none); and each pylon base is
+//! drawn and collided on its WHOLE mapped ring from its bottom to the
+//! towers' floor (`Base::top`), not on the corridor-cut rings, so every
+//! tower stands on its base (nothing passes through a base while no deck
+//! does). While the file holds the arch ([`Bridge::arch_held`]) no chord and
+//! no panel member is drawn. [`Parts::build`] still builds the whole form
+//! the file describes, so the tests can measure what is held and why
+//! (`eo-net/tests/city_bridge_not_met_sydney_process.rs`);
+//! [`Parts::as_built`] takes it to what is built. Why each part is held is
+//! the file's (its NOTICE: WHAT IS HELD): the deck departs from the
+//! standards table (grade, clearance over the streets' width) and its
+//! support and the arch's web are in no cleared source.
 //!
 //! Every figure of the bridge itself (a level, a width, a depth, a
 //! position) is the file's or the table's. What IS typed here, each a
@@ -34,7 +52,6 @@
 //! * `CM`: a centimetre, the precision the file's plan figures are written
 //!   to (a tolerance when matching a pier to a mapped vertex and when
 //!   stepping either side of a ring crossing);
-//! * `PAINT_LIFT`: the lines lie two centimetres over the deck top;
 //! * `FAR_STEPS`: the far model's sections are ten lanes apart;
 //! * `MIN_DECK_BARRIERS`: a section narrower than four barrier widths
 //!   gets no barrier;
@@ -51,7 +68,7 @@
 //! The colours are typed too, as hex: no cleared source gives a paint or
 //! a stone tone, and they are neutral greys, not a record of the real ones.
 
-use crate::city_set::{Bridge, BridgeStandards};
+use crate::city_set::{Base, Bridge, BridgeStandards};
 use crate::geometry::{MeshArrays, Rgb, V3, pairs, srgb_hex};
 use crate::set::{Draw, Landmark, Role, far_material, merge};
 use anyhow::{Result, bail};
@@ -66,8 +83,6 @@ const HALF: f64 = ONE / TWO;
 /// TYPED RULE. A centimetre: the file's plan figures are written to it.
 #[allow(clippy::unnecessary_cast)]
 const CM: f64 = ONE / (100 as f64);
-/// TYPED RULE. The lines lie this far over the deck top (two centimetres).
-const PAINT_LIFT: f64 = TWO * CM;
 /// TYPED RULE. The far model's cross-sections and chord segments are ten lanes apart.
 #[allow(clippy::unnecessary_cast)]
 const FAR_STEPS: f64 = 10 as f64;
@@ -513,6 +528,36 @@ fn base_bottom(ring: &[P2], file_bottom: f64, ground: &dyn Fn(f64, f64) -> Optio
     ring.iter().filter_map(|p| ground(p[0], p[1])).fold(file_bottom, f64::min)
 }
 
+/// A base's piece as drawn and collided: (name, plan ring, bottom, top).
+type BasePiece = (String, Vec<P2>, f64, f64);
+
+/// The bases on the file's corridor-cut rings: the whole form, for a deck that passes through them.
+fn cut_bases(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>) -> Vec<BasePiece> {
+    let mut out = vec![];
+    for base in &b.pylons.bases {
+        for (k, ring) in base.rings.iter().enumerate() {
+            let ring = pairs(ring);
+            let bottom = base_bottom(&ring, base.bottom, ground);
+            out.push((format!("bridge:base:{}:{k}", base.id), ring, bottom, base.top));
+        }
+    }
+    out
+}
+
+/// One base on its whole mapped ring, from its bottom (or the ground under a vertex, where lower) to the towers' floor.
+fn whole_base(base: &Base, ground: &dyn Fn(f64, f64) -> Option<f64>) -> BasePiece {
+    let ring = pairs(&base.mapped_ring);
+    let bottom = base_bottom(&ring, base.bottom, ground);
+    (format!("bridge:base:{}:whole", base.id), ring, bottom, base.top)
+}
+
+/// The bases as built: on their whole mapped rings while the deck is held
+/// (nothing passes through them, and every tower stands on one), on the
+/// corridor-cut rings otherwise.
+pub fn base_pieces(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>) -> Vec<BasePiece> {
+    if b.deck_held() { b.pylons.bases.iter().map(|x| whole_base(x, ground)).collect() } else { cut_bases(b, ground) }
+}
+
 impl Parts {
     /// The bridge's meshes on `plan`, on the ground `ground`. `detail`:
     /// with the barriers and the lines (the near model); without, the far one.
@@ -614,11 +659,8 @@ impl Parts {
         for t in &b.pylons.towers {
             out.towers.prism(&pairs(&t.ring), t.bottom, t.top, c.stone, true, true);
         }
-        for base in &b.pylons.bases {
-            for ring in &base.rings {
-                let ring = pairs(ring);
-                out.bases.prism(&ring, base_bottom(&ring, base.bottom, ground), base.top, c.stone, true, false);
-            }
+        for (_, ring, bottom, top) in cut_bases(b, ground) {
+            out.bases.prism(&ring, bottom, top, c.stone, true, false);
         }
         // the ribs: two chords each, and a member at each panel point.
         let w = b.arch.member_width;
@@ -676,7 +718,8 @@ impl Parts {
                         let q = [add2(line.point(sa), na, o - lw * HALF), add2(line.point(sa), na, o + lw * HALF), add2(line.point(sb), nb, o + lw * HALF), add2(line.point(sb), nb, o - lw * HALF)];
                         let ys: Vec<f64> = q.iter().filter_map(|p| plan.surface_at(*p)).collect();
                         if ys.len() == q.len() {
-                            quad_facing(&mut self.paint, &[at_y(q[0], ys[0] + PAINT_LIFT), at_y(q[1], ys[1] + PAINT_LIFT), at_y(q[2], ys[2] + PAINT_LIFT), at_y(q[3], ys[3] + PAINT_LIFT)], colour, UP);
+                            let lift = b.deck.paint_lift;
+                            quad_facing(&mut self.paint, &[at_y(q[0], ys[0] + lift), at_y(q[1], ys[1] + lift), at_y(q[2], ys[2] + lift), at_y(q[3], ys[3] + lift)], colour, UP);
                         }
                     }
                 }
@@ -687,6 +730,33 @@ impl Parts {
                 self.unpainted_ways += 1;
             }
         }
+    }
+
+    /// What is built of the whole form ([`Parts::build`]) while the file
+    /// holds a part: with the deck held, nothing of the deck (its top,
+    /// soffit, sides, fill, barriers, lines and piers) and the bases on
+    /// their whole mapped rings ([`base_pieces`]); with the arch held, no
+    /// chord and no member. Nothing changes for a part not held.
+    pub fn as_built(mut self, b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>) -> Self {
+        if b.deck_held() {
+            for m in [&mut self.deck_top, &mut self.soffit, &mut self.sides, &mut self.fill, &mut self.barriers, &mut self.paint, &mut self.piers, &mut self.bases] {
+                *m = MeshArrays::new(m.name.as_str());
+            }
+            self.piers_dropped += self.pier_walls.len();
+            self.pier_walls.clear();
+            self.closed.clear();
+            self.closed_m = ZERO;
+            self.unpainted_ways += self.painted_ways;
+            self.painted_ways = 0;
+            let stone = colours().stone;
+            for (_, ring, bottom, top) in base_pieces(b, ground) {
+                self.bases.prism(&ring, bottom, top, stone, true, false);
+            }
+        }
+        if b.arch_held() {
+            self.arch = MeshArrays::new(self.arch.name.as_str());
+        }
+        self
     }
 
     fn all(&self) -> Vec<&MeshArrays> {
@@ -748,24 +818,23 @@ fn triangles(meshes: &[&MeshArrays]) -> Vec<[V3; 3]> {
 /// stands where the deck top is drawn and is stopped where a barrier, a
 /// side, the fill or a pier is drawn. Where the deck is left out there is
 /// no floor; where a carriageway leaves the deck through its edge there is
-/// no barrier, as drawn.
-pub fn floor(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &BridgeStandards) -> Result<Floor> {
+/// no barrier, as drawn. None while the file holds the deck
+/// ([`Bridge::deck_held`]): nothing of it is drawn, so nothing of it is stood on.
+pub fn floor(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &BridgeStandards) -> Result<Option<Floor>> {
+    if b.deck_held() {
+        return Ok(None);
+    }
     let plan = Plan::new(b, table.lane_w)?;
-    let near = Parts::build(b, &plan, ground, table, true);
-    Ok(Floor { name: format!("bridge:deck:{}", id_of(b)), walk: triangles(&[&near.deck_top]), solid: triangles(&[&near.barriers, &near.sides, &near.soffit, &near.fill, &near.piers]) })
+    let near = Parts::build(b, &plan, ground, table, true).as_built(b, ground);
+    Ok(Some(Floor { name: format!("bridge:deck:{}", id_of(b)), walk: triangles(&[&near.deck_top]), solid: triangles(&[&near.barriers, &near.sides, &near.soffit, &near.fill, &near.piers]) }))
 }
 
 /// The pylons as the collision world takes them: each tower and each piece
-/// of a base, as drawn. The deck is [`floor`].
+/// of a base, as drawn ([`base_pieces`]: the whole mapped ring while the
+/// deck is held). The deck is [`floor`].
 pub fn guards(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>) -> Vec<Guard> {
     let mut out: Vec<Guard> = b.pylons.towers.iter().map(|t| guard(format!("bridge:tower:{}", t.id), pairs(&t.ring), t.bottom, t.top)).collect();
-    for base in &b.pylons.bases {
-        for (k, ring) in base.rings.iter().enumerate() {
-            let ring = pairs(ring);
-            let bottom = base_bottom(&ring, base.bottom, ground);
-            out.push(guard(format!("bridge:base:{}:{k}", base.id), ring, bottom, base.top));
-        }
-    }
+    out.extend(base_pieces(b, ground).into_iter().map(|(name, ring, bottom, top)| guard(name, ring, bottom, top)));
     out
 }
 
@@ -789,10 +858,32 @@ pub struct Report {
     pub painted_ways: usize,
     pub unpainted_ways: usize,
     pub rib_offset_m: f64,
+    /// The file holds the deck: none of it is built ([`Bridge::deck_held`]).
+    pub deck_held: bool,
+    /// The file holds the arch: no chord and no member is built ([`Bridge::arch_held`]).
+    pub arch_held: bool,
+    /// Metres of deck centreline the file holds (all of it while the deck is held).
+    pub held_deck_m: f64,
+    /// The file's approach piers held with the deck.
+    pub held_piers: usize,
+    /// The file's panel points held with the arch.
+    pub held_panel_points: usize,
 }
 
 impl Report {
     pub fn line(&self) -> String {
+        if self.deck_held {
+            return format!(
+                "near {} / far {} triangles; HELD by the file (its NOTICE, WHAT IS HELD): the deck ({:.0} m of centreline, {} approach piers: none drawn, none in the collision world){}; built: {} towers on {} bases on their whole mapped rings",
+                self.near_triangles,
+                self.far_triangles,
+                self.held_deck_m,
+                self.held_piers,
+                if self.arch_held { format!(" and the arch (two ribs, {} panel points: none drawn)", self.held_panel_points) } else { String::new() },
+                self.towers,
+                self.base_pieces
+            );
+        }
         format!(
             "near {} / far {} triangles; deck {:.0} m in {} sections ({:.0} m of it closed fill to the ground, {:.0} m of that beyond the file's no-soffit stretches, {:.0} m of the centreline left out); {} piers ({} dropped), {} towers, {} base pieces; two ribs {:.1} m either side of the axis, {} panel members a rib, no bracing; lines on {} carriageways ({} off the deck)",
             self.near_triangles,
@@ -824,9 +915,9 @@ pub fn id_of(b: &Bridge) -> String {
 pub fn landmark(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &BridgeStandards) -> Result<(Landmark, Report)> {
     let t0 = std::time::Instant::now();
     let plan = Plan::new(b, table.lane_w)?;
-    let near = Parts::build(b, &plan, ground, table, true);
+    let near = Parts::build(b, &plan, ground, table, true).as_built(b, ground);
     let far_plan = Plan::new(b, table.lane_w * FAR_STEPS)?;
-    let far = Parts::build(b, &far_plan, ground, table, false);
+    let far = Parts::build(b, &far_plan, ground, table, false).as_built(b, ground);
     let frozen = |list: &[&MeshArrays], name: &str| {
         let f: Vec<crate::Frozen> = list.iter().map(|m| m.freeze()).collect();
         merge(name, &f.iter().collect::<Vec<_>>())
@@ -834,12 +925,14 @@ pub fn landmark(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &Br
     let plain = far_material();
     let steel = crate::data::Material { surface: Some("painted-steel".into()), ..far_material() };
     let stone = crate::data::Material { surface: Some("concrete".into()), ..far_material() };
-    let draws = vec![
+    let mut draws = vec![
         Draw { key: "deck".into(), role: Role::Near, material: plain.clone(), mesh: frozen(&[&near.deck_top, &near.soffit, &near.sides, &near.fill, &near.barriers, &near.paint, &near.piers], "deck") },
         Draw { key: "stone".into(), role: Role::Near, material: stone, mesh: frozen(&[&near.towers, &near.bases], "stone") },
         Draw { key: "steel".into(), role: Role::Near, material: steel, mesh: frozen(&[&near.arch], "steel") },
         Draw { key: "far".into(), role: Role::Far, material: plain, mesh: frozen(&far.all(), "far") },
     ];
+    // a held part draws nothing: no empty draw is handed on.
+    draws.retain(|d| d.mesh.triangles() > 0);
     let (mut mn, mut mx) = ([f32::MAX; 3], [f32::MIN; 3]);
     for d in draws.iter().filter(|d| d.role == Role::Near) {
         for p in d.mesh.positions.chunks_exact(3) {
@@ -849,12 +942,12 @@ pub fn landmark(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &Br
             }
         }
     }
-    let (deck_m, strip_m, left_out_m) = plan.lengths();
+    let (deck_m, strip_m, left_out_m) = if b.deck_held() { (ZERO, ZERO, plan.line.length()) } else { plan.lengths() };
     let closed_fill_m = near.closed_m;
     let report = Report {
         near_triangles: near.triangles(),
         far_triangles: far.triangles(),
-        sections: plan.sections.iter().flatten().count(),
+        sections: if b.deck_held() { 0 } else { plan.sections.iter().flatten().count() },
         deck_m,
         closed_fill_m,
         closed_beyond_the_file_m: closed_fill_m - strip_m,
@@ -862,11 +955,16 @@ pub fn landmark(b: &Bridge, ground: &dyn Fn(f64, f64) -> Option<f64>, table: &Br
         piers: near.pier_walls.len(),
         piers_dropped: near.piers_dropped,
         towers: b.pylons.towers.len(),
-        base_pieces: b.pylons.bases.iter().map(|x| x.rings.len()).sum(),
-        panel_members_a_rib: b.arch.panel_points.len(),
+        base_pieces: base_pieces(b, ground).len(),
+        panel_members_a_rib: if b.arch_held() { 0 } else { b.arch.panel_points.len() },
         painted_ways: near.painted_ways,
         unpainted_ways: near.unpainted_ways,
         rib_offset_m: plan.rib_offset,
+        deck_held: b.deck_held(),
+        arch_held: b.arch_held(),
+        held_deck_m: if b.deck_held() { plan.line.length() } else { ZERO },
+        held_piers: if b.deck_held() { b.approach_piers.piers.len() } else { 0 },
+        held_panel_points: if b.arch_held() { b.arch.panel_points.len() } else { 0 },
     };
     let landmark = Landmark {
         id: id_of(b),

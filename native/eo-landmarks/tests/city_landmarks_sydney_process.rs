@@ -32,7 +32,7 @@ fn sydney_with_the_environment_opt_in_is_on_and_claims_the_opera_house_record_al
     assert_eq!(features::city_landmarks_asked(), Some(OptIn::Environment));
     assert!(features::city_landmarks() && CityFeature::ALL.iter().all(|f| features::city_feature(*f)));
     let sydney = city::requested().unwrap();
-    assert!(features::city_landmarks_line(&sydney).unwrap().starts_with("city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, "));
+    assert!(features::city_landmarks_line(&sydney).unwrap().starts_with("city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on (its pylons; its deck and arch held out by the landmarks file), "));
     // one claim, the Opera House's record (the file's `operaHouse.record`), whatever the
     // options; San Francisco's own claims stay empty; no walkable deck, none of San Francisco's features.
     let opera: std::collections::HashSet<String> = ["r9596872".to_string()].into();

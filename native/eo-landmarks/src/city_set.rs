@@ -13,7 +13,11 @@
 //!
 //! What is built here: the harbour bridge (`arch_bridge.rs`), from the
 //! file's `bridge` alone, with its deck as a floor of the collision world
-//! ([`deck_floor`]); and the Opera House (`shells.rs`), from the file's
+//! ([`deck_floor`]) unless the file holds the deck: Sydney's file holds
+//! its deck and its arch (`bridge.held`, [`Bridge::deck_held`]), so only
+//! its pylons are built, walls of the collision world ([`guards`]), and
+//! eo-structures leaves its carried carriageways out ([`bridge_deck_built`]);
+//! and the Opera House (`shells.rs`), from the file's
 //! `operaHouse` alone, drawn in place of its building record's kit block
 //! ([`claimed_records`]) and leaving the collision world as it was (the
 //! record's prism stays, an invisible volume round the drawn podium and
@@ -89,6 +93,40 @@ pub struct Bridge {
     pub deck: Deck,
     pub arch: Arch,
     pub approach_piers: ApproachPiers,
+    /// What the builder holds (the file's `bridge.held`): a held part is
+    /// built by no engine part ([`Bridge::deck_held`], [`Bridge::arch_held`]).
+    #[serde(default)]
+    pub held: Held,
+}
+
+/// The file's `bridge.held`: each part the builder holds, with the rules
+/// file's words. A part not named is built.
+#[derive(Deserialize, Debug, Clone, Default)]
+pub struct Held {
+    #[serde(default)]
+    pub deck: Option<HeldPart>,
+    #[serde(default)]
+    pub arch: Option<HeldPart>,
+}
+
+/// One held part: the rule's words (the figures beside them are the NOTICE's).
+#[derive(Deserialize, Debug, Clone)]
+pub struct HeldPart {
+    pub rule: String,
+}
+
+impl Bridge {
+    /// The deck is held: no deck top, soffit, side, fill, barrier, line or
+    /// approach pier is drawn or collided, its carried carriageways are not
+    /// among the structures, and the pylon bases stand on their whole
+    /// mapped rings.
+    pub fn deck_held(&self) -> bool {
+        self.held.deck.is_some()
+    }
+    /// The arch is held: no chord and no panel member is drawn.
+    pub fn arch_held(&self) -> bool {
+        self.held.arch.is_some()
+    }
 }
 
 /// Stations along the axis are metres from `origin` along `direction`.
@@ -173,6 +211,9 @@ pub struct Deck {
     pub length_m: f64,
     pub profile_ways: Vec<String>,
     pub over_the_grade_limit: bool,
+    /// How far the deck's lines lie over its top: the engine's own
+    /// `markingLift`, read by the builder from the street options.
+    pub paint_lift: f64,
     /// The drawn streets the deck's centreline crosses. The file's profile
     /// gives each its `clearance` at the crossing point only, not over the
     /// street's width under the deck's width (`eo-net`'s
@@ -582,14 +623,37 @@ pub fn guards(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option
 /// The bridge's deck as the collision world takes it
 /// (`arch_bridge::floor`: the deck top as drawn to stand, walk and drive
 /// on; its barriers, sides, soffit, fill and piers as solids). None with
-/// the bridge off or for a file without a bridge. The same on a server and
+/// the bridge off, for a file without a bridge, or while the file holds
+/// the deck ([`Bridge::deck_held`]). The same on a server and
 /// every client: it is the file, the table and the elevation grid alone.
 pub fn deck_floor(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Option<f64>, ca: &eo_data::CaStandards) -> Result<Option<crate::arch_bridge::Floor>> {
     if !features::city_feature_in(&paths.city, CityFeature::HarbourBridge) {
         return Ok(None);
     }
     let Some(bridge) = load(paths)?.bridge_on(height_at)? else { return Ok(None) };
-    Ok(Some(crate::arch_bridge::floor(&bridge, height_at, &BridgeStandards::load(ca)?)?))
+    crate::arch_bridge::floor(&bridge, height_at, &BridgeStandards::load(ca)?)
+}
+
+/// Whether this process builds the city's landmark bridge's deck: the
+/// bridge on (`CityFeature::HarbourBridge` behind the opt-in) and its
+/// landmarks file holding a bridge whose deck the builder does not hold
+/// ([`Bridge::deck_held`]). eo-structures takes the bridge's carried
+/// carriageways only then; with the deck held they are left out as with
+/// the bridge off. Read once a process (the process's city is fixed); a
+/// file that cannot be read builds no deck and says so.
+pub fn bridge_deck_built() -> bool {
+    if !features::city_feature(CityFeature::HarbourBridge) {
+        return false;
+    }
+    static HELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let held = *HELD.get_or_init(|| match eo_data::DataPaths::discover().and_then(|p| load(&p)) {
+        Ok(file) => file.bridge.as_ref().is_none_or(Bridge::deck_held),
+        Err(e) => {
+            eprintln!("warning: the city's landmarks file not read for its bridge deck ({e:#}); no deck built");
+            true
+        }
+    });
+    !held
 }
 
 /// The quay edge as the collision world takes it (`quay::floor`: each
