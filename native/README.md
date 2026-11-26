@@ -363,7 +363,7 @@ switch it does not take.
 | `--car-detail [1\|2]` | The cars' detail (eo-agents `vehicles::far_body`, eo-render `agents::Tiers::with_car_detail`; off by default, so the frame is as before). Without it each traffic body has four levels from the browser build: the full body within 22 m for the 2 nearest cars, LOD 1 within 60 m for the next 10, LOD 2 to 160 m, then three stacked boxes (36 triangles) to 400 m. With it the far slot is the body's own LOD 2 simplified at load (each material and wheel part on its own, by meshopt's clustering, to 0.2 m: about a pixel where the slot starts; 1,080-1,800 of LOD 2's ~5,900 triangles over the shipped fleet), in the same mesh slots, so the people's mesh budget is unchanged; the library is cached under a key of its own. 1: the full body within 30 m for the 6 nearest cars, LOD 1 within 90 m for the next 24, LOD 2 to 220 m, the far body to 400 m; 2: 40 m (12), 120 m (40), 260 m, 400 m. Shadow casters follow the same distances (cascade 2 casts the far body). Levels still switch without a fade, and nothing is drawn past 400 m (the moving traffic lives within about 240 m of the camera). The bench JSON records the level and the tiers under `car_detail`. The `high` tier sets 1 and `hyper` 2; `--no-car-detail` |
 | `--look default\|cinematic` | The look profile (the cinematic look plan, stage L0; eo-look `cinematic`, `LookOptions::look`, `SkyOptions::cinematic`, the shader constant `SF_CINEMATIC`): `default` is today's frame on its physical references; `cinematic` is a graded open-world look (punchier contrast, warm lights against cool shadows, a richer golden hour, mixed night lamp colours, wet reflections), built by stages L1-L7. Every value it takes that departs from a physical reference the default keeps is a named constant listed in `CINEMATIC_DEVIATIONS` (eo-look `cinematic.rs`) and in the bench JSON's `look_profile`. `high` and `hyper` turn it on; `--no-look` (the same as `--look default`) turns it off wherever it stands. At stage L0 nothing draws differently yet: the switch, the compile-out constant and the deviation table only |
 | `--structures`, `--tunnels` | Grade-separated roads (`eo-structures`: freeways, ramps, road bridges) and, with `--structures`, their tunnels; off by default, no tier sets them. A world switch: it changes collision and traffic, so `eo-server` takes it too and the handshake refuses a client whose setting differs from the server's. With it the street is built again with the structures' joins (`eo_structures::build_joined`; eo-app and `eo-server` alike, so they stand on the same street): a structure end where a street passes through or meets a junction is a leg of that junction (no kerb across its mouth), a stub ending at a structure is capped, a short bridge's stub climbs an approach embankment to the height its clearance needs, and the Central Freeway's columns stand in 13th Street's overlapping parking lanes; the structures stand retaining walls where that street meets them (eo-structures `walls.rs`): a wall with a coping over each face the street draws round a leg's junction, a walled fill with a barrier where a stub is raised past what its bank carries, a concrete edge beam under a kerbless stub's edge over the ground; the kit tiles of that street cook into their own cache folder. The props keep clear of the decks (trees become a smaller species or go, signal masts become pedestals or go, sign posts move along the kerb, lamps, furniture, overhead poles and wires under a deck and parked cars on a column go) and the built freeway decks get barrier-mounted luminaires every 50 m on both edges. Drawn by the city pipeline (`eo-render` `structures.rs`): every 128 m tile is one LOD group of the street's kind, its far and coarse levels static and its near level streamed by distance like the street's; the deck is the street's asphalt, the concrete a light warm grey with form panels, board lines and stain streaks (the CC0 board-formed scan when present), casting sun shadows at the level shown. `--tunnels`: tunnels draw and collide: bores (roadway, raised walkways behind a kerb, walls and a vault lined in glossy small cream glazed tile in grout, a glowing linear luminaire along the crown, a centre wall between twin bores), approach cuts with retaining walls (with a coping; the stubs lowered into them walled too), portal headwalls with a coping and an arch round each bore's mouth (twin bores each their own, the centre wall kept); a building over an approach cut or a portal's canopy is left out (as a building a landmark claims); the terrain (`scene::build_scene_with_cuts`) and the collision heightfield leave out the ground the cuts go through and the portals' canopies; inside a bore neither the sun nor the open sky light anything (only the daylight a portal lets in, falling off over its first 12 m), its lamps every 8 m under the crown are lit round the clock (100 lux on the roadway by day, the approach road's level by night, 4000 K) with an even interreflection off the tile, by day brighter over the threshold zone in from each portal (CIE 88: about 6 times the interior over the first 30 m, falling to the interior about 80 m in), and the exposure adapts to the bore over its first 20 m. A car (or the player) inside a bore is lit as the bore's own surfaces are (eo-agents `feed::in_bore` marks it with `AGENT_IN_BORE` and its depth in from the portal; eo-render agents_draw.wgsl `agent_bore_fs`, pipelines of their own made only when the world has bores: the bore's lamps and headlamps, its interreflection, the threshold zone and the portal's daylight; no sun, sky, rim or environment; `EO_AGENTS_NO_BORE_LIGHT=1` lights them as before, a diagnostic). Without the switch nothing is reserved, attached or drawn and the frame does not change |
-| `--city-landmarks` | The landmark set a city builds from its own data file (`eo_data::CityId::landmarks_file`; Sydney's: the harbour bridge, the viaducts, the Opera House, the quay edge). **Off by default, opt-in.** All four parts are built: the harbour bridge (deck, piers, pylons, two arch ribs; its pylons are walls and its deck a floor of the collision world, driven and walked, with no traffic of the simulation) and the viaducts (the grade-separated roads of the city's structures file that `eo-structures` solves: decks on bents, drawn, collided and carrying the simulation's traffic on their level, with the street built again with their joins; every chain the solve holds stays unbuilt, and so does a deck that is solved and then reads wrong over its whole width against the joined street or the buildings: 26 of the file's 91 chains are built), and the Opera House (a podium and the shell rings the data gives a rise, drawn in place of its record's kit block and far box; drawn only: the record's prism stays in the collision world), and the quay edge (the wharf outlines as solid decks, their tops floors and their sides walls of the collision world; its wall along Sydney Cove's shore edge is held out, none of it built, by the stated rule `eo_landmarks::quay::WALL_HELD`, because against the ground the engine draws it stood as a ridge over the walk with water behind it; no terrain press). Without it, or with `--city-landmarks --no-harbour-bridge --no-viaducts`, Sydney draws, collides and drives as before ("The harbour bridge" and "The road decks" under "The city" have the matched runs). With it the far level cooks once more under another key, and with a road part on the kit tiles of the joined street cook into a folder of their own (sizes under "The road decks"). `EO_CITY_LANDMARKS=1` is the same opt-in from the environment. Its parts have kill switches: `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house`, `--no-quay-edge` (see [Kill switches](#kill-switches)); `--no-landmarks` and `--no-landmarks2` turn the whole set off. A world switch: the three parts that change collision and traffic (the bridge, the viaducts, the quay edge) ride the handshake's structures byte (bits 4, 8, 16 beside `--structures` 1 and `--tunnels` 2), so `eo-server` takes the same switches and refuses a client whose parts differ, naming both sides' switches. The opt-in says one line at start, also when it came from the environment; on San Francisco or a city without such a file the line says it has no effect. No tier sets it. See "The landmark opt-in" under "The city" |
+| `--city-landmarks` | The landmark set a city builds from its own data file (`eo_data::CityId::landmarks_file`; Sydney's: the harbour bridge, the viaducts, the Opera House, the quay edge). **Off by default, opt-in.** All four parts are built: the harbour bridge as its **pylons alone** (four towers, each on its base's whole mapped ring; walls of the collision world): the landmarks file **holds its deck and its arch** (`bridge.held`, after the final review of stage 6: the deck departs from the standards table and what holds it up is in no cleared source), so no deck, pier, line or rib is drawn or collided and its carried carriageways are not among the structures ("Fix round after the final review" under "The city"); and the viaducts (the grade-separated roads of the city's structures file that `eo-structures` solves: decks on bents, drawn, collided and carrying the simulation's traffic on their level, with the street built again with their joins; every chain the solve holds stays unbuilt, and so does a deck that is solved and then reads wrong over its whole width against the joined street or the buildings: 26 of the 84 chains of the file's viaduct segments are built), and the Opera House (a podium and the shell rings the data gives a rise, drawn in place of its record's kit block and far box; drawn only: the record's prism stays in the collision world), and the quay edge (the wharf outlines as solid decks, their tops floors and their sides walls of the collision world; its wall along Sydney Cove's shore edge is held out, none of it built, by the stated rule `eo_landmarks::quay::WALL_HELD`, because against the ground the engine draws it stood as a ridge over the walk with water behind it; no terrain press). Without it, or with `--city-landmarks --no-harbour-bridge --no-viaducts`, Sydney draws, collides and drives as before ("The harbour bridge" and "The road decks" under "The city" have the matched runs). With it the far level cooks once more under another key, and with a road part on the kit tiles of the joined street cook into a folder of their own (sizes under "The road decks"). `EO_CITY_LANDMARKS=1` is the same opt-in from the environment. Its parts have kill switches: `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house`, `--no-quay-edge` (see [Kill switches](#kill-switches)); `--no-landmarks` and `--no-landmarks2` turn the whole set off. A world switch: the three parts that change collision and traffic (the bridge, the viaducts, the quay edge) ride the handshake's structures byte (bits 4, 8, 16 beside `--structures` 1 and `--tunnels` 2), so `eo-server` takes the same switches and refuses a client whose parts differ, naming both sides' switches. The opt-in says one line at start, also when it came from the environment; on San Francisco or a city without such a file the line says it has no effect. No tier sets it. See "The landmark opt-in" under "The city" |
 | `--cache DIR`, `--no-cache` | Cache folder, or cook everything fresh |
 
 ### Bench
@@ -681,7 +681,7 @@ selection:
 | Harbours | `--no-floating-docks` (no floats along the harbours' pier lines, and so no berths or boats), `--no-boats` (the floats without the moored boats; `--no-props2` also leaves them out) |
 | Buildings | `--no-facade-detail`, `--no-facade-age`, `--no-rooms`, `--no-room-frames`, `--no-room-dim`, `--no-room-lit-runs`, `--no-tower-night` (a far tower's lit floors as offices: ceiling glow and fixtures over the desks, tenants' own lamps, cleaners' floors, blinds), `--no-tower-crowns` (a tall tower's crown at night: a faint glow over its top storey and LED lines at the parapet), `--no-roof-colours`, `--no-roof-plant`, `--no-roof-parapet`, `--no-roof-patches`, `--no-roof-neutral`, `--no-wall-paint`, `--no-period-paint`, `--no-wall-chroma`, `--no-facade-typology`, `--no-room-blind-runs`, `--no-pane-transmittance`, `--no-far-facade`, `--no-far-roofs` |
 | Landmarks | `--no-landmarks2`, `--no-towers2` (the five landmark buildings as the JS export's generators built them), `--no-skyline` (the named skyline towers back to the kit), `--no-towers3` (the landmark buildings' and skyline towers' third pass off: the lit band in place of the projector floodlights, the previous glazing, night windows and crown, base truss, Coit shaft, City Hall granite and Sutro lattice, and the groves), `--no-grove` (the tree canopy of Pioneer Park round Coit Tower and of Mount Sutro round Sutro Tower off), `--no-towers4` (the fourth pass off, the third's output: Salesforce's crown fins, sunshades and perforated panels with Day for Night's walkers, the facades' fin and reveal sun shadows, spandrel and pier finishes, 555 California's carnelian, the coated-aluminium spires and braces, City Hall's gold leaf and drum floods, and the groves' summit clearing, species forms, forest floor and Coit loop lamps) |
-| A city's own landmark set (Sydney; behind the opt-in `--city-landmarks`, off by default) | `--no-harbour-bridge`: no bridge is drawn, no pylon and no deck floor is in the collision world, and the bridge's carried carriageways are not among the structures (the chains that met its deck end at a barrier). `--no-viaducts`: none of the structures file's other roads is built, drawn, collided or levelled for traffic. Both together give the previous output (the report's `loaded` block, the kit and far-level keys, `structures.built: false` and the cache are those of a run without the opt-in; "The road decks" under "The city" has the matched runs). `--no-opera-house`: the Opera House's record keeps its kit block and far box and no podium or shell is drawn; with the bridge and the viaducts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's road decks; "The Opera House" under "The city" has the matched runs). `--no-quay-edge`: no wharf deck is drawn and none is in the collision world (the quay wall is held out with it on as well); with the other three parts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's Opera House; "The quay edge" under "The city" has the matched runs). Each of the four is read, named on the opt-in's start line and, for the first, second and fourth, clears its bit of the handshake's structures byte. `--no-landmarks` and `--no-landmarks2` turn the whole set off (and the opt-in's claim of the Opera House's record with it), also when the opt-in came from `EO_CITY_LANDMARKS=1`. Without `--city-landmarks` (or that variable) none of them does anything. Everything on: `eo-app --city sydney --city-landmarks` (the matched runs of the whole stage are under "Landmarks and structures: the stage as a whole") |
+| A city's own landmark set (Sydney; behind the opt-in `--city-landmarks`, off by default) | `--no-harbour-bridge`: no bridge is drawn and no pylon is in the collision world (its deck and arch are held by the landmarks file with the switch off too, and its carried carriageways are not among the structures either way). `--no-viaducts`: none of the structures file's other roads is built, drawn, collided or levelled for traffic. Both together give the previous output (the report's `loaded` block, the kit and far-level keys, `structures.built: false` and the cache are those of a run without the opt-in; "The road decks" under "The city" has the matched runs). `--no-opera-house`: the Opera House's record keeps its kit block and far box and no podium or shell is drawn; with the bridge and the viaducts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's road decks; "The Opera House" under "The city" has the matched runs). `--no-quay-edge`: no wharf deck is drawn and none is in the collision world (the quay wall is held out with it on as well); with the other three parts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's Opera House; "The quay edge" under "The city" has the matched runs). Each of the four is read, named on the opt-in's start line and, for the first, second and fourth, clears its bit of the handshake's structures byte. `--no-landmarks` and `--no-landmarks2` turn the whole set off (and the opt-in's claim of the Opera House's record with it), also when the opt-in came from `EO_CITY_LANDMARKS=1`. Without `--city-landmarks` (or that variable) none of them does anything. Everything on: `eo-app --city sydney --city-landmarks` (the matched runs of the whole stage are under "Landmarks and structures: the stage as a whole") |
 | Ground | `--no-ground-hills`, `--no-ground-green`, `--no-ground-contact`, `--no-ground-beach-fit` (the sand round a mapped beach spreads as the JS rule does: over lawns and paving mapped beside it and along a seawall's quay), `--no-terrain-lod` |
 | Water | `--no-water` (the flat sea plane), `--no-water-instanced` (the pass needs multi-draw-indirect-count, as before; without it the flat sea plane), `--no-water-brdf` (the earlier Fresnel, roughness, sun lobe and reflection march), `--no-water-body` (the earlier body colour), `--no-water-foam-cover` (the earlier whitecap cover and foam sampling), `--no-water-glint` (the earlier hashed sparkle), `--no-water-turbid` (the earlier three-wavelength body), `--no-water-shore` (the earlier waterline, wall collar and the lift under piers), `--no-water-foam-lit` (the earlier whitecap shapes and foam light), `--no-water-ppr` (the reflection march alone), `--no-water-wind-texture` (no gust patches, tidal current or rotated chop; drawn from the `high` tier up, `--water-wind-texture` below it), `--no-water-grazing` (one mean Fresnel times the sky in one direction) |
 | Waterfront corridor | `--no-ferry-building` (its record's plain box instead), `--no-tram-tracks` (no streetcar rails), `--no-quay-railing` (no guard on the Embarcadero quay wall), `--no-ferry-building-detail` (the Ferry Building's first pass: no ashlar course scale, rustication, deep reveals, modillions, granite plinth, weathering or tower balustrades), `--no-rail-finish` (one bare-steel rail head and a black groove), `--no-corridor-palms` (no Embarcadero palms), `--no-guard-detail` (the quay guard's first pass, on the JS crest: no kick plate, solid pickets), `--no-pier-sheds` (the Ferry Plaza's JS shed boxes), `--no-rail-polish` (the rails' worn band whole at roughness 0.4, no burnished strip or sealant joints), `--no-facade-relief` (the Ferry Building's second pass: one glazing pane an opening, the second pass's reveal tone and dirt under the cornices, no fanlight frames or voussoir tones), `--no-palm-detail` (the corridor palms' first pass: no tree well, root initials, scar lattice, senescent leaves or spear, and unsurveyed palms at the median size) |
@@ -1902,12 +1902,66 @@ first boot; each item names what it waits for.
   and the light is a table solved for San Francisco.
 - **No placed sound** and no siren.
 
+**Fix round after the final review of stage 6: the harbour bridge's
+deck and arch held.** The final review found the bridge built wrong and
+against the standards table: each pylon base had the transport corridor
+cut out of it from the ground up, so 75 to 80 % of every tower's plan
+stood over open air; the deck (42 to 50 m wide) stood on piers as wide as
+one carriageway (14.6 m), and the main span's north half had no member;
+its soffit was under the table's local clearance over Argyle Street
+(3.27 m) and Fitzroy Street (4.18 m) across their paved width; four
+buildings stood in its closed ends; and its grade (0.3657 against the
+table's 0.06) was still a floor a car drove. The brief prefers a
+structure left out and counted to one built wrong, and a departure from
+the table waits for the owner (AGENTS.md, Stop and ask). So the landmarks
+builder now writes `bridge.held` (rules file `held`: words only; the
+NOTICE's WHAT IS HELD paragraph has the figures) and the engine builds
+nothing a held part names (`eo_landmarks::arch_bridge::Parts::as_built`):
+
+- **The deck is held**: no deck top, soffit, side, fill, barrier, line or
+  approach pier is drawn, none is in the collision world
+  (`arch_bridge::floor` gives none), and its 102 carried segments are not
+  among the structures (`city_set::bridge_deck_built`,
+  `CityStructures::of_process`): the structure world is the one a run
+  with `--no-harbour-bridge` gave before (84 chains, 26 built, 58 held, 36
+  ways levelled, 20 dead ends). Held with it: 1630.6 m of centreline, 25
+  approach piers, the seven crossed streets' floors.
+- **The arch is held**: no chord and no panel member is drawn (its
+  members stood on the deck; its longest stretch without a member was
+  394.3 m against the deck's longest mapped span, 139.7 m; its lower
+  chord's depth rule is the builder's assumption).
+- **The pylons are built** on their whole mapped bases: each base from
+  the ground to the towers' floor on its mapped ring (no corridor: nothing
+  passes through it while no deck does), so every tower stands on its
+  base (`eo-landmarks` `city_bridge_sydney_process` bar 10: 76 tower
+  triangles, none outside their base's ring). Near and far model: 112
+  triangles each; six walls of the collision world (four towers, two
+  bases); a body let go over the deck's line falls through to the floor
+  under it (`eo-net` `city_bridge_sydney_process`), and nothing is within
+  a metre under the deck's top in the game world (`city_decks_sydney_process`).
+- The deck's lines take the file's `paintLift` (the engine's
+  markingLift) in place of a typed lift; `MIN_DECK_BARRIERS` stays a
+  typed rule of the held deck.
+- `--no-harbour-bridge` now leaves out the pylons alone; the handshake's
+  bridge bit (4) still rides (the pylons are walls).
+
+The rebuild (`build-landmarks.py --city sydney --write`, once) changed
+the landmarks file (sha256 4d8ead9d...) and its NOTICE; the structures
+file's bytes are unchanged. The passages below that describe the
+bridge's deck, piers, ribs or lines as built, its deck as a road, its
+eight pylon walls, or the census with the bridge (91 chains, 6 on the
+deck, 59 held, 19 dead ends, 28 ways unlevelled), and their matched runs
+and costs, describe the build before this fix round. The bars the held
+deck does not meet are still measured on its whole form
+(`eo-net` `city_bridge_not_met_sydney_process`, failing as before).
+
 **The landmark opt-in.** Sydney's harbour bridge, Opera House, viaducts
 and quay edge are built by generators from its own cleared data, not
-from a content pack, and behind one opt-in. The bridge is built ("The
-harbour bridge" below), and so are the viaducts and the bridge's deck as
-a road ("The road decks" below) and the Opera House ("The Opera House"
-below) and the quay edge ("The quay edge" below):
+from a content pack, and behind one opt-in. The bridge's pylons are
+built, its deck and arch held ("Fix round after the final review" above,
+"The harbour bridge" below), and so are the viaducts ("The road decks"
+below) and the Opera House ("The Opera House" below) and the quay edge
+("The quay edge" below):
 
 ```sh
 ./target/release/eo-app --city sydney --city-landmarks        # everything of the landmark stage on
@@ -1925,8 +1979,8 @@ of the landmark stage that exists, turned on.
 
 | Switch | Part | Today |
 | --- | --- | --- |
-| `--city-landmarks`, `EO_CITY_LANDMARKS=1` | The whole set, for a city that names a landmarks file and holds no landmark pack (Sydney) | the harbour bridge, the road decks, the Opera House and the quay edge |
-| `--no-harbour-bridge` | The harbour bridge: arch, pylons, deck, approach spans, and its deck as a road | built; the switch leaves it out (with `--no-viaducts`: the output without the opt-in) |
+| `--city-landmarks`, `EO_CITY_LANDMARKS=1` | The whole set, for a city that names a landmarks file and holds no landmark pack (Sydney) | the harbour bridge's pylons, the road decks, the Opera House and the quay edge |
+| `--no-harbour-bridge` | The harbour bridge: its pylons (its arch, deck and approach spans are held by the landmarks file: none built) | the pylons built; the switch leaves them out (with `--no-viaducts`: the output without the opt-in) |
 | `--no-viaducts` | The grade-separated road structures the street contract left out | built where the solve builds them; the switch leaves them out |
 | `--no-opera-house` | The Opera House's podium and shells in place of its record's block | built (drawn only); the switch gives the block back |
 | `--no-quay-edge` | The wharf decks (the quay wall is held out, none built: `quay::WALL_HELD`) | the decks built (drawn and collided); the switch leaves them out |
@@ -3095,7 +3149,10 @@ What is built, from the two tracked files (`sydney-landmarks.json.gz`,
 `sydney-structures.json.gz`, by `scripts/world-data/build-landmarks.py`)
 and nothing else:
 
-- **The harbour bridge** ("The harbour bridge" above): deck, two arch
+- **The harbour bridge** ("The harbour bridge" above). SINCE THE FIX
+  ROUND ("Fix round after the final review" above): the four towers on
+  the two bases' whole mapped rings, nothing else; the rest of this item
+  is the build before it. Deck, two arch
   ribs, four tower prisms on their OpenStreetMap part rings, the two
   bases cut by the transport corridor (4 pieces), 25 approach piers;
   its pylons are walls and its deck a floor of the collision world, its
@@ -3105,7 +3162,9 @@ and nothing else:
   is closed to the ground (the file's two `surfaceStrip` stretches,
   193.0 m, no soffit or pier there). No hangers, bracing or lacing.
   Four bars are NOT MET (its test fails; "Known failing tests").
-- **The road decks** ("The road decks" above): of the structures file's
+- **The road decks** ("The road decks" above; since the fix round the
+  bridge's carried ways are left out: 84 chains, 26 built, 58 held, 20
+  dead ends; the figures that follow are the build before it): of the structures file's
   91 chains 26 are built (2.79 km), 6 lie on the bridge's deck, 59 are
   held and stay unbuilt and unlevelled (32 by the solve, 27 by the
   readings of the solved deck); 36 ways carry traffic on their level;
@@ -3363,8 +3422,18 @@ looked at; the gate's verdict stays REJECT):
     `EXPECTED_NOT_MET`); the Circular Quay station as a floor the solve
     can ask (an obstacle list in `eo-structures/src/solve.rs`, empty for
     a city with none) or the Cahill chain under it left out.
-  - **The bridge carries no traffic** while its file's deck is over the
-    grade limit; a deck level from a cleared source would lift that.
+  - **The bridge's deck and arch are held** (fix round after the final
+    review): building them again needs the owner's choice between a
+    deviation for the deck's profile (grade, clearance over the streets'
+    width, the buildings in its closed ends) and a profile from a cleared
+    source, and cleared figures for its support (pier widths and
+    positions, panel points) and the arch (chord depths); when the deck
+    is built again the pylon bases need a band rule (solid below the
+    soffit and above the deck plus the clearance, the corridor cut only
+    between) so the towers keep a base under them, and the structures'
+    census and the acceptance pins change back. **The bridge carries no
+    traffic** while its file's deck is over the grade limit; a deck level
+    from a cleared source would lift that.
   - 34 chains are held and 298 of the 370 bridge and tunnel ways carry no
     traffic. Tunnels (162 ways) are not drawn by any rule of this stage.
   - No drive from a street onto the bridge's deck is tested; the north
