@@ -287,8 +287,9 @@ default: the harbour bridge is built from the landmarks file's `bridge`
 (native/README.md, "The harbour bridge"), the road decks from the
 structures file's segments (native/README.md, "The road decks") and the
 Opera House from the landmarks file's `operaHouse` (native/README.md,
-"The Opera House") and the quay edge from its `quay` (native/README.md,
-"The quay edge")
+"The Opera House") and the quay edge's pier decks from its `quay`, whose
+wall is held out, none built, because the engine's drawn ground does not
+agree with it (native/README.md, "The quay edge")
 ([public/data/sydney/README.md](../public/data/sydney/README.md),
 "Landmarks and structures").
 
