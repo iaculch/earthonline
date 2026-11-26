@@ -18,7 +18,7 @@ pub mod access;
 pub mod access_sky;
 pub mod arch_bridge; // an arch bridge between two pylons from a city's landmarks file (Sydney's harbour bridge)
 pub mod bay_bridge;
-pub mod city_set; // a city's landmark set from its own data file (`--city-landmarks`): its harbour bridge
+pub mod city_set; // a city's landmark set from its own data file (`--city-landmarks`): its harbour bridge and Opera House
 pub mod data;
 pub mod features;
 pub mod flora2; // the second flora pass: the Battery Spencer knoll's bare chert, the Baker bluff's serpentinite rock and boulders
@@ -36,6 +36,7 @@ pub mod plaza;
 pub mod promenade;
 pub mod rocks; // the shore's boulders and the seawall's armour stone
 pub mod set;
+pub mod shells; // the Opera House's podium and shell rings from a city's landmarks file
 pub mod shore;
 pub mod skyline; // the named skyline towers
 pub mod suspension;

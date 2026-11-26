@@ -1,5 +1,5 @@
 //! What is typed into the generators of a city's landmark set of its own
-//! data (`src/city_set.rs`, `src/arch_bridge.rs`), held on the source's
+//! data (`src/city_set.rs`, `src/arch_bridge.rs`, `src/shells.rs`), held on the source's
 //! tokens. A figure of a landmark (a level, a width, a position) has to
 //! come from the landmarks file, from the street-standards table through
 //! `eo_data::CaStandards`, or from the ground the caller hands in. So:
@@ -8,7 +8,7 @@
 //! * no integer literal but none, one, a pair or three (a triangle, three
 //!   points of a parabola, x y z), except in the initialiser of a named
 //!   constant listed in `CONSTANTS` below;
-//! * every `const` of the two files is listed in `CONSTANTS`, as
+//! * every `const` of the files is listed in `CONSTANTS`, as
 //!   structural or as a TYPED RULE (a figure of the files' author, from no
 //!   source: a tolerance, a lift, a step). The typed rules are printed and
 //!   their set is asserted, so a new one cannot arrive unlisted;
@@ -25,11 +25,11 @@
 //!
 //!   cargo test --release -p eo-landmarks --test city_bridge_source -- --nocapture
 
-const FILES: [&str; 2] = ["src/city_set.rs", "src/arch_bridge.rs"];
+const FILES: [&str; 3] = ["src/city_set.rs", "src/arch_bridge.rs", "src/shells.rs"];
 /// None, one, a pair, three.
 const STRUCTURAL: [&str; 4] = ["0", "1", "2", "3"];
 /// Every constant of the files: (file, name, whether it is a typed rule, what it is).
-const CONSTANTS: [(&str, &str, bool, &str); 14] = [
+const CONSTANTS: [(&str, &str, bool, &str); 20] = [
     ("src/city_set.rs", "VERSION", false, "the file version read"),
     ("src/city_set.rs", "CM_A_METRE", true, "the file's ground samples agree with the ground to a centimetre"),
     ("src/city_set.rs", "MS_A_SECOND", false, "a unit"),
@@ -44,6 +44,12 @@ const CONSTANTS: [(&str, &str, bool, &str); 14] = [
     ("src/arch_bridge.rs", "MS_A_SECOND", false, "a unit"),
     ("src/arch_bridge.rs", "UP", false, "a direction"),
     ("src/arch_bridge.rs", "DOWN", false, "a direction"),
+    ("src/shells.rs", "ZERO", false, "none"),
+    ("src/shells.rs", "ONE", false, "one"),
+    ("src/shells.rs", "TWO", false, "a pair"),
+    ("src/shells.rs", "CM", true, "a centimetre: the precision of the file's plan figures; a ring's earcut fills its area to a square centimetre"),
+    ("src/shells.rs", "FAR_STEPS", true, "the far model's facets are at most ten lanes wide"),
+    ("src/shells.rs", "MS_A_SECOND", false, "a unit"),
 ];
 const SUFFIXES: [&str; 14] = ["u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize", "f32", "f64"];
 

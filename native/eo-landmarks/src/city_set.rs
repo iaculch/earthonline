@@ -13,10 +13,14 @@
 //!
 //! What is built here: the harbour bridge (`arch_bridge.rs`), from the
 //! file's `bridge` alone, with its deck as a floor of the collision world
-//! ([`deck_floor`]). The viaducts are eo-structures' (the city's structures
-//! file; `eo_structures::contract`), which reads the bridge's carried ways
-//! and deck table from here. The Opera House and the quay edge are not
-//! built yet; their parts of the file are kept as read.
+//! ([`deck_floor`]); and the Opera House (`shells.rs`), from the file's
+//! `operaHouse` alone, drawn in place of its building record's kit block
+//! ([`claimed_records`]) and leaving the collision world as it was (the
+//! record's prism stays, an invisible volume round the drawn podium and
+//! shells). The viaducts are eo-structures' (the city's structures file;
+//! `eo_structures::contract`), which reads the bridge's carried ways and
+//! deck table from here. The quay edge is not built yet; its part of the
+//! file is kept as read.
 //!
 //! Every figure of a landmark itself is a figure of the file, a value of
 //! the street-standards table read through `eo_data::CaStandards`, or the
@@ -30,7 +34,6 @@ use crate::LandmarkSet;
 use crate::features::{self, CityFeature};
 use anyhow::{Context, Result, bail};
 use serde::Deserialize;
-use serde_json::Value;
 use std::io::Read;
 
 /// The version of the landmarks file this reader takes.
@@ -53,15 +56,15 @@ pub struct CityLandmarks {
     /// Every point whose ground height feeds a figure of the file.
     pub grid_samples: GridSamples,
     pub bridge: Option<Bridge>,
-    /// Not read yet (the Opera House's generator).
+    /// The Opera House's podium and shell rings (`shells.rs`).
     #[serde(default)]
-    pub opera_house: Value,
+    pub opera_house: Option<OperaHouse>,
     /// Not read yet (the quay edge's generator).
     #[serde(default)]
-    pub quay: Value,
+    pub quay: serde_json::Value,
     /// Not read yet (the viaducts' clearance floor).
     #[serde(default)]
-    pub station_floor: Value,
+    pub station_floor: serde_json::Value,
 }
 
 /// `[x, z, metres above the grid's datum]`, the elevation grid sampled at the written point.
@@ -245,6 +248,79 @@ pub struct Pier {
     pub ground: f64,
 }
 
+/// The file's `operaHouse`: a podium over a building record's outline and
+/// the record's part rings, each with the rise and base its roof:shape
+/// rule gives or the reason the builder left it out. Its heights are
+/// metres above the elevation grid's datum as read, and the game's y after
+/// [`OperaHouse::lifted`].
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct OperaHouse {
+    pub name: String,
+    /// The building record of the city file the podium and shells stand for (the kit block it replaces).
+    pub record: String,
+    /// The record's outline, flat `[x, z, ...]`.
+    pub outline: Vec<f64>,
+    pub podium: Podium,
+    pub rings: Vec<ShellRing>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Podium {
+    /// Ground at the outline's centroid (None: off the grid).
+    #[serde(default)]
+    pub ground: Option<f64>,
+    /// The podium's top (None: no level tag, and no ring is drawn).
+    #[serde(default)]
+    pub top: Option<f64>,
+}
+
+/// One part ring of the record.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellRing {
+    pub id: String,
+    pub element: String,
+    /// The part's roof:shape tag (`round`, `spherical`, `circular`), None when untagged.
+    #[serde(default)]
+    pub roof_shape: Option<String>,
+    /// The part's layer tag: its tier.
+    #[serde(default)]
+    pub layer: Option<i64>,
+    /// Rings that share a vertex are one group.
+    pub group: u32,
+    /// Flat `[x, z, ...]`.
+    pub ring: Vec<f64>,
+    /// Where the ring's surface starts (the podium top or the top of the tier below).
+    #[serde(default)]
+    pub base: Option<f64>,
+    /// How far the ring's surface rises above `base` (its roof:shape rule).
+    #[serde(default)]
+    pub rise: Option<f64>,
+    #[serde(default)]
+    pub top: Option<f64>,
+    /// Why the builder wrote no rise (then `base`, `rise` and `top` are None).
+    #[serde(default)]
+    pub left_out: Option<String>,
+}
+
+impl OperaHouse {
+    /// The Opera House with every height raised by `dy`.
+    pub fn lifted(&self, dy: f64) -> OperaHouse {
+        let mut o = self.clone();
+        for y in [&mut o.podium.ground, &mut o.podium.top].into_iter().flatten() {
+            *y += dy;
+        }
+        for r in &mut o.rings {
+            for y in [&mut r.base, &mut r.top].into_iter().flatten() {
+                *y += dy;
+            }
+        }
+        o
+    }
+}
+
 /// The city's landmarks file, read and checked for its version.
 pub fn load(paths: &eo_data::DataPaths) -> Result<CityLandmarks> {
     let kind = paths.city.landmarks_file().with_context(|| format!("city {} names no landmarks file", paths.city))?;
@@ -286,6 +362,14 @@ impl CityLandmarks {
     pub fn bridge_on(&self, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<Option<Bridge>> {
         let Some(b) = &self.bridge else { return Ok(None) };
         Ok(Some(b.lifted(self.datum_shift(height_at)?)))
+    }
+}
+
+impl CityLandmarks {
+    /// The file's Opera House in the game's y on the ground `height_at` ([`CityLandmarks::datum_shift`]).
+    pub fn opera_house_on(&self, height_at: &dyn Fn(f64, f64) -> Option<f64>) -> Result<Option<OperaHouse>> {
+        let Some(o) = &self.opera_house else { return Ok(None) };
+        Ok(Some(o.lifted(self.datum_shift(height_at)?)))
     }
 }
 
@@ -340,22 +424,39 @@ impl BridgeStandards {
 }
 
 /// The city's set: its harbour bridge (`--no-harbour-bridge` leaves it
-/// out), on the ground `height_at`. One line says what was built.
+/// out) and its Opera House (`--no-opera-house` leaves it out), on the
+/// ground `height_at`. One line each says what was built.
 pub fn build(paths: &eo_data::DataPaths, height_at: &(dyn Fn(f64, f64) -> Option<f64> + Sync), ca: &eo_data::CaStandards) -> Result<LandmarkSet> {
     let mut set = LandmarkSet::default();
-    if !features::city_feature_in(&paths.city, CityFeature::HarbourBridge) {
+    let bridge_on = features::city_feature_in(&paths.city, CityFeature::HarbourBridge);
+    let opera_on = features::city_feature_in(&paths.city, CityFeature::OperaHouse);
+    if !bridge_on && !opera_on {
         return Ok(set);
     }
     let t0 = std::time::Instant::now();
     let file = load(paths)?;
-    let Some(bridge) = file.bridge_on(height_at)? else {
-        eprintln!("landmarks: {} has no bridge in its landmarks file: none built", paths.city);
-        return Ok(set);
-    };
-    let std = BridgeStandards::load(ca)?;
-    let (landmark, report) = crate::arch_bridge::landmark(&bridge, height_at, &std)?;
-    eprintln!("landmarks: {}: {}", bridge.name, report.line());
-    set.landmarks.push(landmark);
+    if bridge_on {
+        match file.bridge_on(height_at)? {
+            None => eprintln!("landmarks: {} has no bridge in its landmarks file: none built", paths.city),
+            Some(bridge) => {
+                let std = BridgeStandards::load(ca)?;
+                let (landmark, report) = crate::arch_bridge::landmark(&bridge, height_at, &std)?;
+                eprintln!("landmarks: {}: {}", bridge.name, report.line());
+                set.landmarks.push(landmark);
+            }
+        }
+    }
+    if opera_on {
+        match file.opera_house_on(height_at)? {
+            None => eprintln!("landmarks: {} has no Opera House in its landmarks file: none built", paths.city),
+            Some(opera) => {
+                let std = crate::shells::ShellStandards::load(ca)?;
+                let (landmark, report) = crate::shells::landmark(&opera, height_at, &std)?;
+                eprintln!("landmarks: {}: {}", opera.name, report.line());
+                set.landmarks.push(landmark);
+            }
+        }
+    }
     set.build_ms = t0.elapsed().as_secs_f64() * MS_A_SECOND;
     Ok(set)
 }
@@ -385,8 +486,26 @@ pub fn deck_floor(paths: &eo_data::DataPaths, height_at: &dyn Fn(f64, f64) -> Op
 }
 
 /// The building records the city's set draws in place of their kit block,
-/// by record id: none. The bridge's pylon outlines are not building records
-/// of the city file (`nonBuildingOutlines`), so the bridge takes no record.
+/// by record id, for this process's city: the Opera House's record
+/// (the file's `operaHouse.record`) while the Opera House is on
+/// (`features::city_feature`: the opt-in, `--no-opera-house` not given,
+/// the landmarks not turned off) and the file gives its podium a top;
+/// else none. The bridge's pylon outlines are not building records of the
+/// city file (`nonBuildingOutlines`), so the bridge takes no record. A
+/// file that cannot be read claims nothing and says so: the kit block
+/// then stays.
 pub fn claimed_records() -> std::collections::HashSet<String> {
-    Default::default()
+    let mut out = std::collections::HashSet::new();
+    if !features::city_feature(CityFeature::OperaHouse) {
+        return out;
+    }
+    match eo_data::DataPaths::discover().and_then(|p| load(&p)) {
+        Ok(file) => {
+            if let Some(o) = file.opera_house.filter(|o| o.podium.top.is_some()) {
+                out.insert(o.record);
+            }
+        }
+        Err(e) => eprintln!("warning: the city's landmarks file not read for its claims ({e:#}); no record claimed"),
+    }
+    out
 }
