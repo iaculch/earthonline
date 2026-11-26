@@ -8,9 +8,12 @@
 //! * the street built from the longer list, before any join, is the street
 //!   built from the contract alone: the same plan and the same mesh in
 //!   every tile;
-//! * the chains gathered are built, on the bridge's deck or held, and
-//!   nothing else; no tunnel is solved; the bridge's ways get no level and
-//!   every levelled way is a way of the file;
+//! * the chains gathered are built or held, and nothing else; no tunnel is
+//!   solved; every levelled way is a way of the file. The landmarks file
+//!   holds the harbour bridge's deck (`bridge.held`), so this process's
+//!   parts are the viaducts alone (`CityStructures::of_process`): the
+//!   bridge's carried carriageways are not appended, no chain is on its
+//!   deck and none is left unlevelled for it, as with the bridge off;
 //! * every built deck's paved end meets the joined street's surface within
 //!   the kerb height + 3 cm, 0.15 m or less from the end;
 //! * every built deck clears every drawn carriageway under it by the
@@ -64,12 +67,15 @@ fn the_citys_own_structures_build_join_the_street_and_close_their_dead_ends() {
     let appended_ways: BTreeSet<String> = all.city.segments[none.city.segments.len()..].iter().map(|s| s.street_id.clone().unwrap().trim_start_matches("sf-street-").to_string()).collect();
     assert_eq!(appended_ways.len(), notice_ways, "the ways loaded are the NOTICE's kept ways");
     assert!(all.city.segments[none.city.segments.len()..].iter().all(|s| s.separated));
-    // this process's own parts are both (the opt-in is on, no part switch is set).
-    assert_eq!(CityStructures::of_process(), CityStructures { bridge: true, viaducts: true });
+    // this process's own parts (the opt-in is on, no part switch is set): the viaducts; the
+    // bridge's carried carriageways are left out while the landmarks file holds its deck.
+    assert!(!eo_landmarks::city_set::bridge_deck_built(), "the landmarks file no longer holds the bridge's deck: this test is to be read again");
+    assert_eq!(CityStructures::of_process(), CityStructures { bridge: false, viaducts: true });
+    let process = contract::load_with(CityStructures::of_process()).unwrap();
+    assert_eq!(process.appended, viaducts_only.appended);
 
     // ---- (b) the street before any join is the contract's own.
     let city = eo_data::City::load(&paths).unwrap();
-    let appended = all.appended;
     let plain = street_of(&paths, &city, none);
     let longer = street_of(&paths, &city, all);
     assert_eq!(format!("{:?}", plain.plan.entries), format!("{:?}", longer.plan.entries), "the plan's runs differ");
@@ -85,25 +91,28 @@ fn the_citys_own_structures_build_join_the_street_and_close_their_dead_ends() {
     println!("(b) the unjoined street: {} runs, {} junctions, {} tiles, {vertices} vertices: the same with the {} separated segments behind the contract's", plain.plan.entries.len(), plain.plan.nodes.len(), keys.len(), notice_segments);
     drop(plain);
 
-    // ---- (c) the joined build: every chain accounted.
+    drop(longer);
+    // ---- (c) the joined build of this process's parts: every chain accounted.
+    let appended = process.appended;
+    let longer = street_of(&paths, &city, process);
     let j = eo_structures::build_joined(&longer, &city, &ca, eo_landmarks::LandmarksJs::get(), Default::default()).unwrap();
     let streets = j.streets.as_ref().expect("the structures ask the street for joins");
     let w = &j.structures;
     let c = w.census();
     println!("{c}");
     println!("{}", w.city_line().unwrap());
-    assert_eq!(c.segments, notice_segments, "segments gathered");
+    assert_eq!(c.segments, appended.viaducts, "segments gathered: the viaducts' (the bridge's deck held)");
     assert_eq!((c.unjoined, c.degenerate), (0, 0));
     assert_eq!(c.built + c.landmark + c.held, c.chains, "chains built + on the bridge + held are the chains gathered");
     assert_eq!(c.tunnels_off, 0);
     assert!(w.chains().iter().all(|ch| ch.kind != ChainKind::Tunnel), "a tunnel chain was gathered");
-    assert_eq!(c.landmark_segments, appended.bridge, "every segment of the bridge's ways is on its deck");
+    assert_eq!((c.landmark_segments, appended.bridge), (0, 0), "a segment of the bridge's ways while its deck is held");
     let landmark_chains: Vec<_> = w.chains().iter().filter(|ch| ch.kind == ChainKind::Landmark).collect();
-    assert!(!landmark_chains.is_empty() && landmark_chains.iter().all(|ch| ch.is_built() && ch.landmark == Some(eo_structures::LandmarkDeck::CityBridge) && ch.supports.is_empty()));
+    assert!(landmark_chains.is_empty(), "a chain on the held deck of the bridge");
     // levels: none for a way of the bridge, none for a way only on held chains, every one a way of the file.
     let levels = w.way_levels();
     let bridge_ways: BTreeSet<&str> = landmark_chains.iter().flat_map(|ch| ch.ways()).collect();
-    assert_eq!(w.unlevelled_ways().len(), 28, "the bridge's carriageways of the landmarks file");
+    assert!(w.unlevelled_ways().is_empty(), "a way left unlevelled for the held deck of the bridge");
     assert!(bridge_ways.iter().all(|wy| !levels.contains_key(*wy)), "a way of the bridge's deck has a level");
     assert!(levels.keys().all(|wy| appended_ways.contains(wy)), "a way outside the file has a level");
     let built_ways: BTreeSet<&str> = w.chains().iter().filter(|ch| ch.is_built() && ch.kind != ChainKind::Landmark).flat_map(|ch| ch.ways()).collect();

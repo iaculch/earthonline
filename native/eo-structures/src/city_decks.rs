@@ -56,10 +56,12 @@ pub(crate) fn carried_ways(paths: &eo_data::DataPaths) -> Result<BTreeSet<String
 }
 
 /// The deck of the city's landmark bridge on the ground `grid`, when the
-/// bridge is on (`CityFeature::HarbourBridge` behind the opt-in); nothing
-/// otherwise, and nothing for a city with the landmark pack.
+/// bridge is on (`CityFeature::HarbourBridge` behind the opt-in) and its
+/// deck is built (`eo_landmarks::city_set::bridge_deck_built`: the
+/// landmarks file does not hold it); nothing otherwise, and nothing for a
+/// city with the landmark pack.
 pub(crate) fn specs(grid: &ElevationGrid) -> Result<CityDecks> {
-    if !city_feature(CityFeature::HarbourBridge) {
+    if !city_feature(CityFeature::HarbourBridge) || !eo_landmarks::city_set::bridge_deck_built() {
         return Ok(CityDecks::default());
     }
     let paths = eo_data::DataPaths::discover()?;

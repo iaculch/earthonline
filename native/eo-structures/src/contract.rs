@@ -81,13 +81,16 @@ impl CityStructures {
     /// This process's parts: the city's landmark set of its own data
     /// (`eo_landmarks::features::city_feature`: the opt-in, the part
     /// switches, `--no-landmarks`), for a city that names a structures file.
-    /// Neither for San Francisco or with the opt-in off.
+    /// Neither for San Francisco or with the opt-in off. The bridge's
+    /// carried carriageways only while its deck is built
+    /// (`eo_landmarks::city_set::bridge_deck_built`): while the landmarks
+    /// file holds the deck they are left out, as with the bridge off.
     pub fn of_process() -> Self {
         use eo_landmarks::features::{CityFeature, city_feature};
         if eo_data::city::structures_file().is_none() {
             return Self::NONE;
         }
-        Self { bridge: city_feature(CityFeature::HarbourBridge), viaducts: city_feature(CityFeature::Viaducts) }
+        Self { bridge: eo_landmarks::city_set::bridge_deck_built(), viaducts: city_feature(CityFeature::Viaducts) }
     }
 
     pub fn any(self) -> bool {
