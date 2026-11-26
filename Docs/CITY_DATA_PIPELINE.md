@@ -284,8 +284,9 @@ tags, measurements of cleared geometry, table ids or structural integers;
 nothing is a survey, and what a rule cannot give is left out and counted.
 They are read only behind the opt-in `--city-landmarks`, off by
 default: the harbour bridge is built from the landmarks file's `bridge`
-(native/README.md, "The harbour bridge"), and nothing else of either
-file is read yet
+(native/README.md, "The harbour bridge") and the road decks from the
+structures file's segments (native/README.md, "The road decks"); the
+Opera House and the quay of the landmarks file are not read yet
 ([public/data/sydney/README.md](../public/data/sydney/README.md),
 "Landmarks and structures").
 
