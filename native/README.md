@@ -2946,6 +2946,63 @@ cargo test --release -p eo-app --test city_quay_walk_sydney_process -- --nocaptu
   selected pieces (up to 8.25 m), and that ground is under sea level on
   139.
 
+**The fix round, with the wall held** (2026-11-26, one machine,
+**loaded**: 1-minute load 10 to 29; scratch under
+`bench-out/sydney-landmarks/s6-fix/`):
+
+- `--bench --check-max --capture`. Every part on: the `loaded` block
+  13,739 objects and 2,795,338 triangles, far-level key
+  `d12be93fb4aa7d4d` (another key than the wall's, the wall's material
+  being gone; its far cells baked once, about 253 MB; the wall's
+  `b9e86b6d0bf8d11b` cells, this stage's scratch, deleted), 0 kit packs
+  cooked, 923 kit tiles. `--no-quay-edge` with the other parts on: 13,723
+  objects, 2,795,004 triangles, `047599ee30fa2282`, 0 far cells baked:
+  the same as before the fix round. Without the opt-in, and with it and
+  all four parts off: every reference field equal (13,650 / 2,725,257 /
+  10,774 / 957 / 1,918; 923 kit tiles; `0b66d6252f2d9c9b`; 3,378 props
+  tiles; `structures.built: false`), and no file of that cache copy
+  changed. The start line reads `... the quay edge on (its pier decks;
+  its wall held out); all four are built`.
+- Both tracked shot lists, 3 runs a side, every part on against
+  `--no-quay-edge`, interleaved: imgmatrix flags 3 of 20 views of
+  `sydney.json` (06 the quay at eye height, cross median 4.9 % of sampled
+  pixels; 10 the north edge, 13.8 %; 15 the Martin Place walk, 13.4 %,
+  where runs of one setting already differ by up to 12.6 %: the two far
+  from the quay are not put down to it) and 2 of 14 of
+  `sydney-landmarks.json` (21 the quay towards the bridge and the Opera
+  House, 7.1 % against 41 % with the wall; 22 the same at night).
+- `shore_walk` at capture frames 0 and 195: no wall in front of the eye;
+  the water meets the slope cell's sand and grass, and the deck of a
+  wharf stands as a grey slab beside the kit blocks.
+- San Francisco with and without `--city-landmarks` on a copy of its
+  cache: 202,990 objects, `3474eb86557faa35`, 9,529 kit tiles, nothing
+  cooked, the copy unchanged; the opt-in run says its no-effect line.
+
+What it costs with the wall held, every part on against
+`--no-quay-edge`, 3 interleaved rounds, frame total of each run's median
+(ms). **Not budget results**: loaded machine, and every run of both
+settings fails the budget check. The differences are inside the
+run-to-run spread; the quay adds 167 near and 167 far triangles.
+
+| Path | on (three medians) | `--no-quay-edge` (three medians) | difference of the medians |
+| --- | --- | --- | --- |
+| `street_walk` | 9.15, 9.82, 9.94 | 8.92, 10.02, 10.23 | -0.20 |
+| `route_walk` | 8.77, 9.50, 10.04 | 8.83, 10.32, 9.64 | -0.14 |
+| `elevated_sweep` | 12.09, 11.55, 11.36 | 10.35, 11.46, 11.00 | +0.55 |
+| `night_street_walk` | 11.22, 11.71, 11.55 | 9.99, 11.06, 11.25 | +0.50 |
+| `night_route_walk` | 9.94, 10.29, 10.87 | 9.66, 10.24, 10.23 | +0.06 |
+| `extent_overview` | 6.72, 7.19, 7.10 | 7.11, 7.05, 7.10 | -0.00 |
+| `shore_walk` | 9.72, 10.41, 9.96 | 9.72, 10.03, 9.92 | +0.05 |
+| `rain_street_walk` | 10.73, 11.54, 11.81 | 11.01, 11.34, 11.51 | +0.20 |
+| `fog_elevated_sweep` | 14.81, 16.70, 16.90 | 15.54, 16.67, 16.78 | +0.03 |
+
+What looks wrong in the fix round's shots (with it on): the wharf decks
+are flat grey slabs with no piles, fender or edge, standing on the water;
+the kit blocks of the wharf buildings still stand on their outlines and
+over the water; the shore has no quay at all, and the water meets the
+grid's slope cell of white sand and grass a few metres out; at night the
+decks are unlit.
+
 **Before the fix round, with the wall built** (kept as the record of
 why it is held). What was run (2026-11-26, one machine, **heavily loaded**: 1-minute
 load 5 to 63; scratch under `bench-out/sydney-landmarks/s6/`):
