@@ -800,6 +800,9 @@ pub struct StructureWorld {
     /// Ways a landmark deck of the city's own data carries and that get no
     /// level (`city_decks.rs`: the deck is over the table's grade limit).
     unlevelled: Vec<String>,
+    /// Ways of a city's own structures file that a built chain and a held
+    /// one both carry: given no level (`solve_only`), sorted.
+    part_held: Vec<String>,
 }
 
 /// One covered stretch of a tunnel (stage A8, `--tunnels`): the bore under
@@ -1229,6 +1232,16 @@ impl StructureWorld {
             w.levels.remove(way);
         }
         w.unlevelled = city_decks.unlevelled;
+        // a city on a structures file of its own: a way a held chain carries any piece of gets no
+        // level either, so no lane runs past a built deck's end onto a deck nobody built (San
+        // Francisco's table is as it was: a way there has the level of its built chains).
+        if contract::CityStructures::of_process().any() {
+            let held: std::collections::BTreeSet<String> = w.chains.iter().filter(|c| !c.is_built()).flat_map(|c| c.pieces.iter().map(|p| p.way.clone())).collect();
+            w.part_held = held.into_iter().filter(|way| w.levels.contains_key(way)).collect();
+            for way in &w.part_held {
+                w.levels.remove(way);
+            }
+        }
         Ok(w)
     }
 
@@ -1551,6 +1564,14 @@ impl StructureWorld {
         &self.unlevelled
     }
 
+    /// The ways of a city's own structures file that a built chain and a
+    /// held chain both carry: they are given no level (no traffic), so no
+    /// lane runs from a built deck onto a stretch nobody built. Empty for
+    /// San Francisco.
+    pub fn part_held_ways(&self) -> &[String] {
+        &self.part_held
+    }
+
     /// One line on the structures a city builds from a file of its own:
     /// chains built, on its landmark bridge's deck and held by reason, the
     /// ways given a level, the bridge's ways given none, the dead ends
@@ -1563,7 +1584,7 @@ impl StructureWorld {
         let held = if c.held_by_reason.is_empty() { String::new() } else { format!(" ({})", c.held_by_reason.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
         let tunnels = self.chains.iter().filter(|c| c.kind == ChainKind::Tunnel && self.levels.keys().any(|w| c.pieces.iter().any(|p| &p.way == w))).count();
         Some(format!(
-            "structures: the city's own file: {} chains, {} built, {} on the landmark bridge's deck, {} held{held}; {} ways levelled for traffic ({} of a tunnel), {} ways of the bridge's deck given no level (over the grade limit); {} dead ends closed by a barrier",
+            "structures: the city's own file: {} chains, {} built, {} on the landmark bridge's deck, {} held{held}; {} ways levelled for traffic ({} of a tunnel), {} ways of the bridge's deck given no level (over the grade limit), {} ways given none because a held chain carries part of them; {} dead ends closed by a barrier",
             c.chains,
             c.built,
             c.landmark,
@@ -1571,6 +1592,7 @@ impl StructureWorld {
             self.levels.len(),
             tunnels,
             self.unlevelled.len(),
+            self.part_held.len(),
             self.dead_ends.len()
         ))
     }

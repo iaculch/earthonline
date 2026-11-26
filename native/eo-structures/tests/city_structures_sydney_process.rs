@@ -104,10 +104,14 @@ fn the_citys_own_structures_build_join_the_street_and_close_their_dead_ends() {
     assert!(bridge_ways.iter().all(|wy| !levels.contains_key(*wy)), "a way of the bridge's deck has a level");
     assert!(levels.keys().all(|wy| appended_ways.contains(wy)), "a way outside the file has a level");
     let built_ways: BTreeSet<&str> = w.chains().iter().filter(|ch| ch.is_built() && ch.kind != ChainKind::Landmark).flat_map(|ch| ch.ways()).collect();
-    assert_eq!(levels.keys().map(String::as_str).collect::<BTreeSet<_>>(), built_ways.difference(&bridge_ways).copied().collect::<BTreeSet<_>>(), "the levelled ways are the built chains' ways, the bridge's apart");
     let held_ways: BTreeSet<&str> = w.held().flat_map(|ch| ch.ways()).collect();
-    let both: Vec<&&str> = built_ways.intersection(&held_ways).collect();
-    println!("(c) {} ways levelled, {} of the bridge unlevelled, {} ways only on held chains; {} ways on a built chain and a held one: {both:?}", levels.len(), bridge_ways.len(), held_ways.difference(&built_ways).count(), both.len());
+    // a way a built chain and a held chain both carry gets no level: no lane runs onto a deck nobody built.
+    let both: BTreeSet<&str> = built_ways.intersection(&held_ways).copied().collect();
+    assert_eq!(w.part_held_ways().iter().map(String::as_str).collect::<BTreeSet<_>>(), both);
+    assert!(both.iter().all(|wy| !levels.contains_key(*wy)));
+    let want: BTreeSet<&str> = built_ways.iter().filter(|wy| !bridge_ways.contains(*wy) && !both.contains(*wy)).copied().collect();
+    assert_eq!(levels.keys().map(String::as_str).collect::<BTreeSet<_>>(), want, "the levelled ways are the ways only built chains carry, the bridge's apart");
+    println!("(c) {} ways levelled, {} of the bridge unlevelled, {} ways only on held chains; {} ways on a built chain and a held one, given no level: {both:?}", levels.len(), bridge_ways.len(), held_ways.difference(&built_ways).count(), both.len());
 
     // ---- (d) paved ends against the joined street.
     let ends = paved_ends(w, streets, &ca);
