@@ -6,17 +6,21 @@
 //!   among the landmark decks, the quay bit (16) clear, and the decks
 //!   exactly those of the set without the quay edge (their triangles
 //!   hashed);
-//! * on: one wall part (no floor) and one part per drawn pier (a floor and
-//!   walls), the quay bit set;
+//! * on: one part per drawn pier (a floor and walls) and no wall part (the
+//!   wall is held out, `eo_landmarks::quay::WALL_HELD`), the quay bit set;
 //! * a ray down at the middle of every triangle of every pier's top hits a
 //!   STREET collider at the pier's drawn deck height;
 //! * where a pier touches land (a vertex within half a grid cell of a
-//!   walled piece of the shore edge, the builder's touch rule), its deck
-//!   against the drawn ground one cell landward of that vertex: within
-//!   0.3 m, or the pier is listed as unreachable from the land (printed
-//!   `UNREACHABLE` with its smallest step; the list is the bar's other
-//!   branch, not a failure). A bar that is not met is printed `NOT MET`
-//!   and fails the test at its end.
+//!   selected piece of the shore edge, the builder's touch rule), its deck
+//!   against the drawn ground (the carpet the body collides with) 0.5 m
+//!   landward of that vertex, the first ground a walker leaving the deck
+//!   steps on: within 0.3 m and that ground above sea level, or the pier
+//!   is listed as unreachable from the land (printed `UNREACHABLE` with
+//!   its smallest step; the list is the bar's other branch, not a
+//!   failure). The drawn ground 1 m and one grid cell landward is printed
+//!   beside it. (Fix round of step s6: it was judged one cell landward,
+//!   which hid water right behind the shore at two piers.) A bar that is
+//!   not met is printed `NOT MET` and fails the test at its end.
 //!
 //! One test, alone in its process: it sets the environment.
 //!
@@ -27,6 +31,8 @@ use eo_landmarks::quay;
 use eo_net::landmark_features::{self as features, CityFeature};
 use eo_net::proto;
 use eo_player::world::{self, BuildingSet, CollisionWorld, GroundProvider, TileKey, layer};
+// (eo-net has no eo-water dependency: the sea level eo-data holds, which eo_water::shoreline mirrors.)
+use eo_data::SEA_LEVEL_Y;
 use glam::DVec3;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -79,7 +85,7 @@ fn the_quay_edge_is_in_the_collision_world_only_with_its_switch() {
     let cell = elevation.meta.cell_size;
     let ground = |x: f64, z: f64| elevation.sample(x, z);
     let quay_parts = |d: &eo_player::Decks| d.parts.iter().filter(|p| p.name.starts_with("quay:")).count();
-    let mut not_met: Vec<String> = vec![];
+    let not_met: Vec<String> = vec![];
     let mut unreachable: Vec<String> = vec![];
 
     // ---- the switch.
@@ -100,11 +106,11 @@ fn the_quay_edge_is_in_the_collision_world_only_with_its_switch() {
     let file = city_set::load(&paths).unwrap();
     let q = file.quay_on(&ground).unwrap().unwrap();
     let (walls, piers, report) = quay::plan(&q, &ground, cell);
-    assert_eq!(quay_parts(&on), 1 + piers.len());
-    let wall_parts: Vec<_> = on.parts.iter().filter(|p| p.name.starts_with("quay:wall:")).collect();
-    assert!(wall_parts.len() == 1 && wall_parts[0].walk.is_empty() && !wall_parts[0].barrier.is_empty());
+    assert_eq!(quay_parts(&on), piers.len(), "on: not one quay part per drawn pier");
+    assert_eq!(on.parts.iter().filter(|p| p.name.starts_with("quay:wall:")).count(), 0, "on: a quay wall part while the wall is held");
+    assert_eq!(report.wall_built, 0);
     println!(
-        "switch: off {} parts (hash {:016x}), --no-quay-edge {} parts (hash {:016x}, the same as on less its quay parts), on {} parts of which {} the quay's (1 wall, {} piers of {} in the file); bits off 0, on {}",
+        "switch: off {} parts (hash {:016x}), --no-quay-edge {} parts (hash {:016x}, the same as on less its quay parts), on {} parts of which {} the quay's (no wall: held; {} piers of {} in the file); bits off 0, on {}",
         off.parts.len(),
         hash(&off),
         killed.parts.len(),
@@ -135,7 +141,7 @@ fn the_quay_edge_is_in_the_collision_world_only_with_its_switch() {
     println!("rays: {rays} rays down at the middle of every pier-top triangle, {} miss the deck (the worst hit {worst:.4} m off it)", missed.len());
     assert!(missed.is_empty(), "rays that miss a pier's deck: {missed:?}");
 
-    // ---- where a pier touches land: its deck against the drawn ground one cell landward.
+    // ---- where a pier touches land: its deck against the drawn ground 0.5 m landward (1 m and one cell printed).
     let city = eo_data::City::load(&paths).unwrap();
     let street = eo_player::street_ground::StreetGround::build(&city, elevation.clone()).unwrap();
     let mut by_pier: BTreeMap<String, (usize, f64)> = BTreeMap::new();
@@ -143,20 +149,31 @@ fn the_quay_edge_is_in_the_collision_world_only_with_its_switch() {
         for v in &p.ring {
             let near = walls.iter().map(|w| (seg_dist(*v, w.a, w.b), w)).min_by(|a, b| a.0.total_cmp(&b.0));
             let Some((d, w)) = near.filter(|(d, _)| *d <= cell / 2.0) else { continue };
-            let land = [v[0] - w.seaward[0] * cell, v[1] - w.seaward[1] * cell];
-            let y = street.ground_y(land[0], land[1]);
+            let at = |k: f64| street.ground_y(v[0] - w.seaward[0] * k, v[1] - w.seaward[1] * k);
+            let (y, y1, yc) = (at(0.5), at(1.0), at(cell));
             let gap = p.deck - y;
-            println!("pier {} vertex ({:.1}, {:.1}), {d:.2} m from the wall: deck {:.3}, the drawn ground {:.3} at ({:.1}, {:.1}), {gap:+.3} m", p.osm, v[0], v[1], p.deck, y, land[0], land[1]);
+            println!(
+                "pier {} vertex ({:.1}, {:.1}), {d:.2} m from the shore edge: deck {:.3}; the drawn ground landward 0.5 m {:.3} ({gap:+.3} m), 1 m {:.3}, one cell {:.3}{}",
+                p.osm,
+                v[0],
+                v[1],
+                p.deck,
+                y,
+                y1,
+                yc,
+                if y < SEA_LEVEL_Y { " (0.5 m landward is under sea level)" } else { "" }
+            );
             let e = by_pier.entry(p.osm.clone()).or_insert((0, f64::INFINITY));
             e.0 += 1;
-            e.1 = e.1.min(gap.abs());
+            // a step onto water is no step onto land.
+            e.1 = e.1.min(if y < SEA_LEVEL_Y { f64::INFINITY } else { gap.abs() });
         }
     }
     for p in &piers {
         match by_pier.get(&p.osm) {
             Some((n, best)) if *best <= 0.3 => println!("pier {}: {n} vertices touch land; the nearest deck-to-ground step {best:.3} m (within 0.3 m)", p.osm),
-            Some((n, best)) => unreachable.push(format!("pier {} {:?}: of its {n} vertices that touch land the smallest step from deck to drawn ground is {best:.3} m (bar 0.3 m)", p.osm, p.name)),
-            None => unreachable.push(format!("pier {} {:?}: touches no walled piece within half a cell", p.osm, p.name)),
+            Some((n, best)) => unreachable.push(format!("pier {} {:?}: of its {n} vertices that touch land the smallest step from deck to drawn ground above sea level 0.5 m landward is {best:.3} m (bar 0.3 m; inf: water at every one)", p.osm, p.name)),
+            None => unreachable.push(format!("pier {} {:?}: touches no selected piece within half a cell", p.osm, p.name)),
         }
     }
 
