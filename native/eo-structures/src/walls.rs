@@ -74,6 +74,9 @@ pub(crate) enum Kind {
     /// carries (the street draws no bank there): a concrete edge beam down
     /// to the ground, its top flush with the road.
     Skirt,
+    /// Across a deck's dead end (`city_ends.rs`; a city with a structures
+    /// file of its own): the deck's barrier, standing on the deck.
+    End,
 }
 
 /// One section of a wall: its face on the street's side at `p` (plan),
@@ -407,6 +410,10 @@ pub(crate) fn draw(b: &mut Builder, w: &Wall, q0: usize, q1: usize, lod: u8, dim
         }
         Kind::Skirt => {
             prism(b, &part, rgb, &|s| vec![(0.0, s.foot, 0.5), (0.0, s.edge + 0.005, 0.45), (s.thick, s.edge + 0.005, 0.45), (s.thick, s.foot, 0.6)]);
+        }
+        Kind::End => {
+            // the barrier's body from the deck top to its own top, at every level (it closes a roadway).
+            prism(b, &part, rgb, &|s| vec![(0.0, s.foot, 0.4), (0.0, s.top, 0.2), (s.thick, s.top, 0.2), (s.thick, s.foot, 0.4)]);
         }
         Kind::Fill => {
             // the body, its top flush with the edge (the bank behind it), a parapet on its outer edge.

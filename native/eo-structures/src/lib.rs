@@ -92,6 +92,8 @@
 mod bents;
 mod census;
 mod chains;
+mod city_decks; // the landmark deck of a city on a landmark set of its own data
+mod city_ends; // the barrier across a dead end of a city's own structures file
 mod clear;
 pub mod contract; // which drawn-street contract a city's street world is built from, and its option tag
 mod index;
@@ -124,6 +126,7 @@ use eo_street::StreetWorld;
 use eo_street::plan::{Frame, frame_at};
 
 pub use census::{Census, Extreme, Km};
+pub use city_ends::DeadEnd;
 pub use joins::{JoinStats, Joined, LEG_LINE_M, RISE_MARGIN_M, build_joined, rebuild_streets};
 pub use clear::{BarrierPoint, ENVELOPE_PAD_M, ENVELOPE_PAD_Y_M, Obstruction, Part};
 
@@ -416,6 +419,9 @@ pub enum LandmarkDeck {
     GoldenGate,
     BayBridgeUpper,
     BayBridgeLower,
+    /// The bridge of a city whose landmark set is its own data file
+    /// (`city_decks.rs`; the file names it).
+    CityBridge,
 }
 
 impl LandmarkDeck {
@@ -424,6 +430,7 @@ impl LandmarkDeck {
             LandmarkDeck::GoldenGate => "Golden Gate Bridge deck",
             LandmarkDeck::BayBridgeUpper => "Bay Bridge upper deck",
             LandmarkDeck::BayBridgeLower => "Bay Bridge lower deck",
+            LandmarkDeck::CityBridge => "the city's landmark bridge deck",
         }
     }
 }
@@ -787,6 +794,12 @@ pub struct StructureWorld {
     /// The bores (covered stretches), gridded (`bore_at`).
     bores: Vec<Bore>,
     bore_grid: HashMap<(i32, i32), Vec<u32>>,
+    /// The dead ends closed by a barrier (`city_ends.rs`; a city with a
+    /// structures file of its own, filled by `attach_meshes`).
+    dead_ends: Vec<DeadEnd>,
+    /// Ways a landmark deck of the city's own data carries and that get no
+    /// level (`city_decks.rs`: the deck is over the table's grade limit).
+    unlevelled: Vec<String>,
 }
 
 /// One covered stretch of a tunnel (stage A8, `--tunnels`): the bore under
@@ -1207,8 +1220,16 @@ impl StructureWorld {
     /// what stage A6's first passes need (`build_joined`).
     pub(crate) fn solve_only(streets: &StreetWorld, city: &City, standards: &CaStandards, landmarks: &LandmarksJs, options: StructureOptions) -> anyhow::Result<Self> {
         let roads = road_tags(city);
-        let specs = landmark::specs(landmarks, &streets.terrain.grid, &roads);
-        solve::build(streets, &roads, standards, specs, options)
+        let mut specs = landmark::specs(landmarks, &streets.terrain.grid, &roads);
+        // a city on a landmark set of its own data: its bridge's deck (none for San Francisco).
+        let city_decks = city_decks::specs(&streets.terrain.grid)?;
+        specs.extend(city_decks.specs);
+        let mut w = solve::build(streets, &roads, standards, specs, options)?;
+        for way in &city_decks.unlevelled {
+            w.levels.remove(way);
+        }
+        w.unlevelled = city_decks.unlevelled;
+        Ok(w)
     }
 
     /// The meshes of a solved world (`build`'s second half).
@@ -1252,6 +1273,19 @@ impl StructureWorld {
             w
         };
         self.census.walls = walls.len();
+        let mut walls = walls;
+        // a city on a structures file of its own: a barrier across every dead end (none for San Francisco).
+        self.dead_ends.clear();
+        if contract::CityStructures::of_process().any() {
+            self.dead_ends = city_ends::dead_ends(&self.chains, &dims);
+            let (chains, sweeps) = (&self.chains, &self.tiles.sweeps);
+            let tint_of = |id: u32| -> Option<(u8, [u8; 3])> {
+                let ci = chains.iter().position(|c| c.id == id)?;
+                let sw = sweeps.get(ci)?.as_ref()?;
+                Some((sw.era, sw.tint))
+            };
+            walls.extend(city_ends::walls(&self.dead_ends, &dims, &tint_of));
+        }
         self.tiles.add_walls(walls);
         // stage A7: the bores' lights and the tunnels' cuts.
         self.lights.clear();
@@ -1501,6 +1535,44 @@ impl StructureWorld {
     /// Empty for an empty world.
     pub fn way_levels(&self) -> &HashMap<String, i8> {
         &self.levels
+    }
+
+    /// The dead ends closed by a barrier: none unless the city's structures
+    /// come from a file of its own (`contract::CityStructures`; Sydney under
+    /// `--city-landmarks`).
+    pub fn dead_ends(&self) -> &[DeadEnd] {
+        &self.dead_ends
+    }
+
+    /// The ways a landmark deck of the city's own data carries that are
+    /// given no level (no traffic): the deck is steeper than the table's
+    /// grade limit by its own file. Empty for San Francisco.
+    pub fn unlevelled_ways(&self) -> &[String] {
+        &self.unlevelled
+    }
+
+    /// One line on the structures a city builds from a file of its own:
+    /// chains built, on its landmark bridge's deck and held by reason, the
+    /// ways given a level, the bridge's ways given none, the dead ends
+    /// closed. None for a world that has no such structures.
+    pub fn city_line(&self) -> Option<String> {
+        if !contract::CityStructures::of_process().any() {
+            return None;
+        }
+        let c = &self.census;
+        let held = if c.held_by_reason.is_empty() { String::new() } else { format!(" ({})", c.held_by_reason.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
+        let tunnels = self.chains.iter().filter(|c| c.kind == ChainKind::Tunnel && self.levels.keys().any(|w| c.pieces.iter().any(|p| &p.way == w))).count();
+        Some(format!(
+            "structures: the city's own file: {} chains, {} built, {} on the landmark bridge's deck, {} held{held}; {} ways levelled for traffic ({} of a tunnel), {} ways of the bridge's deck given no level (over the grade limit); {} dead ends closed by a barrier",
+            c.chains,
+            c.built,
+            c.landmark,
+            c.held,
+            self.levels.len(),
+            tunnels,
+            self.unlevelled.len(),
+            self.dead_ends.len()
+        ))
     }
 
     /// Render meshes for one tile at a level of detail (0 near, 1 far, 2

@@ -12,7 +12,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use eo_street::{BuildingIndex, StreetCity, StreetOptions, StreetWorld, Terrain};
+use eo_street::{BuildingIndex, StreetWorld, Terrain};
 use eo_structures::{StructureOptions, StructureWorld};
 
 fn main() -> anyhow::Result<()> {
@@ -20,8 +20,11 @@ fn main() -> anyhow::Result<()> {
     let paths = eo_data::DataPaths::discover()?;
     let city = eo_data::City::load(&paths)?;
     let grid = Arc::new(eo_data::ElevationGrid::load(&paths)?);
-    let o = StreetOptions::load()?;
-    let sc = StreetCity::load()?;
+    // this city's contract (`contract::load`; San Francisco: the frozen export and the compiled options).
+    let eo_structures::contract::Loaded { options: o, city: sc, appended, .. } = eo_structures::contract::load()?;
+    if appended != Default::default() {
+        eprintln!("census: {} separated segments of the city's structures file appended ({} on its landmark bridge), {} left out by a part switch", appended.bridge + appended.viaducts, appended.bridge, appended.left_out);
+    }
     let plan = eo_street::plan::build_plan(&sc, &o);
     let rings = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
     let lift = o.open_ground_lift;
