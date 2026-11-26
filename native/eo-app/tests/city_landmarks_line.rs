@@ -29,7 +29,7 @@ fn landmark_lines(lines: &[String]) -> Vec<&String> {
     lines.iter().filter(|l| l.contains("landmark")).collect()
 }
 
-const ON: &str = "the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; of them only the harbour bridge builds anything yet";
+const ON: &str = "the harbour bridge on, the viaducts on, the Opera House on, the quay edge on; of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet";
 
 #[test]
 fn no_line_without_the_opt_in() {
@@ -50,7 +50,7 @@ fn one_line_on_sydney_by_the_switch() {
     assert_eq!(landmark_lines(&lines), [&format!("city: sydney landmark set on (--city-landmarks): {ON}")], "{lines:?}");
     // a part's switch is named on the same line.
     let lines = start_lines(&["--city", "sydney", "--city-landmarks", "--no-harbour-bridge", "--no-quay-edge"], None);
-    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (--city-landmarks): the harbour bridge off (--no-harbour-bridge), the viaducts on, the Opera House on, the quay edge off (--no-quay-edge); of them only the harbour bridge builds anything yet"], "{lines:?}");
+    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (--city-landmarks): the harbour bridge off (--no-harbour-bridge), the viaducts on, the Opera House on, the quay edge off (--no-quay-edge); of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet"], "{lines:?}");
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn one_line_on_sydney_by_the_environment() {
     let lines = start_lines(&["--city", "sydney"], Some("1"));
     assert_eq!(landmark_lines(&lines), [&format!("city: sydney landmark set on (EO_CITY_LANDMARKS=1): {ON}")], "{lines:?}");
     let lines = start_lines(&["--city", "sydney", "--no-viaducts"], Some("1"));
-    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House on, the quay edge on; of them only the harbour bridge builds anything yet"], "{lines:?}");
+    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House on, the quay edge on; of them the harbour bridge and the viaducts are built, the Opera House and the quay edge build nothing yet"], "{lines:?}");
 }
 
 #[test]

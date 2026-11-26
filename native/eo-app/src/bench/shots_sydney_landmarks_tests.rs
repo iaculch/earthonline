@@ -142,13 +142,20 @@ fn the_tracked_sydney_landmark_list_parses_and_looks_at_its_anchors() {
         }
     }
 
-    // the deck pose stands over the carried way's line. Its altitude is a
-    // placeholder (the terrain at the way's two ends, interpolated) until
-    // the bridge deck exists; it is re-seated on the deck then, and only then.
+    // the deck pose stands over the carried way's line, at eye level over the deck: its altitude
+    // (metres above the grid's datum, as the landmarks file's heights) is the file's deck top under
+    // the camera + 1.7 m, within 0.3 m. Re-seated once when the deck was built; frozen here.
     let deck = specs.iter().find(|s| s.name == "29-bridge-deck-south").unwrap();
     let Pose::Geo { lat, lon, alt, range, heading, tilt } = deck.pose else { unreachable!() };
-    let (clat, clon, _) = look_at_camera(lat, lon, alt, range, heading, tilt);
+    let (clat, clon, calt) = look_at_camera(lat, lon, alt, range, heading, tilt);
     let (cx, cz) = plan(clat, clon);
     let off_line = anchor(BRADFIELD).iter().map(|p| (p[0] - cx).hypot(p[1] - cz)).fold(f64::INFINITY, f64::min);
     assert!(off_line <= SAMPLE_M, "29-bridge-deck-south: the camera is {off_line:.2} m from way {BRADFIELD}");
+    let file: eo_landmarks::city_set::CityLandmarks = serde_json::from_slice(&eo_data::read_maybe_gzip(&root.join("public/data/sydney/sydney-landmarks.json.gz")).unwrap()).unwrap();
+    let bridge = file.bridge.expect("the landmarks file's bridge");
+    let line = eo_landmarks::arch_bridge::Line::new(&bridge.deck.centreline);
+    let station = line.station_of([cx, cz]);
+    let top = eo_landmarks::arch_bridge::deck_top(&bridge, station);
+    println!("29-bridge-deck-south: the camera at {calt:.2} m, the deck top under it {top:.3} m (station {station:.1} m): {:.2} m over the deck", calt - top);
+    assert!((calt - top - 1.7).abs() <= 0.3, "29-bridge-deck-south: the camera is {:.2} m over the deck top ({calt:.2} against {top:.3} m), not 1.7 m", calt - top);
 }

@@ -76,6 +76,10 @@ pub fn spawn(options: Option<StructureOptions>, streets: &Arc<StreetWorld>, city
             let j = eo_structures::build_joined(&streets, &city, &standards, eo_landmarks::LandmarksJs::get(), options)?;
             drop(streets);
             let world = Arc::new(j.structures);
+            // a city on a structures file of its own (Sydney under `--city-landmarks`): what was built of it.
+            if let Some(line) = world.city_line() {
+                eprintln!("{line}");
+            }
             let build_ms = t.elapsed().as_secs_f64() * 1e3;
             let _ = tx.send((j.streets.map(Arc::new), world.clone()));
             let drawn = (!world.is_empty()).then(|| Arc::new(StructurePrepared::prepare(world.clone(), eo_render::street::StreetRadii::default(), PREPARE_THREADS)));
@@ -151,8 +155,13 @@ impl Pending {
 
 /// The grade-separated roads the world was built with (None without
 /// `--structures` or without streets): what the online handshake claims.
+///
+/// A city with a structures file of its own (Sydney under `--city-landmarks`)
+/// builds its roads without `--structures`: it claims none here, as a
+/// dedicated server's world (`eo_net::game::GameWorld::structures`) claims
+/// none; the handshake carries those roads in the landmark bits.
 pub fn options(world: &crate::World) -> Option<StructureOptions> {
-    world.structures.as_ref().map(|s| s.options())
+    world.structures.as_ref().map(|s| s.options()).filter(|_| world.paths.city.structures_built())
 }
 
 /// What the renderer draws: only for a built, non-empty world (otherwise no

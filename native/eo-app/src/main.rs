@@ -1001,7 +1001,11 @@ pub fn load_world(args: &Args) -> Result<World> {
     // the grade-separated roads over the street world (`--structures`), built beside the rest of the load:
     // only for a city whose structures can be built (`structures_built`: the exported contract). A city
     // with a street world from its own contract file builds none, as `structures_off_line` says.
-    let mut structures_job = street_world.as_ref().and_then(|sw| structures::spawn(args.structures.filter(|_| paths.city.structures_built()), sw, &city, &standards));
+    // A city with a structures file of its own (Sydney) builds the roads its landmark set asks for
+    // (`--city-landmarks`: the harbour bridge's deck, the viaducts), whatever `--structures` says and
+    // without tunnels, as eo-net's `GameWorld::load_access` does.
+    let structures_built = args.structures.filter(|_| paths.city.structures_built()).or_else(|| eo_structures::contract::CityStructures::of_process().any().then(eo_structures::StructureOptions::default));
+    let mut structures_job = street_world.as_ref().and_then(|sw| structures::spawn(structures_built, sw, &city, &standards));
     // with them the street is built again with their joins (stage A6:
     // junction legs, capped, raised and lowered stubs): that street world is
     // the one everything below stands on (street tiles, kit floors, terrain
