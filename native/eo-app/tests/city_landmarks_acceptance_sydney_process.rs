@@ -13,7 +13,10 @@
 //!   the game world holds the city's own road decks without `--structures`;
 //! * the structure world's census and the ways levelled for traffic
 //!   (`StructureWorld::way_levels`), the dead ends closed and the ways the
-//!   bridge's deck leaves unlevelled;
+//!   bridge's deck leaves unlevelled: none, and no chain on it, since the
+//!   landmarks file holds the deck (`bridge.held`, the final review's fix
+//!   round; the pins were read again from a run of that build, 2026-11-26,
+//!   and are those of a run with the bridge's carried ways left out);
 //! * the handshake's structures byte: the three landmark bits (4, 8, 16).
 //!
 //! One test, alone in its process: it sets the environment.
@@ -71,7 +74,7 @@ fn a_sydney_process_with_every_landmark_part_on_holds_the_stage_6_counts() {
         decks.unlevelled_ways().len(),
         decks.part_held_ways().len()
     );
-    assert_eq!(c.chains, 91, "the structures file's chains");
+    assert_eq!(c.chains, 84, "the structures file's chains, the bridge's carried ways left out (its deck held)");
     assert_eq!(c.built, 26, "chains built by the solve, as the README and the opt-in's line say");
     // regression pins: read from the first run of this test on this build.
     assert_eq!(c.landmark, PIN_LANDMARK, "regression pin: chains on the landmark bridge's deck");
@@ -87,13 +90,15 @@ fn a_sydney_process_with_every_landmark_part_on_holds_the_stage_6_counts() {
     assert_eq!(eo_net::proto::world_structures_code(world.structures), 4 | 8 | 16);
 }
 
-// regression pins (the README's "The road decks" table gives the same: 6 on the bridge's deck,
-// 59 held, 36 ways with a level, 19 dead ends closed).
-const PIN_LANDMARK: usize = 6;
-const PIN_HELD: usize = 59;
+// regression pins, read again from a run of the build that holds the bridge's deck (2026-11-26,
+// the final review's fix round): no chain on the bridge's deck, 58 held, 36 ways with a level,
+// 20 dead ends closed (before the hold: 6, 59, 36, 19).
+const PIN_LANDMARK: usize = 0;
+const PIN_HELD: usize = 58;
 const PIN_LEVELLED: usize = 36;
-const PIN_DEAD_ENDS: usize = 19;
-// regression pins read from the first run of this test (2026-11-26): 28 ways of the bridge's
-// deck over the table's grade limit, 1 way a held chain carries part of.
-const PIN_BRIDGE_UNLEVELLED: usize = 28;
+const PIN_DEAD_ENDS: usize = 20;
+// regression pins of the same run: no way of the bridge's deck left unlevelled (none is a
+// structure while the deck is held; before the hold, 28 over the table's grade limit), 1 way a
+// held chain carries part of.
+const PIN_BRIDGE_UNLEVELLED: usize = 0;
 const PIN_PART_HELD: usize = 1;

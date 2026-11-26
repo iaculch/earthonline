@@ -29,7 +29,7 @@ fn landmark_lines(lines: &[String]) -> Vec<&String> {
     lines.iter().filter(|l| l.contains("landmark")).collect()
 }
 
-const ON: &str = "the harbour bridge on, the viaducts on, the Opera House on, the quay edge on (its pier decks; its wall held out); all four are built";
+const ON: &str = "the harbour bridge on (its pylons; its deck and arch held out by the landmarks file), the viaducts on, the Opera House on, the quay edge on (its pier decks; its wall held out); all four are built";
 
 #[test]
 fn no_line_without_the_opt_in() {
@@ -58,7 +58,7 @@ fn one_line_on_sydney_by_the_environment() {
     let lines = start_lines(&["--city", "sydney"], Some("1"));
     assert_eq!(landmark_lines(&lines), [&format!("city: sydney landmark set on (EO_CITY_LANDMARKS=1): {ON}")], "{lines:?}");
     let lines = start_lines(&["--city", "sydney", "--no-viaducts"], Some("1"));
-    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on, the viaducts off (--no-viaducts), the Opera House on, the quay edge on (its pier decks; its wall held out); three of the four are built"], "{lines:?}");
+    assert_eq!(landmark_lines(&lines), ["city: sydney landmark set on (EO_CITY_LANDMARKS=1): the harbour bridge on (its pylons; its deck and arch held out by the landmarks file), the viaducts off (--no-viaducts), the Opera House on, the quay edge on (its pier decks; its wall held out); three of the four are built"], "{lines:?}");
 }
 
 #[test]
