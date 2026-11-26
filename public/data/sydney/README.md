@@ -796,16 +796,26 @@ decks from the second file's segments and the Opera House from the first
 file's `operaHouse` and the quay edge from its `quay`
 (native/README.md, "The landmark opt-in", "The harbour bridge", "The
 road decks", "The Opera House" and "The quay edge"). Without it the city runs exactly as it did before
-they were written. Each
+they were written: the stage's whole-stage proof ran the build of stage 5
+against this one on a copy of one cache, 3 rounds, and found the report's
+`loaded` block, the kit and far-level keys and `structures.built` equal,
+nothing cooked and no file of the copy changed (native/README.md,
+"Landmarks and structures: the stage as a whole", which also has the
+cost of each part and what looks wrong). Everything of the stage on is
+`eo-app --city sydney --city-landmarks` (and `eo-server --city sydney
+--city-landmarks`); it stays off by default until the owner decides,
+after a blind review and an idle-machine cost table. Each
 has a NOTICE written by its builder, and `verify-city-data.py --city
 sydney` checks it as it checks every NOTICE it finds here.
 
 What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need", and by stage under it): a
-way to draw a pedestrian street, a level table for the 370 bridge and
-tunnel ways, the pylon and Opera House outlines for their generators, the
-pier outlines for decks, a loader for `buildingParts`, and a wider extent
-with far terrain. Three things the builders here do not write yet and
+way to draw a pedestrian street, levels for the 343 bridge and tunnel
+ways that still carry no traffic with the opt-in (27 of the 370 are
+levelled; the 162 tunnels are undrawn by rule), a cleared source for the
+landmarks' true figures (named in the landmarks NOTICE), the quay wall's
+crest on the drawn ground, decks for the 9 piers with no deck height, a
+loader for `buildingParts`, and a wider extent with far terrain. Three things the builders here do not write yet and
 that work will ask for: mapped pedestrian areas (plazas, and George
 Street between Bond Street and Grosvenor Street), which `build-city.py`
 counts and leaves out; bus-lane tags, which a road record does not carry;
