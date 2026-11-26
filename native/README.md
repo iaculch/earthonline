@@ -363,7 +363,7 @@ switch it does not take.
 | `--car-detail [1\|2]` | The cars' detail (eo-agents `vehicles::far_body`, eo-render `agents::Tiers::with_car_detail`; off by default, so the frame is as before). Without it each traffic body has four levels from the browser build: the full body within 22 m for the 2 nearest cars, LOD 1 within 60 m for the next 10, LOD 2 to 160 m, then three stacked boxes (36 triangles) to 400 m. With it the far slot is the body's own LOD 2 simplified at load (each material and wheel part on its own, by meshopt's clustering, to 0.2 m: about a pixel where the slot starts; 1,080-1,800 of LOD 2's ~5,900 triangles over the shipped fleet), in the same mesh slots, so the people's mesh budget is unchanged; the library is cached under a key of its own. 1: the full body within 30 m for the 6 nearest cars, LOD 1 within 90 m for the next 24, LOD 2 to 220 m, the far body to 400 m; 2: 40 m (12), 120 m (40), 260 m, 400 m. Shadow casters follow the same distances (cascade 2 casts the far body). Levels still switch without a fade, and nothing is drawn past 400 m (the moving traffic lives within about 240 m of the camera). The bench JSON records the level and the tiers under `car_detail`. The `high` tier sets 1 and `hyper` 2; `--no-car-detail` |
 | `--look default\|cinematic` | The look profile (the cinematic look plan, stage L0; eo-look `cinematic`, `LookOptions::look`, `SkyOptions::cinematic`, the shader constant `SF_CINEMATIC`): `default` is today's frame on its physical references; `cinematic` is a graded open-world look (punchier contrast, warm lights against cool shadows, a richer golden hour, mixed night lamp colours, wet reflections), built by stages L1-L7. Every value it takes that departs from a physical reference the default keeps is a named constant listed in `CINEMATIC_DEVIATIONS` (eo-look `cinematic.rs`) and in the bench JSON's `look_profile`. `high` and `hyper` turn it on; `--no-look` (the same as `--look default`) turns it off wherever it stands. At stage L0 nothing draws differently yet: the switch, the compile-out constant and the deviation table only |
 | `--structures`, `--tunnels` | Grade-separated roads (`eo-structures`: freeways, ramps, road bridges) and, with `--structures`, their tunnels; off by default, no tier sets them. A world switch: it changes collision and traffic, so `eo-server` takes it too and the handshake refuses a client whose setting differs from the server's. With it the street is built again with the structures' joins (`eo_structures::build_joined`; eo-app and `eo-server` alike, so they stand on the same street): a structure end where a street passes through or meets a junction is a leg of that junction (no kerb across its mouth), a stub ending at a structure is capped, a short bridge's stub climbs an approach embankment to the height its clearance needs, and the Central Freeway's columns stand in 13th Street's overlapping parking lanes; the structures stand retaining walls where that street meets them (eo-structures `walls.rs`): a wall with a coping over each face the street draws round a leg's junction, a walled fill with a barrier where a stub is raised past what its bank carries, a concrete edge beam under a kerbless stub's edge over the ground; the kit tiles of that street cook into their own cache folder. The props keep clear of the decks (trees become a smaller species or go, signal masts become pedestals or go, sign posts move along the kerb, lamps, furniture, overhead poles and wires under a deck and parked cars on a column go) and the built freeway decks get barrier-mounted luminaires every 50 m on both edges. Drawn by the city pipeline (`eo-render` `structures.rs`): every 128 m tile is one LOD group of the street's kind, its far and coarse levels static and its near level streamed by distance like the street's; the deck is the street's asphalt, the concrete a light warm grey with form panels, board lines and stain streaks (the CC0 board-formed scan when present), casting sun shadows at the level shown. `--tunnels`: tunnels draw and collide: bores (roadway, raised walkways behind a kerb, walls and a vault lined in glossy small cream glazed tile in grout, a glowing linear luminaire along the crown, a centre wall between twin bores), approach cuts with retaining walls (with a coping; the stubs lowered into them walled too), portal headwalls with a coping and an arch round each bore's mouth (twin bores each their own, the centre wall kept); a building over an approach cut or a portal's canopy is left out (as a building a landmark claims); the terrain (`scene::build_scene_with_cuts`) and the collision heightfield leave out the ground the cuts go through and the portals' canopies; inside a bore neither the sun nor the open sky light anything (only the daylight a portal lets in, falling off over its first 12 m), its lamps every 8 m under the crown are lit round the clock (100 lux on the roadway by day, the approach road's level by night, 4000 K) with an even interreflection off the tile, by day brighter over the threshold zone in from each portal (CIE 88: about 6 times the interior over the first 30 m, falling to the interior about 80 m in), and the exposure adapts to the bore over its first 20 m. A car (or the player) inside a bore is lit as the bore's own surfaces are (eo-agents `feed::in_bore` marks it with `AGENT_IN_BORE` and its depth in from the portal; eo-render agents_draw.wgsl `agent_bore_fs`, pipelines of their own made only when the world has bores: the bore's lamps and headlamps, its interreflection, the threshold zone and the portal's daylight; no sun, sky, rim or environment; `EO_AGENTS_NO_BORE_LIGHT=1` lights them as before, a diagnostic). Without the switch nothing is reserved, attached or drawn and the frame does not change |
-| `--city-landmarks` | The landmark set a city builds from its own data file (`eo_data::CityId::landmarks_file`; Sydney's: the harbour bridge, the viaducts, the Opera House, the quay edge). **Off by default, opt-in.** Of its four parts two are built: the harbour bridge (deck, piers, pylons, two arch ribs; its pylons are walls and its deck a floor of the collision world, driven and walked, with no traffic of the simulation) and the viaducts (the grade-separated roads of the city's structures file that `eo-structures` solves: decks on bents, drawn, collided and carrying the simulation's traffic on their level, with the street built again with their joins; every chain the solve holds stays unbuilt). The Opera House and the quay edge build nothing yet. Without it, or with `--city-landmarks --no-harbour-bridge --no-viaducts`, Sydney draws, collides and drives as before ("The harbour bridge" and "The road decks" under "The city" have the matched runs). With it the far level cooks once more under another key, and with a road part on the kit tiles of the joined street cook into a folder of their own (sizes under "The road decks"). `EO_CITY_LANDMARKS=1` is the same opt-in from the environment. Its parts have kill switches: `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house`, `--no-quay-edge` (see [Kill switches](#kill-switches)); `--no-landmarks` and `--no-landmarks2` turn the whole set off. A world switch: the three parts that change collision and traffic (the bridge and the viaducts do today) ride the handshake's structures byte (bits 4, 8, 16 beside `--structures` 1 and `--tunnels` 2), so `eo-server` takes the same switches and refuses a client whose parts differ, naming both sides' switches. The opt-in says one line at start, also when it came from the environment; on San Francisco or a city without such a file the line says it has no effect. No tier sets it. See "The landmark opt-in" under "The city" |
+| `--city-landmarks` | The landmark set a city builds from its own data file (`eo_data::CityId::landmarks_file`; Sydney's: the harbour bridge, the viaducts, the Opera House, the quay edge). **Off by default, opt-in.** Of its four parts two are built: the harbour bridge (deck, piers, pylons, two arch ribs; its pylons are walls and its deck a floor of the collision world, driven and walked, with no traffic of the simulation) and the viaducts (the grade-separated roads of the city's structures file that `eo-structures` solves: decks on bents, drawn, collided and carrying the simulation's traffic on their level, with the street built again with their joins; every chain the solve holds stays unbuilt, and so does a deck that is solved and then reads wrong over its whole width against the joined street or the buildings: 26 of the file's 91 chains are built). The Opera House and the quay edge build nothing yet. Without it, or with `--city-landmarks --no-harbour-bridge --no-viaducts`, Sydney draws, collides and drives as before ("The harbour bridge" and "The road decks" under "The city" have the matched runs). With it the far level cooks once more under another key, and with a road part on the kit tiles of the joined street cook into a folder of their own (sizes under "The road decks"). `EO_CITY_LANDMARKS=1` is the same opt-in from the environment. Its parts have kill switches: `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house`, `--no-quay-edge` (see [Kill switches](#kill-switches)); `--no-landmarks` and `--no-landmarks2` turn the whole set off. A world switch: the three parts that change collision and traffic (the bridge and the viaducts do today) ride the handshake's structures byte (bits 4, 8, 16 beside `--structures` 1 and `--tunnels` 2), so `eo-server` takes the same switches and refuses a client whose parts differ, naming both sides' switches. The opt-in says one line at start, also when it came from the environment; on San Francisco or a city without such a file the line says it has no effect. No tier sets it. See "The landmark opt-in" under "The city" |
 | `--cache DIR`, `--no-cache` | Cache folder, or cook everything fresh |
 
 ### Bench
@@ -2388,12 +2388,16 @@ roads from its own structures file: the harbour bridge's deck becomes a
 road a player drives and walks, and the viaducts the solve can build are
 drawn, collided and carry the simulation's traffic. `--no-harbour-bridge`
 and `--no-viaducts` each leave their part out; both together, or no
-opt-in, give the previous output. **37 bars are NOT MET by the built decks
-and are held by a failing test** (below). No visual-quality claim is made;
-the visual gate's verdict is REJECT.
+opt-in, give the previous output. **A deck that is solved and then reads
+wrong is not built**: 27 of the 91 chains are held that way, the Cahill
+Expressway over the Quay and most of the Western Distributor among them,
+so 26 chains (2.79 km) are built and the bars the built decks are held
+to are met (below). No visual-quality claim is made; the visual gate's
+verdict is REJECT.
 
-*How it is built.* No engine rule is new; Sydney's roads go through the
-code that builds San Francisco's `--structures` roads.
+*How it is built.* Sydney's roads go through the code that builds San
+Francisco's `--structures` roads, with one rule of their own: the
+readings that hold a solved deck (below).
 
 - `eo_structures::contract::load` appends the 683 separated segments of
   `public/data/sydney/sydney-structures.json.gz` behind the street
@@ -2417,11 +2421,37 @@ code that builds San Francisco's `--structures` roads.
 - The bridge's deck as drawn is a floor of the collision world
   (`eo_landmarks::arch_bridge::floor`): its top to stand on, its edge
   barriers, sides, soffit, closed fill and piers as solids.
+- **A solved deck that reads wrong is held** (`eo-structures/src/city_hold.rs`;
+  a city on a structures file of its own, never San Francisco). The
+  solve sets a deck over what its centreline crosses; the builder that
+  kept the way never saw the solved deck, which is wider than its line.
+  After the joined build every built deck is read: sampled 0.5 m apart
+  along and across its roadway against the joined street's drawn
+  carriageways (right when the deck top is flush with one at a join,
+  within the kerb height + 3 cm, or the soffit is over it by the table's
+  local clearance, 4.572 m), and 1 m apart across its roadway and both
+  barriers against every building record (wrong when a footprint holds
+  the sample and the ground there plus the building's height is over the
+  soffit). A deck that reads wrong is held by its street segments, with
+  one reason (a building in the deck, then a drawn street in the deck,
+  then under a drawn street, then low over a drawn street), and the
+  whole joined build is run again without it, until every built deck
+  reads right: 2 rounds on Sydney, 4.2 s for the joined build in all. A
+  held deck is not drawn, not collided and not levelled; the deck beside
+  it ends at a barrier. **No record is excused.** The Circular Quay
+  station record 51065527, which the landmarks file names as a floor
+  over the street, has no floor level in a cleared source, so no
+  clearance floor is asked of the solve; the Cahill Expressway chain
+  through it (ways 151426020, 309183102) is held, and the records that
+  stand in its solved deck are named: 408117950, 408117951, 408117952,
+  408117953 and 51065527. The sampling steps and the 3 cm are INFERRED
+  (reading steps and a tolerance); the clearance, the kerb height and
+  the barrier's base width are the table's.
 - **Traffic.** `StructureWorld::way_levels` reaches the simulation through
   the existing `with_levels` calls (eo-app's own simulation, its
   `--connect local` server, its props' signal junctions, eo-server). A
   way gets a level only where every chain that carries it is built
-  (`part_held_ways`: 2 ways lose theirs), and **no way of the bridge's own
+  (`part_held_ways`: 1 way loses its), and **no way of the bridge's own
   deck gets one**: its file says the deck is over the table's grade limit
   (0.3657 against 0.06), so the bridge carries a player's car and no
   traffic. `sim_bench` (eo-sim) builds no structures and runs the network
@@ -2432,63 +2462,73 @@ code that builds San Francisco's `--structures` roads.
   `walls::Kind::End`), drawn and collided; the simulation ends the lanes
   there as it ends them at any way without a level.
 - One line says what was built: `structures: the city's own file: 91
-  chains, 51 built, 6 on the landmark bridge's deck, 34 held (end too low
-  for clearance 12, grade 16, no bent room 1, unknown crossing 5); 92 ways
-  levelled for traffic (0 of a tunnel), 28 ways of the bridge's deck given
-  no level (over the grade limit), 2 ways given none because a held chain
-  carries part of them; 29 dead ends closed by a barrier`.
+  chains, 26 built, 6 on the landmark bridge's deck, 59 held (a building
+  in the deck 11, a drawn street in the deck 5, end too low for clearance
+  12, grade 14, low over a drawn street 8, no bent room 1, under a drawn
+  street 3, unknown crossing 5), 27 of them solved and then held because
+  the deck read wrong against the joined street or the buildings (2
+  rounds of solve and reading); 36 ways levelled for traffic (0 of a
+  tunnel), 28 ways of the bridge's deck given no level (over the grade
+  limit), 1 ways given none because a held chain carries part of them; 19
+  dead ends closed by a barrier`.
 - Typed figures: none in `city_decks.rs` and `city_ends.rs`
   (`tests/city_decks_source.rs` reads their tokens: no float literal, no
   integer but none, one, a pair or three). Every deck value is the
   solve's, the table's (`section::Dims`) or the landmarks file's.
+  `city_hold.rs` names its two sampling steps, its 3 cm and an index
+  cell as INFERRED constants and is not in that token scan.
 
 | What | Count |
 | --- | --- |
 | Segments read (the NOTICE's kept segments) | 683 of 176 ways; none unjoined, none degenerate; 102 on the bridge's deck |
-| Chains gathered | 91: **51 built** (8.36 km), 6 on the bridge's deck (5.43 km), **34 held** (4.45 km: grade 16, end too low for clearance 12, unknown crossing 5, no bent room 1); no tunnel |
-| Before the joins | 48 built, 37 held; the joins rescue 4 chains and lose 1 |
-| Street joins | 39 structure ends asked of the street (18 with a rise), 15 dropped; 3 legs in a junction, 20 stub ends capped, **11 stubs raised, up to 7.33 m**; 172 retaining walls |
-| Bents | 227 on built decks, 148 columns, all off paving; 88 on approach fill |
-| Dead ends closed | 29 (18 that meet nothing, 11 that meet only held chains) |
-| Ways with a level | 92 of the file's 176 (72 bridge ways and 20 at-grade pieces); none of a tunnel |
-| Bridge and tunnel vehicle ways of the city | 370: 72 levelled, **298 still dropped** (162 tunnels, the bridge's 28, the ways the builder left out, the ways on held chains) |
+| Chains gathered | 91: **26 built** (2.79 km: 24 decks and 2 open roads below), 6 on the bridge's deck (5.43 km), **59 held** (10.02 km); no tunnel |
+| Held by the solve | 32: grade 14, end too low for clearance 12, unknown crossing 5, no bent room 1 (grade held 16 before; 2 of those chains are built in the second round, so 51 - 27 + 2 = 26 built) |
+| **Held by the readings of the solved deck** | **27**: a building in the deck 11, a drawn street in the deck 5, under a drawn street 3, low over a drawn street 8 (the least soffit to surface 0.04 m, Cahill Expressway way 322859192; the most 4.14 m, Eastern Distributor ways 97187700, 97187701). By name: Western Distributor 6 and its onramps 3, Cahill Expressway 8, Pier Street 2, Bradfield Highway 2, and one each of the Eastern Distributor, the Harbour Tunnel's northbound approach, Darling Drive and the Bathurst Street, Fig Street and Pyrmont Bridge Road offramps (`census --joins` lists each with its ways and reason). Before this rule 51 chains were built (8.36 km) |
+| Street joins (the final round) | 27 structure ends asked of the street (14 with a rise), 14 dropped; 2 legs in a junction, 11 stub ends capped, **no stub raised** (11 were, up to 7.33 m, for decks that are now held); 86 retaining walls |
+| Bents | 72 on built decks, 58 columns, all off paving; 22 on approach fill |
+| Dead ends closed | 19 (6 that meet nothing, 13 that meet only held chains) |
+| Ways with a level | 36 of the file's 176 (27 bridge ways and 9 at-grade pieces); none of a tunnel |
+| Bridge and tunnel vehicle ways of the city | 370: 27 levelled, **343 still dropped** (162 tunnels, the bridge's 28, the ways the builder left out, the ways on held chains) |
 
 *The bars.* Each is held by a test in a Sydney process with its
-denominator printed. Those that are not met are in tests that fail today
-and are meant to, or in a pin whose bar is stated.
+denominator printed. The one that is not met is in a pin whose bar is
+stated. The three width and building bars were not met by 37 lines while
+every solved deck was built; the test that held them
+(`city_structures_not_met_sydney_process`) passes now with its bars as
+written, because the decks that failed them are held.
 
 | Bar | Found | Met |
 | --- | --- | --- |
-| Segments loaded are the NOTICE's kept segments; chains built + on the bridge + held are the chains gathered; no tunnel has a level | 683; 51 + 6 + 34 = 91; 0 | Yes |
+| Segments loaded are the NOTICE's kept segments; chains built + on the bridge + held are the chains gathered; no tunnel has a level | 683; 26 + 6 + 59 = 91; 0 | Yes |
 | The street before any join is the contract's own | 13,236 runs, 3,105 junctions, 959 tiles, 4.9 M vertices: equal with and without the 683 segments | Yes |
-| Every built deck's paved end meets the joined street's carriageway within the kerb height + 3 cm (0.182 m), at most 0.15 m away | 24 of 24 | Yes |
-| **Every built deck clears every drawn carriageway under it by the table's local clearance (4.572 m), soffit to surface, over the deck's whole roadway width** | 53,677 samples 0.5 m apart on a drawn carriageway under 49 decks: 742 flush at a join, 42,724 clear; **7,760 over a carriageway by less, on 13 chains** (the least 0.04 m, Cahill Expressway way 322859192; 0.45 m, way 322859099) | **No** |
-| **No drawn carriageway lies in a built deck's body or over its top** | **2,237 samples in a deck's body (5 chains), 214 with the deck under the street's surface (7 chains)**: 18 of the 49 built decks fail one of these three readings. The solve's own census counts 146 crossings and none under the clearance: it reads a crossing along the centrelines | **No** |
-| **No building of the city stands in a built deck** | 10,774 buildings: **12 pairs of a building and a deck intersect, 8 buildings** (1069460235, 1069460237, 1107272856, 1241018461, 1281865125, 1456897750, 314091138, 501890909), the station record apart | **No** |
-| The station record the landmarks file names as a floor | Record 51065527 (Circular Quay station) stands in the Cahill Expressway's chain 27 at 2,004 samples: its kit block is drawn from the ground through the deck. No clearance floor was asked of the solve (the solve has no such obstacle list); the record is listed, not excused | Listed |
-| Every dead end has its barrier in its tile's collision triangles; every unpaved end meets a built chain or is closed | 29 of 29 | Yes |
-| A second build is the first | chains, levels, dead ends and 164,375 collision triangles in 83 tiles | Yes |
+| Every built deck's paved end meets the joined street's carriageway within the kerb height + 3 cm (0.182 m), at most 0.15 m away | 13 of 13 | Yes |
+| Every built deck clears every drawn carriageway under it by the table's local clearance (4.572 m), soffit to surface, over the deck's whole roadway width | 16,915 samples 0.5 m apart on a drawn carriageway under the 24 built decks: 127 flush at a join, 16,788 clear, **none over a carriageway by less** (the test's own reading, written apart from the engine's) | Yes |
+| No drawn carriageway lies in a built deck's body or over its top | None of the 16,915 samples | Yes |
+| No building of the city stands in a built deck, every record read (a record over another too), across the roadway and both barriers; no record excused | 10,774 buildings: no pair of a building and a built deck | Yes |
+| Every deck the readings held is unbuilt, unlevelled and without a deck top; the engine's readings of its final build find nothing; the chain through the station record is held with its records named | 27 held in 2 rounds; chain 27 names 408117950, 408117951, 408117952, 408117953, 51065527 | Yes |
+| Every dead end has its barrier in its tile's collision triangles; every unpaved end meets a built chain or is closed | 19 of 19 | Yes |
+| A second build is the first | chains, levels, dead ends and 65,726 collision triangles in 55 tiles | Yes |
 | A car driven along the bridge's carriageways 171978153 (toward Milsons Point) and 388949144 (back) stays on the deck: datum within 0.3 m of the deck top at every step, never under the ground, on its way's width, four wheels down over 95 % of steps, through both pylon outlines, to the end | 1,144 m and 1,149 m: within 0.015 m, 100 %, both outlines, both finish. **The car starts and ends on the deck**; no drive from a street onto the deck or off it is tested | Yes, as tested |
 | With the landmarks off nothing is under the deck's middle but the ground | Deck top 47.2 m; the surface below, with the opt-in off, at -16.0 m; no structures, handshake byte 0 | Yes |
 | A walker on a drawn street under a built viaduct stays on the street | Under the Western Distributor (chain 16, the crossing with the least centreline clearance, 4.57 m): 1,003 steps, feet within 0.012 m of the street | Yes |
-| A car driven at each dead end is stopped and stays on the deck | 23 of 29 driven at from up to 30 m back, all stopped; **6 are on chains too short to drive at (1.9 to 12.5 m) and are not driven** | Yes for 23 |
+| A car driven at each dead end is stopped and stays on the deck | 14 of 19 driven at from up to 30 m back, all stopped; **5 are on chains too short to drive at (1.9 to 12.5 m) and are not driven** | Yes for 14 |
 | Two worlds stream the same colliders along the bridge | 1 and 4 cooking threads, 1,631 m, 40 checks | Yes |
-| No lane on a bridge or tunnel way without a level, none on the bridge's deck | 13,929 lanes over the extent | Yes |
-| **Every point of every lane on a level has a built deck of that level under it** | 10,536 points 2 m apart on 227 lanes of 92 ways: **6 have none**, each within 2 m of its lane's end (the outer lanes of ways 47108006 and 655335985 at a deck's end). Held to a regression pin of 6; the bar is 0 | **No** |
-| Every car on a deck lane is within 5 cm of its deck's profile; none stands longer than 2 minutes | Ten minutes of the default fleet at two places. Cahill Expressway at the Quay: 7 cars drove on a deck lane, 115 placements, within 0.032 m, the longest stand 4 s. **Bradfield Highway approach: no car drove on a deck lane**, so that place says nothing | Yes at one place |
-| No lane on a level ends at a signal | 0 of 227 | Yes |
-| Nothing the props place meets a deck, girder, barrier, cap or column | 6,389 items, poles and wires in 83 structure tiles: none; 71 dropped to keep clear, 261 deck luminaires on the barriers | Yes |
-| A server behind the opt-in holds the decks and the levels and refuses a client without | 370 = 72 + 298; four mismatched bytes refused with both sides' switches; the same byte challenged | Yes |
+| No lane on a bridge or tunnel way without a level, none on the bridge's deck | 13,792 lanes over the extent | Yes |
+| **Every point of every lane on a level has a built deck of that level under it** | 3,800 points 2 m apart on 90 lanes of 36 ways: **4 have none**, each within 2 m of its lane's end (lanes of way 47108006 at a deck's end). Held to a regression pin of 4 (6 before way 655335985's deck was held); the bar is 0 | **No** |
+| Every car on a deck lane is within 5 cm of its deck's profile; none stands longer than 2 minutes | Ten minutes of the default fleet at two places. Cahill Expressway at the Quay: **1 car drove on a deck lane, 1 placement** (18 of 1,348 lanes there are on a deck now that the Cahill chains are held). **Bradfield Highway approach: no car drove on a deck lane.** The bar is met for want of cars: these ten minutes say next to nothing about cars on decks | Met, on 1 placement |
+| No lane on a level ends at a signal | 0 of 90 | Yes |
+| Nothing the props place meets a deck, girder, barrier, cap or column | 4,558 items, poles and wires in 55 structure tiles: none; 15 dropped to keep clear, 96 deck luminaires on the barriers | Yes |
+| A server behind the opt-in holds the decks and the levels and refuses a client without | 370 = 27 + 343; four mismatched bytes refused with both sides' switches; the same byte challenged | Yes |
 | San Francisco with `--structures` is as before | The census is byte for byte the one before the step; `--structures --bench --play --no-render`, the build before stage 6 against this one: 297 joins asked, 54 dropped, 7 legs, 230 caps, 28 stubs raised, the same 17 rescued chains, 583 structure tiles, 1,307,245 / 455,151 / 47,833 triangles, the same walk; eo-structures', eo-player's, eo-props' and eo-agents' own San Francisco tests pass unedited. **Not run: a hash of collision tiles of the build before against this one** (no second build tree exists) | Yes, as run |
 
 ```sh
-cargo test --release -p eo-structures --test city_structures_sydney_process --test city_decks_source -- --nocapture   # the segments, the unjoined street, the chains, paved ends, dead ends; the lists of what is not met as found
-cargo test --release -p eo-structures --test city_structures_not_met_sydney_process -- --nocapture                    # FAILS today: 37 bars the built decks do not meet
+cargo test --release -p eo-structures --test city_structures_sydney_process --test city_decks_source -- --nocapture   # the segments, the unjoined street, the chains, the decks the readings held, paved ends, dead ends
+cargo test --release -p eo-structures --test city_structures_not_met_sydney_process -- --nocapture                    # the width and building bars of the built decks, with no list of exceptions (passes since the readings hold)
 cargo test --release -p eo-net --test city_decks_sydney_process -- --nocapture                                        # the bridge drives, the walker, the dead ends, two worlds, the off state
 cargo test --release -p eo-agents --test city_decks_traffic_sydney_process -- --nocapture                             # lanes and cars on the built decks
 cargo test --release -p eo-props --test city_decks_sydney_process -- --nocapture                                      # props against the decks
 cargo test --release -p eo-server --test city_landmarks_handshake -- --nocapture                                      # the levels, the 370, the refusals
-cargo run --release -p eo-structures --example census                                                                 # EO_CITY=sydney EO_CITY_LANDMARKS=1 for Sydney's; San Francisco's is unchanged
+cargo run --release -p eo-structures --example census -- --joins                                                      # EO_CITY=sydney EO_CITY_LANDMARKS=1 for Sydney's, every held chain with its reason; San Francisco's is unchanged
 ./target/release/eo-app --city sydney --city-landmarks --shots shots/sydney-landmarks.json --out bench-out/sydney-decks-shots
 ```
 
@@ -3462,11 +3502,11 @@ What the tests cover, in short:
 
 ### Known failing tests
 
-Eleven tests fail on the development machine today: the nine of the first
+Ten tests fail on the development machine today: the eight of the first
 table, which are open defects and fail on any machine, and the two
 `eo-app` bench gates of the second table, which run the real bench on the
 GPU. None is a flaky test; do not loosen them to make them pass. Four of
-the nine (the three of `eo-look` and the one of `eo-render`) came with
+the eight (the three of `eo-look` and the one of `eo-render`) came with
 the Golden Gate branch and fail on it alone too.
 
 | Test | What fails |
@@ -3475,7 +3515,6 @@ the Golden Gate branch and fail on it alone too.
 | `eo-street` `surface::verge_banks_stay_off_the_paving` | Some verge banks reach onto the paving |
 | `eo-props` `sydney_streets::no_two_surfaces_fight_in_the_corridor` | The same ratio as the first row (25 probes in 10,000), on Sydney's walk corridor from its city file: 25 of 4,949 probes. Over Sydney's whole extent it is 223 of 89,782 probes with a surface, just under the ratio |
 | `eo-net` `city_bridge_not_met_sydney_process` `the_harbour_bridge_clears_the_streets_under_it_the_buildings_and_the_ways_it_carries` | Four bars Sydney's harbour bridge (behind `--city-landmarks`) does not meet, as written: the soffit under the file's clearance over Argyle Street and Fitzroy Street, the north touch-down 0.627 m off the street's surface, four buildings in the deck, three footways and a cycleway under an edge barrier or a rib ("The harbour bridge"). Written to fail until the bridge meets them |
-| `eo-structures` `city_structures_not_met_sydney_process` `every_built_deck_clears_the_streets_under_it_and_the_citys_buildings` | 37 bars Sydney's built road decks (behind `--city-landmarks`) do not meet, as written: read over a deck's whole roadway width, 13 decks pass over a drawn carriageway by less than the table's clearance, 5 hold one in their body and 7 lie under one, and 12 pairs of a building and a deck intersect ("The road decks"). Written to fail until the structures file or the solve is changed so that every built deck meets them |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_near_the_horizon_within_the_cie_clear_skies` | Near the horizon the physical sky is brighter than the CIE clear-sky range (up to x1.5 at 5 degrees elevation) |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_gradient_away_from_the_horizon_within_the_cie_clear_skies` | The gradient away from the horizon leaves the CIE range at some sun positions (up to x1.12) |
 | `eo-look` `tone::camera::tests::the_virtual_chart_renders_neutral_greys_and_keeps_hues` | The Aces2 camera style keeps 0.80 of the saturated patches' chroma, under the 0.85 the test allows |
@@ -3499,7 +3538,7 @@ order).
 
 ## Known issues
 
-- The eleven failing tests and the flaky network test above.
+- The ten failing tests and the flaky network test above.
 - The sign-art manifest records the first ZIP of the FHWA Standard Highway
   Signs 2024 Release 3 as the source of six signs (S1-1, W8-1, W11-2,
   W16-7PL, W16-9P, W17-1), but the published first ZIP does not hold them;
