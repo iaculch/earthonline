@@ -416,28 +416,34 @@ what is drawn from which figure, the bars it is held to, and what looks
 wrong). **And the structures file**, whose 683 separated segments the
 engine appends behind the street contract's own and solves into road
 decks with its grade-separated-roads code, as it solves San Francisco's
-(native/README.md, "The road decks"): of 91 chains 51 are built on the
-joined street, 6 lie on the bridge's deck and 34 are held and stay
-unbuilt; 92 of the file's 176 ways carry the simulation's traffic on
+(native/README.md, "The road decks"): of 91 chains 26 are built on the
+joined street, 6 lie on the bridge's deck and 59 are held and stay
+unbuilt; 36 of the file's 176 ways carry the simulation's traffic on
 their deck's level. The Opera House and the quay of the landmarks file
-are read by nothing yet; its station record is read only by a test that
-lists the buildings standing in a deck. Writing the files moved no cache
+are read by nothing yet; its station record is read only by a test,
+which asks that the chain through it is held. Writing the files moved no cache
 key of either city; reading the structures file moves Sydney's kit tile
 key while a road part is on (the street is built again with the decks'
 joins).
 
-**What the engine found wrong in the structures file's roads, built as
-they are** (bars held by tests, each with its list; native/README.md,
-"The road decks"): read over a deck's whole roadway width and not only
-where two centrelines cross, 18 of the 49 built decks pass over a drawn
-carriageway by less than the table's clearance, hold one in their body,
-or lie under one; and 12 pairs of a building record and a deck
-intersect (8 buildings, the station record apart). The causes are in the
-data: every width here is an estimate, the ground is an estimate, and
-the `through-a-building` rule compared a swept width with outlines but
-not the solved deck's height with the building's. At the next build of
-this file the partition should take the engine's reading back: leave
-out, with its count, every way whose solved deck fails these bars.
+**What the engine found wrong in the structures file's roads, and what
+it does about it** (native/README.md, "The road decks"). Read over a
+deck's whole roadway width and not only where two centrelines cross, and
+against every building record, 27 of the 51 chains the solve built stood
+low over a drawn carriageway (8), held one in their body (5), lay under
+one (3) or passed through a building (11; the Cahill Expressway chain
+through the Circular Quay station records 51065527 and 408117950 to
+408117953 among them); two chains the grade held before are built in
+the second round, so 26 are built. The engine now holds each such deck: it is not
+drawn, not collided and not levelled for traffic, and it is counted by
+its reason in the one line the structures print. The file itself is
+unchanged: its ways are all still in it, and the NOTICE's counts are
+the builder's. The causes are in the data: every width here is an
+estimate, the ground is an estimate, and the `through-a-building` rule
+compared a swept width with outlines but not the solved deck's height
+with the building's. At the next build of this file the partition can
+take the engine's reading back and leave these ways out with their
+count; until then the engine's hold does the same at every start.
 
 Two things a reader of the landmarks file must know, both found when the
 bridge was built from it. Its heights are metres above the elevation
