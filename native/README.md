@@ -2946,7 +2946,8 @@ cargo test --release -p eo-app --test city_quay_walk_sydney_process -- --nocaptu
   selected pieces (up to 8.25 m), and that ground is under sea level on
   139.
 
-What was run (2026-11-26, one machine, **heavily loaded**: 1-minute
+**Before the fix round, with the wall built** (kept as the record of
+why it is held). What was run (2026-11-26, one machine, **heavily loaded**: 1-minute
 load 5 to 63; scratch under `bench-out/sydney-landmarks/s6/`):
 
 - `--bench --check-max --capture`. Every part on: far-level key
@@ -2978,7 +2979,7 @@ load 5 to 63; scratch under `bench-out/sydney-landmarks/s6/`):
   `3474eb86557faa35`, 9,529 kit tiles, nothing cooked, no file of the
   copy changed; the opt-in run says its no-effect line.
 
-What it costs: every part on against `--no-quay-edge`, 3 interleaved
+What it cost with the wall built: every part on against `--no-quay-edge`, 3 interleaved
 rounds, the frame total of each run's median (ms). **Not budget
 results**: the machine was heavily loaded (the frame totals are near
 twice those of the Opera House's runs on the same paths), the third
@@ -2998,7 +2999,7 @@ check. The differences are inside the run-to-run spread. The quay adds
 | `rain_street_walk` | 20.48, 19.47, 12.83 | 19.73, 37.89, 14.99 | -0.26 | 270,580 ; 271,541 |
 | `fog_elevated_sweep` | 28.93, 26.24, 17.22 | 29.23, 51.22, 22.45 | -2.99 | 159,993 ; 158,229 |
 
-What looks wrong in the shots (every one taken with it on):
+What looked wrong in those shots (every one taken with it on, the wall built):
 
 - **A plain grey wall standing as a ridge.** Along most of the shore it
   rises out of the ground as a dark slab, up to several metres above the
