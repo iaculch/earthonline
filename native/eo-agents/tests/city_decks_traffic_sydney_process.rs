@@ -15,7 +15,7 @@
 //! * every sampled point of every lane on a level other than 0 has a built
 //!   deck of that level under it (a way that a held chain carries part of
 //!   gets no level, `StructureWorld::part_held_ways`). Over the whole
-//!   extent this is NOT MET at six lane-end points, held to a REGRESSION
+//!   extent this is NOT MET at four lane-end points, held to a REGRESSION
 //!   PIN; at the two places it is met;
 //! * every car on such a lane that has a deck under it is set within 5 cm
 //!   of that deck's profile, away from a paved end's blend;
@@ -41,14 +41,17 @@ use std::sync::Arc;
 const STAND_MAX_S: f64 = 120.0;
 /// Lane points are read this far apart.
 const LANE_STEP_M: f64 = 2.0;
-/// REGRESSION PIN (first run, 2026-11-26; the bar is 0, and it is NOT MET):
-/// sampled points of lanes on a level other than 0, over the whole extent,
-/// with no built deck of their level under them. Every one is within
-/// `LANE_STEP_M` of its lane's end (the test asks that of each): the outer
-/// lanes of ways 47108006 and 655335985 at a deck's end, where the lane's
-/// line lies outside the deck's width. A car there is set on the street's
-/// surface for those metres. A pin is not an acceptance figure.
-const PIN_LANE_END_POINTS_WITHOUT_A_DECK: usize = 6;
+/// REGRESSION PIN (the bar is 0, and it is NOT MET): sampled points of
+/// lanes on a level other than 0, over the whole extent, with no built deck
+/// of their level under them. Every one is within `LANE_STEP_M` of its
+/// lane's end (the test asks that of each): lanes of way 47108006 at a
+/// deck's end, where the lane's line lies outside the deck. A car there is
+/// set on the street's surface for those metres. It was 6 on the first run
+/// (2026-11-26), with way 655335985's outer lanes; that way's deck is held
+/// since the engine holds a deck that reads wrong
+/// (`eo_structures::city_hold`), and 4 are left. A pin is not an acceptance
+/// figure.
+const PIN_LANE_END_POINTS_WITHOUT_A_DECK: usize = 4;
 
 #[test]
 fn sydneys_traffic_runs_on_its_built_decks() {
