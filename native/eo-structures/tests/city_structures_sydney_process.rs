@@ -16,15 +16,18 @@
 //! * every built deck clears every drawn carriageway under it by the
 //!   table's clearance, sampled over the deck's width (not only where the
 //!   centrelines cross, which is what the solve's own census counts);
-//! * no built deck stands in a building of the city, the station record
-//!   the landmarks file names as a floor apart;
+//! * no built deck stands in a building of the city; the chain through
+//!   the station record the landmarks file names as a floor is held, with
+//!   every record standing in it named;
+//! * every deck the engine's readings held (`eo_structures::city_hold`) is
+//!   printed with its reason, is not built, has no level and no collision
+//!   triangle; the engine's readings of the final build find nothing;
 //! * every dead end has its barrier, in the collision triangles of its tile;
 //! * a second build is the first.
 //!
-//! A bar that is not met is printed as `NOT MET` with its way ids. The
-//! bars of this file that the data does not meet today are held, failing,
-//! by `city_structures_not_met_sydney_process.rs` beside it; this file
-//! holds their lists as found, so a change is seen.
+//! A bar that is not met is printed as `NOT MET` with its way ids and
+//! fails this test: the list as found is held empty, here and in
+//! `city_structures_not_met_sydney_process.rs` beside it.
 //!
 //! One test, alone in its process: it sets the environment.
 //!
@@ -129,11 +132,42 @@ fn the_citys_own_structures_build_join_the_street_and_close_their_dead_ends() {
     }
 
     // ---- (f) decks against the city's buildings.
-    let hits = buildings_in_decks(w, &city, &paths);
-    println!("(f) built decks against {} buildings: {} intersect ({} of them the station record the landmarks file names as a floor)", city.buildings.len(), hits.len(), hits.iter().filter(|h| h.station).count());
+    let hits = buildings_in_decks(w, &city, &paths, &ca);
+    println!("(f) built decks against {} buildings, every record read: {} building/deck pairs intersect ({} of them a record the landmarks file names as a station floor)", city.buildings.len(), hits.len(), hits.iter().filter(|h| h.station).count());
     for h in &hits {
-        println!("    {}{}", if h.station { "the station floor rule: " } else { "NOT MET: " }, h.line);
+        println!("    NOT MET{}: {}", if h.station { " (a station floor record, not excused)" } else { "" }, h.line);
     }
+
+    // ---- (f2) the decks the engine's readings held.
+    let read: Vec<_> = w.held().filter(|ch| ch.city_hold().is_some()).collect();
+    let by_reason: std::collections::BTreeMap<&str, usize> = read.iter().fold(Default::default(), |mut m, ch| {
+        *m.entry(ch.city_hold().unwrap().code()).or_default() += 1;
+        m
+    });
+    println!("(f2) {} decks solved and then held by the engine's readings in {} rounds of solve and reading: {by_reason:?}", read.len(), w.city_rounds());
+    for ch in &read {
+        println!("    held: chain {} ({}, {:.0} m, ways {}): {}", ch.id, ch.name(), ch.length(), ch.ways().join(","), ch.city_hold().unwrap());
+    }
+    assert!(w.city_rounds() >= 1);
+    assert_eq!(c.held_by_reason.iter().filter(|(k, _)| by_reason.contains_key(k.as_str())).map(|(_, n)| *n).sum::<usize>(), read.len(), "the census counts the readings' holds by reason");
+    for ch in &read {
+        assert!(!ch.is_built() && ch.kind == ChainKind::Deck && ch.hold().is_none() && ch.held_why().is_some());
+        assert!(ch.ways().iter().all(|wy| !levels.contains_key(*wy)), "chain {}: a way of a deck the readings held has a level", ch.id);
+        // nothing of it collides: no deck of its level under its middle unless another built chain's.
+        let f = ch.frame(ch.length() / 2.0);
+        assert!(w.deck_top(ch.id, f.x, f.z).is_none(), "chain {}: a held deck has a top", ch.id);
+    }
+    // the engine's own readings of what it built: nothing.
+    let again = eo_structures::city_hold::readings(w, streets, &city, &ca).unwrap();
+    assert!(again.is_empty(), "the engine's readings of its final build: {again:?}");
+    // the station floor: every chain through a record the landmarks file names is held, its records named.
+    let floors = station_floor_records(&paths);
+    let through: Vec<_> = read.iter().filter(|ch| matches!(ch.city_hold(), Some(eo_structures::CityHold::Building { records }) if records.iter().any(|r| floors.contains(r)))).collect();
+    for ch in &through {
+        println!("    the station floor ({}): chain {} (ways {}) is held; the records standing in its deck: {}", floors.join(", "), ch.id, ch.ways().join(","), ch.city_hold().unwrap());
+    }
+    assert!(!floors.is_empty() && !through.is_empty(), "no held chain names the station floor record {floors:?}");
+    assert!(hits.iter().all(|h| !h.station), "a built deck stands in a station floor record");
 
     // ---- (g) dead ends.
     let dead = w.dead_ends();

@@ -45,15 +45,15 @@ fn main() -> anyhow::Result<()> {
         println!();
         println!("held chains ({}):", w2.held().count());
         for c in w2.held() {
-            println!("  chain {:4} {:13} {:7.1} m  ends {}/{}  ways {}  reason: {}", c.id, c.class.name(), c.length(), c.ends[0].kind.name(), c.ends[1].kind.name(), c.ways().join(","), c.hold().map(|h| h.to_string()).unwrap_or_default());
+            println!("  chain {:4} {:13} {:7.1} m  ends {}/{}  ways {}  reason: {}", c.id, c.class.name(), c.length(), c.ends[0].kind.name(), c.ends[1].kind.name(), c.ways().join(","), c.held_why().unwrap_or_default());
         }
         let key = |c: &eo_structures::Chain| c.pieces.iter().map(|p| p.key.clone()).collect::<Vec<_>>();
-        let was: std::collections::HashMap<Vec<String>, (bool, String)> = w.chains().iter().map(|c| (key(c), (c.is_built(), c.hold().map(|h| h.to_string()).unwrap_or_default()))).collect();
+        let was: std::collections::HashMap<Vec<String>, (bool, String)> = w.chains().iter().map(|c| (key(c), (c.is_built(), c.held_why().unwrap_or_default()))).collect();
         println!();
         for c in w2.chains() {
             if let Some((b, why)) = was.get(&key(c)) {
                 if *b != c.is_built() {
-                    println!("CHANGED chain {} ({}, {:.0} m, ways {}): {} -> {}", c.id, c.name(), c.length(), c.ways().join(","), if *b { "built".to_string() } else { format!("held ({why})") }, if c.is_built() { "built".to_string() } else { format!("held ({})", c.hold().map(|h| h.to_string()).unwrap_or_default()) });
+                    println!("CHANGED chain {} ({}, {:.0} m, ways {}): {} -> {}", c.id, c.name(), c.length(), c.ways().join(","), if *b { "built".to_string() } else { format!("held ({why})") }, if c.is_built() { "built".to_string() } else { format!("held ({})", c.held_why().unwrap_or_default()) });
                 }
             }
         }
@@ -78,7 +78,7 @@ fn main() -> anyhow::Result<()> {
             c.ends[1].kind.name(),
             c.ways().join(","),
             names.join("; "),
-            c.hold().map(|h| h.to_string()).unwrap_or_default()
+            c.held_why().unwrap_or_default()
         );
     }
     if std::env::args().any(|a| a == "--meshes") {

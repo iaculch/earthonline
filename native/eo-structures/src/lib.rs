@@ -94,6 +94,7 @@ mod census;
 mod chains;
 mod city_decks; // the landmark deck of a city on a landmark set of its own data
 mod city_ends; // the barrier across a dead end of a city's own structures file
+pub mod city_hold; // decks of a city's own structures file that read wrong once solved, and are held
 mod clear;
 pub mod contract; // which drawn-street contract a city's street world is built from, and its option tag
 mod index;
@@ -127,6 +128,7 @@ use eo_street::plan::{Frame, frame_at};
 
 pub use census::{Census, Extreme, Km};
 pub use city_ends::DeadEnd;
+pub use city_hold::CityHold;
 pub use joins::{JoinStats, Joined, LEG_LINE_M, RISE_MARGIN_M, build_joined, rebuild_streets};
 pub use clear::{BarrierPoint, ENVELOPE_PAD_M, ENVELOPE_PAD_Y_M, Obstruction, Part};
 
@@ -531,6 +533,10 @@ impl fmt::Display for Hold {
 pub enum Status {
     Built,
     Held(Hold),
+    /// A deck of a city's own structures file that was solved and read
+    /// wrong against the joined street or the buildings (`city_hold.rs`):
+    /// not built. Never San Francisco's.
+    CityHeld(CityHold),
     /// A tunnel solved but not built: `--tunnels` is off.
     TunnelOff,
 }
@@ -649,6 +655,23 @@ impl Chain {
     pub fn hold(&self) -> Option<&Hold> {
         match &self.status {
             Status::Held(h) => Some(h),
+            _ => None,
+        }
+    }
+
+    /// Why a deck of a city's own structures file is not built, when its readings held it.
+    pub fn city_hold(&self) -> Option<&CityHold> {
+        match &self.status {
+            Status::CityHeld(h) => Some(h),
+            _ => None,
+        }
+    }
+
+    /// Why the chain is held, in words: the solve's reason or the readings'.
+    pub fn held_why(&self) -> Option<String> {
+        match &self.status {
+            Status::Held(h) => Some(h.to_string()),
+            Status::CityHeld(h) => Some(h.to_string()),
             _ => None,
         }
     }
@@ -801,8 +824,11 @@ pub struct StructureWorld {
     /// level (`city_decks.rs`: the deck is over the table's grade limit).
     unlevelled: Vec<String>,
     /// Ways of a city's own structures file that a built chain and a held
-    /// one both carry: given no level (`solve_only`), sorted.
+    /// one both carry: given no level (`solve_forced`), sorted.
     part_held: Vec<String>,
+    /// Solves it took until every built deck of a city's own structures
+    /// file read right (`city_hold.rs`); 0 for San Francisco.
+    city_rounds: usize,
 }
 
 /// One covered stretch of a tunnel (stage A8, `--tunnels`): the bore under
@@ -1214,20 +1240,33 @@ impl StructureWorld {
     /// Errors only when the table lacks a grade limit or the depth ratio
     /// (a missing clearance holds the chains that need it instead).
     pub fn build(streets: &StreetWorld, city: &City, standards: &CaStandards, landmarks: &LandmarksJs, options: StructureOptions) -> anyhow::Result<Self> {
-        let mut w = Self::solve_only(streets, city, standards, landmarks, options)?;
-        w.attach(streets, city, standards)?;
-        Ok(w)
+        // a city on a structures file of its own: a built deck that reads wrong against this
+        // street or the buildings is held and the rest solved again (`city_hold.rs`); San
+        // Francisco's is the one solve it always was.
+        let mut forced = city_hold::Forced::new();
+        let mut rounds = usize::from(contract::CityStructures::of_process().any());
+        loop {
+            let mut w = Self::solve_forced(streets, city, standards, landmarks, options, &forced)?;
+            if city_hold::grow(&mut forced, &w, streets, city, standards)? {
+                rounds += 1;
+                continue;
+            }
+            w.city_rounds = rounds;
+            w.attach(streets, city, standards)?;
+            return Ok(w);
+        }
     }
 
     /// `build` without the meshes (chains, profiles, bents, holds, census):
     /// what stage A6's first passes need (`build_joined`).
-    pub(crate) fn solve_only(streets: &StreetWorld, city: &City, standards: &CaStandards, landmarks: &LandmarksJs, options: StructureOptions) -> anyhow::Result<Self> {
+    /// With the chains of `forced` held (`solve::build_forced`; none for San Francisco).
+    pub(crate) fn solve_forced(streets: &StreetWorld, city: &City, standards: &CaStandards, landmarks: &LandmarksJs, options: StructureOptions, forced: &city_hold::Forced) -> anyhow::Result<Self> {
         let roads = road_tags(city);
         let mut specs = landmark::specs(landmarks, &streets.terrain.grid, &roads);
         // a city on a landmark set of its own data: its bridge's deck (none for San Francisco).
         let city_decks = city_decks::specs(&streets.terrain.grid)?;
         specs.extend(city_decks.specs);
-        let mut w = solve::build(streets, &roads, standards, specs, options)?;
+        let mut w = solve::build_forced(streets, &roads, standards, specs, options, forced)?;
         for way in &city_decks.unlevelled {
             w.levels.remove(way);
         }
@@ -1458,9 +1497,10 @@ impl StructureWorld {
         self.chains.get(id as usize)
     }
 
-    /// The chains held (not built), with `Chain::hold` saying why.
+    /// The chains held (not built), with `Chain::hold` saying why (`Chain::city_hold`
+    /// for a deck a city's readings held, `Chain::held_why` for either).
     pub fn held(&self) -> impl Iterator<Item = &Chain> {
-        self.chains.iter().filter(|c| c.hold().is_some())
+        self.chains.iter().filter(|c| c.hold().is_some() || c.city_hold().is_some())
     }
 
     /// Counts of what was built and held, deterministic for the same inputs.
@@ -1564,6 +1604,12 @@ impl StructureWorld {
         &self.unlevelled
     }
 
+    /// Solves until every built deck of a city's own structures file read
+    /// right (`city_hold.rs`): 1 when the first did; 0 for San Francisco.
+    pub fn city_rounds(&self) -> usize {
+        self.city_rounds
+    }
+
     /// The ways of a city's own structures file that a built chain and a
     /// held chain both carry: they are given no level (no traffic), so no
     /// lane runs from a built deck onto a stretch nobody built. Empty for
@@ -1582,13 +1628,16 @@ impl StructureWorld {
         }
         let c = &self.census;
         let held = if c.held_by_reason.is_empty() { String::new() } else { format!(" ({})", c.held_by_reason.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", ")) };
+        let read = self.chains.iter().filter(|c| c.city_hold().is_some()).count();
         let tunnels = self.chains.iter().filter(|c| c.kind == ChainKind::Tunnel && self.levels.keys().any(|w| c.pieces.iter().any(|p| &p.way == w))).count();
         Some(format!(
-            "structures: the city's own file: {} chains, {} built, {} on the landmark bridge's deck, {} held{held}; {} ways levelled for traffic ({} of a tunnel), {} ways of the bridge's deck given no level (over the grade limit), {} ways given none because a held chain carries part of them; {} dead ends closed by a barrier",
+            "structures: the city's own file: {} chains, {} built, {} on the landmark bridge's deck, {} held{held}, {} of them solved and then held because the deck read wrong against the joined street or the buildings ({} rounds of solve and reading); {} ways levelled for traffic ({} of a tunnel), {} ways of the bridge's deck given no level (over the grade limit), {} ways given none because a held chain carries part of them; {} dead ends closed by a barrier",
             c.chains,
             c.built,
             c.landmark,
             c.held,
+            read,
+            self.city_rounds,
             self.levels.len(),
             tunnels,
             self.unlevelled.len(),

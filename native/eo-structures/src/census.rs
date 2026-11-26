@@ -156,6 +156,12 @@ impl Census {
                     c.kinds.entry(kind.to_string()).or_default()[1] += 1;
                     *c.held_by_reason.entry(h.code().to_string()).or_default() += 1;
                 }
+                Status::CityHeld(h) => {
+                    c.held += 1;
+                    km.held += len;
+                    c.kinds.entry(kind.to_string()).or_default()[1] += 1;
+                    *c.held_by_reason.entry(h.code().to_string()).or_default() += 1;
+                }
                 Status::TunnelOff => {
                     c.tunnels_off += 1;
                     km.tunnel_off += len;

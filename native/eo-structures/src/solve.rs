@@ -310,7 +310,17 @@ fn under_chains(chains: &[Chain], index: &Grid<(u32, u32)>, p: P2, l: P2, r: P2,
     found.into_iter().map(|f| (f.0, f.1)).collect()
 }
 
+#[cfg(test)]
 pub(crate) fn build(streets: &StreetWorld, roads: &HashMap<String, RoadTags>, standards: &CaStandards, landmarks: Vec<LandmarkSpec>, options: StructureOptions) -> Result<StructureWorld> {
+    build_forced(streets, roads, standards, landmarks, options, &Default::default())
+}
+
+/// [`build`] with the chains of `forced` held whatever the solve would make
+/// of them (`city_hold.rs`: a deck of a city's own structures file that an
+/// earlier solve built and that read wrong against the joined street or the
+/// buildings). A chain is forced by any of its street segments. Empty for
+/// San Francisco, and then this is `build`.
+pub(crate) fn build_forced(streets: &StreetWorld, roads: &HashMap<String, RoadTags>, standards: &CaStandards, landmarks: Vec<LandmarkSpec>, options: StructureOptions, forced: &crate::city_hold::Forced) -> Result<StructureWorld> {
     let o = &streets.o;
     let (lift, snap) = (o.road_lift, o.node_snap);
     let limits = Limits::read(standards)?;
@@ -908,6 +918,13 @@ pub(crate) fn build(streets: &StreetWorld, roads: &HashMap<String, RoadTags>, st
         }
     }
 
+    // a city's own decks held by an earlier round's readings: held here as a chain the solve
+    // cannot meet is (it sets nothing and is passed over by nothing), and named below.
+    let city_held: BTreeMap<u32, crate::city_hold::CityHold> = out.iter().filter(|c| c.kind != ChainKind::Landmark).filter_map(|c| c.pieces.iter().find_map(|p| forced.get(&p.segment)).map(|h| (c.id, h.clone()))).collect();
+    for id in city_held.keys() {
+        static_holds.entry(*id).or_insert(Hold::Grade);
+    }
+
     // ---- the solve ----------------------------------------------------------------------
     let order: Vec<u32> = {
         let mut v: Vec<u32> = out.iter().filter(|c| c.kind != ChainKind::Landmark).map(|c| c.id).collect();
@@ -988,7 +1005,10 @@ pub(crate) fn build(streets: &StreetWorld, roads: &HashMap<String, RoadTags>, st
         if c.kind == ChainKind::Landmark {
             continue;
         }
-        if let Some(h) = held.get(&c.id) {
+        if let Some(h) = city_held.get(&c.id) {
+            c.status = Status::CityHeld(h.clone());
+            c.heights = Vec::new();
+        } else if let Some(h) = held.get(&c.id) {
             c.status = Status::Held(h.clone());
             c.heights = held_heights.remove(&c.id).unwrap_or_default();
             if matches!(h, Hold::EndTooLow { .. }) {

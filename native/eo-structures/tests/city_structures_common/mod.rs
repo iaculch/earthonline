@@ -1,7 +1,9 @@
 //! What the two Sydney structure tests share (`city_structures_sydney_process.rs`,
 //! `city_structures_not_met_sydney_process.rs`): the process's setting, the
 //! street as a host builds it, and the three readings of the built decks
-//! against the joined street and the city's buildings.
+//! against the joined street and the city's buildings. The readings are
+//! written here, apart from the engine's own (`eo_structures::city_hold`),
+//! which holds the decks that would fail them.
 #![allow(dead_code)]
 
 use eo_data::standards::CaStandards;
@@ -18,48 +20,11 @@ pub const CLEAR_GRID_M: f64 = 0.5;
 /// And this far apart against the buildings.
 pub const BUILDING_GRID_M: f64 = 1.0;
 
-/// The bars of the built decks that Sydney's data does not meet today, as
-/// `found_lines` writes them. The passing test holds this list so a change
-/// is seen; the failing test asks for it to be empty.
-pub const EXPECTED_NOT_MET: &[&str] = &[
-    "building 1069460235 in ways 322859099",
-    "building 1069460237 in ways 1530531820,1530531822",
-    "building 1069460237 in ways 1530531821,1530531825",
-    "building 1107272856 in ways 1107272847,311692477",
-    "building 1241018461 in ways 4368600,47108017",
-    "building 1281865125 in ways 1427441067,1427441068,225908683,384804243",
-    "building 1281865125 in ways 217912526",
-    "building 1456897750 in ways 1427441067,1427441068,225908683,384804243",
-    "building 314091138 in ways 1186150812,47108018",
-    "building 501890909 in ways 179207145",
-    "building 501890909 in ways 4368600,47108017",
-    "building 501890909 in ways 4368604",
-    "clearance: ways 1202255402,172288805,3919480",
-    "clearance: ways 1385270951,1483709000,1483709001,207691864,47108022,552919523",
-    "clearance: ways 1427441067,1427441068,225908683,384804243",
-    "clearance: ways 1483710468,1483710480,1483710481,385523800,47108011",
-    "clearance: ways 1538940322,172774931,322859100",
-    "clearance: ways 172288806,47108004,551547086,551547087",
-    "clearance: ways 222399605",
-    "clearance: ways 222399608",
-    "clearance: ways 234923867",
-    "clearance: ways 322859099",
-    "clearance: ways 322859192",
-    "clearance: ways 3997051,551547088",
-    "clearance: ways 97187700,97187701",
-    "deck under the street: ways 1218205089,4368596",
-    "deck under the street: ways 1483710468,1483710480,1483710481,385523800,47108011",
-    "deck under the street: ways 1538940322,172774931,322859100",
-    "deck under the street: ways 1538940334,385523796",
-    "deck under the street: ways 1538940340,704509511",
-    "deck under the street: ways 22790941,650388086",
-    "deck under the street: ways 234502898,655335985",
-    "street in the deck: ways 1483710468,1483710480,1483710481,385523800,47108011",
-    "street in the deck: ways 1538940322,172774931,322859100",
-    "street in the deck: ways 1538940334,385523796",
-    "street in the deck: ways 222399608",
-    "street in the deck: ways 22790941,650388086",
-];
+/// The bars of the built decks that Sydney's decks do not meet, as
+/// `found_lines` writes them: none. A deck that would not meet one is held
+/// by the engine (`eo_structures::city_hold`), so no line is expected; the
+/// two tests hold this list so a change is seen.
+pub const EXPECTED_NOT_MET: &[&str] = &[];
 
 /// Sydney, with the landmark opt-in from the environment. Call first, once, in a test alone in its process.
 pub fn as_sydney_with_landmarks() {
@@ -216,36 +181,43 @@ pub struct Hit {
 }
 
 /// Every building of the city a built deck's volume (soffit to barrier
-/// top, over the roadway and both barriers) stands in: the building's
-/// footprint under a deck sample and its top (the ground there plus its
-/// height) over the deck's soffit there. The record the landmarks file
-/// names as a floor over the street (`stationFloor`) is marked.
-pub fn buildings_in_decks(w: &StructureWorld, city: &eo_data::City, paths: &eo_data::DataPaths) -> Vec<Hit> {
+/// top, over the roadway and both barriers' bases) stands in: the
+/// building's footprint under a deck sample and its top (the ground there
+/// plus its height) over the deck's soffit there. Every record is read, a
+/// record whose footprint lies over another's too. A record the landmarks
+/// file names as a floor over the street (`stationFloor`) is marked, and is
+/// a bar not met like any other: nothing is excused.
+pub fn buildings_in_decks(w: &StructureWorld, city: &eo_data::City, paths: &eo_data::DataPaths, ca: &CaStandards) -> Vec<Hit> {
+    let barrier = ca.metric("concrete-barrier-type-60m-base-width").unwrap();
     let rings: Vec<Vec<[f64; 2]>> = city.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
-    let index = BuildingIndex::new(rings);
+    let boxes: Vec<[f64; 4]> = rings.iter().map(|r| r.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])])).collect();
     let grid = eo_data::ElevationGrid::load(paths).unwrap();
-    let file = eo_landmarks::city_set::load(paths).unwrap();
-    let floors: Vec<String> = file.station_floor.as_array().map(|a| a.iter().filter_map(|r| r["record"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+    let floors = station_floor_records(paths);
     let is_floor = |id: &str| floors.iter().any(|r| id.trim_start_matches(|c: char| !c.is_ascii_digit()) == r);
     let mut found: BTreeMap<(String, u32), (usize, f64, f64)> = BTreeMap::new();
     for c in w.chains().iter().filter(|c| c.is_built() && c.kind == ChainKind::Deck) {
+        // the buildings whose box the chain's own box (grown by its width) meets.
+        let reach = c.max_half() + barrier;
+        let cb = c.points.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| [b[0].min(p[0] - reach), b[1].min(p[1] - reach), b[2].max(p[0] + reach), b[3].max(p[1] + reach)]);
+        let near: Vec<usize> = (0..rings.len()).filter(|&i| rings[i].len() >= 3 && boxes[i][0] <= cb[2] && boxes[i][2] >= cb[0] && boxes[i][1] <= cb[3] && boxes[i][3] >= cb[1]).collect();
         let n = (c.length() / BUILDING_GRID_M).ceil().max(1.0) as usize;
         for i in 0..=n {
             let s = c.length() * i as f64 / n as f64;
-            let (f, top, half) = (c.frame(s), c.y_at(s), c.half_at(s));
+            let (f, top, half) = (c.frame(s), c.y_at(s), c.half_at(s) + barrier);
             let soffit = top - c.depth_at(s);
             let m = (2.0 * half / BUILDING_GRID_M).ceil().max(1.0) as usize;
             for k in 0..=m {
                 let u = -half + 2.0 * half * k as f64 / m as f64;
                 let (x, z) = (f.x + f.nx * u, f.z + f.nz * u);
-                let Some(bi) = index.at(x, z) else { continue };
-                let b = &city.buildings[bi as usize];
-                let roof = grid.sample(x, z).unwrap_or(f64::NEG_INFINITY) + b.height as f64;
-                if roof > soffit {
-                    let e = found.entry((b.id.clone(), c.id)).or_insert((0, roof, soffit));
-                    e.0 += 1;
-                    if roof - soffit > e.1 - e.2 {
-                        (e.1, e.2) = (roof, soffit);
+                for &bi in near.iter().filter(|&&bi| x >= boxes[bi][0] && x <= boxes[bi][2] && z >= boxes[bi][1] && z <= boxes[bi][3] && eo_street::point_in_ring(x, z, &rings[bi])) {
+                    let b = &city.buildings[bi];
+                    let roof = grid.sample(x, z).unwrap_or(f64::NEG_INFINITY) + b.height as f64;
+                    if roof > soffit {
+                        let e = found.entry((b.id.clone(), c.id)).or_insert((0, roof, soffit));
+                        e.0 += 1;
+                        if roof - soffit > e.1 - e.2 {
+                            (e.1, e.2) = (roof, soffit);
+                        }
                     }
                 }
             }
@@ -260,9 +232,15 @@ pub fn buildings_in_decks(w: &StructureWorld, city: &eo_data::City, paths: &eo_d
         .collect()
 }
 
+/// The records the landmarks file names as a floor over the street (`stationFloor`).
+pub fn station_floor_records(paths: &eo_data::DataPaths) -> Vec<String> {
+    let file = eo_landmarks::city_set::load(paths).unwrap();
+    file.station_floor.as_array().map(|a| a.iter().filter_map(|r| r["record"].as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
 /// The bars not met, one stable line each (no measured figure), sorted.
 pub fn found_lines(ends: &PavedEnds, cl: &Clearances, hits: &[Hit]) -> Vec<String> {
-    let mut v: Vec<String> = ends.keys.iter().cloned().chain(cl.keys.iter().cloned()).chain(hits.iter().filter(|h| !h.station).map(|h| h.key.clone())).collect();
+    let mut v: Vec<String> = ends.keys.iter().cloned().chain(cl.keys.iter().cloned()).chain(hits.iter().map(|h| h.key.clone())).collect();
     v.sort();
     v
 }

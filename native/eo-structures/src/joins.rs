@@ -220,15 +220,36 @@ pub struct Joined {
 /// final world built (meshes too) on that street. Deterministic for the
 /// same inputs, so a client and a server build the same street and decks.
 pub fn build_joined(streets: &StreetWorld, city: &eo_data::City, standards: &eo_data::standards::CaStandards, landmarks: &eo_landmarks::LandmarksJs, options: crate::StructureOptions) -> anyhow::Result<Joined> {
-    let first = StructureWorld::solve_only(streets, city, standards, landmarks, options)?;
+    // a city on a structures file of its own: a built deck that reads wrong against the joined
+    // street or the buildings is held, and the whole sequence run again without it, until every
+    // built deck reads right (`city_hold.rs`). San Francisco's is the one sequence it always was.
+    let mut forced = crate::city_hold::Forced::new();
+    let mut rounds = usize::from(crate::contract::CityStructures::of_process().any());
+    loop {
+        let (joined, mut w) = joined_solve(streets, city, standards, landmarks, options, &forced)?;
+        let on = joined.as_ref().unwrap_or(streets);
+        if crate::city_hold::grow(&mut forced, &w, on, city, standards)? {
+            rounds += 1;
+            continue;
+        }
+        w.city_rounds = rounds;
+        w.attach(on, city, standards)?;
+        return Ok(Joined { streets: joined, structures: w });
+    }
+}
+
+/// One run of stage A6's sequence with the chains of `forced` held, before
+/// the meshes: the final street (None when the first stands) and the
+/// structures solved on it.
+fn joined_solve(streets: &StreetWorld, city: &eo_data::City, standards: &eo_data::standards::CaStandards, landmarks: &eo_landmarks::LandmarksJs, options: crate::StructureOptions, forced: &crate::city_hold::Forced) -> anyhow::Result<(Option<StreetWorld>, StructureWorld)> {
+    let solve = |on: &StreetWorld| StructureWorld::solve_forced(on, city, standards, landmarks, options, forced);
+    let first = solve(streets)?;
     let asked = first.street_joins(streets);
     if asked.is_empty() {
-        let mut w = first;
-        w.attach(streets, city, standards)?;
-        return Ok(Joined { streets: None, structures: w });
+        return Ok((None, first));
     }
     let second_streets = rebuild_streets(streets, asked.clone());
-    let second = StructureWorld::solve_only(&second_streets, city, standards, landmarks, options)?;
+    let second = solve(&second_streets)?;
     // a join stays where its chain (the one carrying its end segment) is
     // built, and a leg only where the chain could be cut back to its mouth
     // (a chain shorter than the cut is left whole, over the junction's pad).
@@ -243,20 +264,16 @@ pub fn build_joined(streets: &StreetWorld, city: &eo_data::City, standards: &eo_
     let (final_streets, mut w) = if kept == asked {
         (second_streets, second)
     } else if kept.is_empty() {
-        let w = StructureWorld::solve_only(streets, city, standards, landmarks, options)?;
-        let mut w = w;
-        w.attach(streets, city, standards)?;
-        return Ok(Joined { streets: None, structures: w });
+        return Ok((None, solve(streets)?));
     } else {
         let s3 = rebuild_streets(streets, kept);
-        let w3 = StructureWorld::solve_only(&s3, city, standards, landmarks, options)?;
+        let w3 = solve(&s3)?;
         stats.passes = 3;
         (s3, w3)
     };
     stats.note(&final_streets, &w, &first);
     w.census.joins = Some(stats);
-    w.attach(&final_streets, city, standards)?;
-    Ok(Joined { streets: Some(final_streets), structures: w })
+    Ok((Some(final_streets), w))
 }
 
 /// What the joins did (`Census::joins`).
