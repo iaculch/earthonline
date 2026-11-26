@@ -37,11 +37,15 @@ fn sydneys_byte_carries_the_parts_that_are_on_and_its_decks_are_the_pylon_walls(
     // the grade-separated roads' own bits ride beside them as they did.
     assert_eq!(proto::world_structures_code(Some(StructureOptions { tunnels: true })), 28 | 3);
     assert_eq!(proto::structures_code(Some(StructureOptions { tunnels: true })), 3, "structures_code itself is not this process's world");
-    // behind the opt-in: the bridge's eight pylon walls, none of them walkable, and nothing else.
+    // behind the opt-in: the bridge's eight pylon walls, none of them walkable, its deck as drawn
+    // (a floor and its solids), and nothing else.
     let decks = eo_net::game::landmark_decks(&elevation);
-    assert_eq!(count(&decks), (8, 0, 0));
-    assert!(decks.parts.iter().all(|p| p.walk.is_empty() && !p.barrier.is_empty() && p.name.starts_with("bridge:")));
-    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (8, 0, 0));
+    assert_eq!(count(&decks), (9, 0, 0));
+    let (deck, walls): (Vec<_>, Vec<_>) = decks.parts.iter().partition(|p| p.name.starts_with("bridge:deck:"));
+    assert_eq!((deck.len(), walls.len()), (1, 8));
+    assert!(walls.iter().all(|p| p.walk.is_empty() && !p.barrier.is_empty() && p.name.starts_with("bridge:")));
+    assert!(deck.iter().all(|p| !p.walk.is_empty() && !p.barrier.is_empty()));
+    assert_eq!(count(&eo_net::game::city_landmark_decks(&elevation)), (9, 0, 0));
     // without the bridge: none, as without the opt-in.
     features::set_city_feature(CityFeature::HarbourBridge, false);
     assert_eq!(count(&eo_net::game::landmark_decks(&elevation)), (0, 0, 0));

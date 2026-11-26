@@ -61,9 +61,18 @@ impl GameWorld {
         let streets = streets && paths.city.drawn_streets();
         // the grade-separated roads are built over the exported contract alone (`CityId::structures_built`).
         let structures = structures.filter(|_| streets && paths.city.structures_built());
+        // a city with a structures file of its own (Sydney): the roads its landmark set asks for
+        // (`--city-landmarks`: the harbour bridge's deck, the viaducts), whatever `--structures`
+        // says and without tunnels. `structures` stays the `--structures` setting, None there:
+        // the handshake carries these roads in the landmark bits (`proto::world_structures_code`).
+        let built = structures.or_else(|| (streets && eo_structures::contract::CityStructures::of_process().any()).then(StructureOptions::default));
         let (ground, decks): (Arc<dyn GroundProvider>, Option<Arc<StructureWorld>>) = if streets {
-            let sg = eo_player::street_ground::StreetGround::build_joined(&city, elevation.clone(), structures)?;
+            let sg = eo_player::street_ground::StreetGround::build_joined(&city, elevation.clone(), built)?;
             let decks = sg.structures.clone();
+            if let Some(line) = decks.as_ref().and_then(|d| d.city_line()) {
+                static SAID: std::sync::Once = std::sync::Once::new();
+                SAID.call_once(|| eprintln!("{line}"));
+            }
             (Arc::new(sg), decks)
         } else {
             (Arc::new(ElevationGround(elevation.clone())), None)
@@ -115,18 +124,31 @@ pub fn landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
 /// What a city's landmark set of its own data
 /// (`eo_landmarks::features::city_landmarks`, `--city-landmarks`) adds to
 /// the collision world, the same on a server and every client (it is the
-/// city's landmarks file and the elevation grid alone): the harbour
-/// bridge's pylon towers and base pieces as walls
-/// (`eo_landmarks::city_set::guards`; none with `--no-harbour-bridge`). No
-/// walkable deck, no prism cut and no lift: the bridge's deck is not walked
-/// or driven yet.
+/// city's landmarks file, the standards table and the elevation grid
+/// alone), none of it with `--no-harbour-bridge`:
+///
+/// * the harbour bridge's pylon towers and base pieces as walls
+///   (`eo_landmarks::city_set::guards`);
+/// * its deck as drawn (`eo_landmarks::city_set::deck_floor`): the deck top
+///   to stand, walk and drive on, and the edge barriers, the deck's sides
+///   and soffit, the closed fill and the piers as solids.
+///
+/// No prism cut and no lift. The carriageways the deck carries are also
+/// landmark chains of the city's structures (`GameWorld::decks`), at the
+/// same heights.
 ///
 /// A landmarks file that cannot be read stops the process here: a world
 /// that silently lacked its walls would differ from its server's.
 pub fn city_landmark_decks(elevation: &eo_data::ElevationGrid) -> eo_player::Decks {
     let paths = eo_data::DataPaths::discover().expect("the repository of a city on its own landmark set");
-    let guards = eo_landmarks::city_set::guards(&paths, &|x: f64, z: f64| elevation.sample(x, z)).expect("the landmarks file of a city on its own landmark set");
-    eo_player::Decks { parts: guards.into_iter().map(|g| eo_player::DeckPart { name: g.name, walk: vec![], barrier: g.triangles }).collect(), cuts: vec![], lifts: vec![] }
+    let height_at = |x: f64, z: f64| elevation.sample(x, z);
+    let guards = eo_landmarks::city_set::guards(&paths, &height_at).expect("the landmarks file of a city on its own landmark set");
+    let mut parts: Vec<eo_player::DeckPart> = guards.into_iter().map(|g| eo_player::DeckPart { name: g.name, walk: vec![], barrier: g.triangles }).collect();
+    let ca = eo_data::CaStandards::load(&paths).expect("the standards table");
+    if let Some(f) = eo_landmarks::city_set::deck_floor(&paths, &height_at, &ca).expect("the bridge of the city's landmarks file") {
+        parts.push(eo_player::DeckPart { name: f.name, walk: f.walk, barrier: f.solid });
+    }
+    eo_player::Decks { parts, cuts: vec![], lifts: vec![] }
 }
 
 /// An access set's collision, prism cuts and lifts.

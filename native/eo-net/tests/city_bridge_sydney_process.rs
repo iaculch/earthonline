@@ -110,7 +110,9 @@ fn the_pylons_stop_a_body_the_carried_ways_pass_and_the_deck_meets_the_street() 
     let b = &lifted;
     let guards = city_set::guards(&paths, &ground).unwrap();
     let decks = eo_net::game::landmark_decks(&elevation);
-    assert_eq!(decks.parts.len(), guards.len());
+    // the pylon walls, and the deck as drawn (one part).
+    assert_eq!(decks.parts.iter().filter(|p| !p.name.starts_with("bridge:deck:")).count(), guards.len());
+    assert_eq!(decks.parts.len(), guards.len() + 1);
     let mut not_met: Vec<String> = vec![];
 
     // ---- (a) every face of every tower and base piece stops a body walked at it.
