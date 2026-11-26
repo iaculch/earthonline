@@ -3,7 +3,11 @@
 //! them): its world's structures byte carries the landmark bits, a client
 //! without them (or with other parts) is refused and told the server's own,
 //! and a client with the same ones is challenged. The world behind the
-//! opt-in is the one without it: no generator has landed.
+//! opt-in holds the city's own road decks (the harbour bridge's deck and
+//! the viaducts of its structures file) without `--structures`: its
+//! simulation's source keeps the bridge ways a built deck carries, on
+//! their level, and drops every other bridge and tunnel way; the ways the
+//! bridge's own deck carries and every tunnel are among the dropped.
 //!
 //! One test, alone in its process: it sets the environment. It reads
 //! Sydney's tracked files from the repository.
@@ -31,8 +35,30 @@ fn a_sydney_server_with_the_opt_in_refuses_a_client_without_it() {
     let cfg = ServerConfig::default();
     assert_eq!(cfg.structures, None);
     let (game, source) = eo_server::load_with(cfg.streets, cfg.structures).expect("sydney loads for a server");
-    // the world is stage 5's: its own streets, no grade-separated road built, no landmark deck.
-    assert!(game.streets && game.structures.is_none() && game.decks.is_none());
+    // the world: its own streets, no --structures, and the city's own road decks behind the opt-in.
+    assert!(game.streets && game.structures.is_none());
+    let decks = game.decks.as_ref().expect("the city's own road decks are built behind the opt-in");
+    let levels = game.way_levels();
+    assert_eq!(source.levels(), &levels, "the simulation's source holds the world's level table");
+    assert!(!levels.is_empty() && levels.values().all(|l| *l != 0));
+    // every bridge and tunnel way of the city is levelled or dropped: the two add up to the city's 370.
+    let paths = eo_data::DataPaths::discover().unwrap();
+    // (the vehicle ways the simulation's source reads: with no level table it drops them all.)
+    let all = eo_sim::native::load(&paths).unwrap().without_unbuilt_structures(&paths.city).expect("Sydney drops its unbuilt structure ways");
+    let mut again = eo_sim::native::load(&paths).unwrap().with_levels(levels.clone());
+    let dropped = again.without_unbuilt_structures(&paths.city).unwrap();
+    let levelled = all - dropped;
+    let extract = eo_data::sim_source::SimSource::load(&paths).unwrap();
+    let tunnels_levelled = extract.roads.iter().filter(|r| r.tunnel && levels.contains_key(&r.id)).count();
+    let at_grade_pieces = extract.roads.iter().filter(|r| !r.bridge && !r.tunnel && levels.contains_key(&r.id)).count();
+    println!("bridge and tunnel vehicle ways {all}: {levelled} levelled ({tunnels_levelled} of a tunnel), {dropped} dropped; {at_grade_pieces} levelled ways are neither (the structures file's at-grade pieces); the bridge's deck leaves {} ways unlevelled", decks.unlevelled_ways().len());
+    assert_eq!(all, 370);
+    assert_eq!(levelled + at_grade_pieces, levels.len(), "every levelled way is a way of the source");
+    assert_eq!(tunnels_levelled, 0, "a tunnel way has a level");
+    assert!(decks.unlevelled_ways().iter().all(|w| !levels.contains_key(w)), "a way of the bridge's deck has a level");
+    // a second load with the same parts holds the same table and the same number of ways.
+    let (game2, source2) = eo_server::load_with(cfg.streets, cfg.structures).unwrap();
+    assert_eq!((game2.way_levels(), source2.road_count()), (levels.clone(), source.road_count()));
     let own = proto::world_structures_code(game.structures);
     assert_eq!(own, 28, "the harbour bridge, the viaducts and the quay edge");
     assert_eq!(proto::structures_code(game.structures), 0);

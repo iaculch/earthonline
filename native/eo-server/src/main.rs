@@ -22,7 +22,10 @@
 //! (nothing on a city without such a set). The parts that change the
 //! collision world ride the handshake beside the structures: a client or
 //! bot with other ones is refused. Of the parts the harbour bridge is built
-//! (its pylons are walls of the collision world); the others build nothing yet.
+//! (its pylons are walls and its deck a floor of the collision world) and
+//! the viaducts (the city's structures file: built decks collide and carry
+//! the simulation's traffic on their level, without `--structures`); the
+//! Opera House and the quay edge build nothing yet.
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
