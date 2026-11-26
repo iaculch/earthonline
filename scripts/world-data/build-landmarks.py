@@ -212,11 +212,11 @@ def landmarks_notice(city, entry, grid_entries, report, rules, outputs, inputs, 
              f"Highest {b['highestDeckTop']} m. Deck depth {deck['depth']['value']} m = {deck['depth']['ratio']} x {deck['depth']['longestMappedSpanOutsideTheMainSpan']} m, "
              f"barrier {deck['barrier']['width']} m wide and {deck['barrier']['height']} m high (table). Touch-downs: {touch}. Floors from drawn streets crossed ({b['crossings']}): "
              + "; ".join(f"{c['street']} at {c['s']} m (ground {c['ground']}, clearance {c['clearance']}, floor {c['floor']})" for c in deck["crossings"])
-             + f". Surface strip (the deck on the ground, no soffit, no pier): {b['surfaceStripM']} m, stations " + (", ".join(f"{a}..{z}" for a, z in b["surfaceStrip"]) or "none")
+             + f". Surface strip (the deck top within a deck depth of the ground: no soffit and no pier, its sides closed down to the ground; it does not lie on the ground): {b['surfaceStripM']} m, stations " + (", ".join(f"{a}..{z}" for a, z in b["surfaceStrip"]) or "none")
              + f". STEEPEST GRADE {b['steepestGrade']} against the table's limits {b['gradeLimits']['rolling']} (rolling) and {b['gradeLimits']['mountainous']} (mountainous): "
              + ("OVER THE LIMIT. A touch-down is ground + roadLift and the floor over a drawn street is that street's ground + roadLift + clearance + deck depth; the "
                 f"nearest crossed street is {nearest_crossing(deck)}, so on the estimated ground the rule cannot both touch down and clear it within the limit. The deck is "
-                "therefore for the picture and for standing on only: no traffic level is to be given to a way it carries." if b["overTheGradeLimit"] else "within the limit.")),
+                "held (below): no traffic level is to be given to a way it carries." if b["overTheGradeLimit"] else "within the limit.")),
         wrap("The arch (INFERRED). " + (
             f"Top chord through {arch['topChord']}, lower chord through {arch['lowerChord']} (stations along the axis, heights above the datum); crown from the ele tag "
             f"{arch['crownEleTag']['value']} of way {arch['crownEleTag']['way']} ({arch['crownEleTag']['note']}); truss depth at the pylon line {arch['trussDepthAtPylonLine']} m, "
@@ -224,6 +224,13 @@ def landmarks_notice(city, entry, grid_entries, report, rules, outputs, inputs, 
             f"no bracing. Panel members at the profile way's mapped vertices between the pylon lines: {counted(b['panelPoints'])}." if "topChord" in arch else "No chord is written.")
              + (" Left out: " + "; ".join(f"{what}: {n}" for what, n in arch["leftOut"].items()) + "." if arch["leftOut"] else "")
              + f" Approach piers at mapped vertices outside the pylon lines: {b['piers']} written; dropped: " + ("; ".join(f"{n} {why}" for why, n in b["piersDropped"].items()) or "none") + "."),
+        wrap("WHAT IS HELD (rules file `held`, written as `bridge.held`; the engine builds nothing a held part names). "
+             f"{doc['bridge']['held']['deck']['rule']} Reasons, measured: " + "; ".join(f"{k}: {v}" for k, v in doc["bridge"]["held"]["deck"]["reasons"].items())
+             + f". Held with it: {doc['bridge']['held']['deck']['deckM']} m of deck centreline, {doc['bridge']['held']['deck']['approachPiers']} approach piers, "
+             f"the {doc['bridge']['held']['deck']['crossings']} crossed streets' floors. {doc['bridge']['held']['arch']['rule']} Held: "
+             f"{doc['bridge']['held']['arch']['chordsARib']} chords a rib and {doc['bridge']['held']['arch']['panelPoints']} panel points; the longest stretch "
+             f"of the main span without a member is {doc['bridge']['held']['arch']['longestStretchWithoutAMemberM']} m against the deck's longest mapped span "
+             f"{doc['bridge']['held']['arch']['deckLongestMappedSpanM']} m. {doc['bridge']['held']['pylons']['rule']}"),
         "Bridge rules, with where each constant comes from:\n" + dimension_lines(rules, "bridge."),
         wrap(f"The Opera House (record {doc['operaHouse']['record']}). Podium top {o['podiumTop']} m = ground {doc['operaHouse']['podium']['ground']} + level "
              f"{doc['operaHouse']['podium']['levelTag']} x storey {doc['operaHouse']['podium']['storey']}. {o['rings']} shell rings by roof:shape: "
@@ -347,6 +354,9 @@ def main():
         print(f"  bridge deck: steepest grade {b['steepestGrade']} against the table's {b['gradeLimits']['rolling']} (rolling) and {b['gradeLimits']['mountainous']} (mountainous)"
               + (": OVER THE LIMIT, the deck carries no traffic level" if b["overTheGradeLimit"] else ""))
         print(f"  bridge arch: panel members {counted(b['panelPoints'])}, left out {counted(b['archLeftOut'])}; approach piers {b['piers']}, dropped {counted(b['piersDropped'])}")
+        print(f"  bridge HELD (rules file `held`): the deck ({b['held']['deck']['deckM']} m, {b['held']['deck']['approachPiers']} piers; {', '.join(b['held']['deck']['reasons'])}) "
+              f"and the arch ({b['held']['arch']['chordsARib']} chords a rib, {b['held']['arch']['panelPoints']} panel points; {b['held']['arch']['longestStretchWithoutAMemberM']} m "
+              f"without a member against {b['held']['arch']['deckLongestMappedSpanM']} m); the pylons built on their whole mapped bases")
         print(f"  opera house: {o['rings']} rings {o['byRoofShape']}, with a rise {o['drawnByRoofShape']}, left out {o['leftOut'] or 'none'}; podium top {o['podiumTop']} m, highest top {o['highestTop']} m")
         print(f"  quay: {q['edges']} shore run(s), {q['edgeM']} m; {q['piers']} piers: {counted(q['counts'])}")
         print(f"  every height is inferred on an estimated ground; sha256 {marks_out['sha256']} ({marks_out['bytes']} bytes) and {struct_out['sha256']} ({struct_out['bytes']} bytes)")

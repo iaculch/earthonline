@@ -9,7 +9,19 @@
     "streetOptionsFile": "native/eo-street/data/street-options.json",
     "roadLift": ["options", "roadLift"],
     "nodeSnap": ["options", "nodeSnap"],
-    "note": "Read from the engine's street options at build time, never copied: how far the street datum stands above the ground (a drawn street's surface is ground + roadLift at its centreline) and the distance under which the plan joins ends into one node."
+    "markingLift": ["options", "markingLift"],
+    "note": "Read from the engine's street options at build time, never copied: how far the street datum stands above the ground (a drawn street's surface is ground + roadLift at its centreline), the distance under which the plan joins ends into one node, and how far the engine's lines lie over the surface they are painted on (written as the deck's `paintLift`)."
+  },
+  "held": {
+    "deck": "The deck is HELD: written in full and built by no engine part (no deck top, soffit, side, fill, barrier, line or approach pier is drawn, and none is in the collision world; its carried carriageways are not among the structures, as with the bridge off). It waits for the owner, because it departs from the standards table where the table's bars are read (AGENTS.md, Stop and ask) and because what holds it up is in no cleared source.",
+    "deckReasons": {
+      "clearance": "this builder proves a crossed street's clearance where the two centrelines cross only, not over the street's paved width under the deck's drawn width (eo-net tests/city_bridge_not_met_sydney_process.rs measures that and finds it short)",
+      "support": "the approach piers stand at the profile way's mapped vertices and are as wide as that way, while the deck is drawn as wide as the bridge's outlines; no cleared figure says what carries the rest",
+      "grade": "the steepest grade of the deck table is over the table's mountainous limit"
+    },
+    "arch": "The arch is HELD with the deck: no chord and no panel member is drawn. Its panel members stand on the deck; the lower chord's depth rule (`bridge.archLowerChord`) is this builder's assumption; and the panel points, the profile way's mapped vertices, leave a stretch of the main span with no member that is longer than the deck's longest mapped span (`bridge.deckDepth`), the span the deck's depth is sized for.",
+    "pylons": "The pylons are built while the deck is held: each tower on its mapped ring as `bridge.pylonTower` says, each base on its WHOLE mapped ring from the ground to the towers' min_height tag (no corridor is taken out of it: nothing passes through it while the deck is held), so every tower stands on its base. The corridor-cut pieces (`bridge.pylonBase`) are written for a later deck and not drawn.",
+    "note": "Words only, no figure: the builder writes them into the file's `bridge.held` with the measured figures beside them, and the engine (eo_landmarks::arch_bridge) builds nothing a held part names."
   },
   "mirrors": {
     "nodeMarginM": 500.0,
@@ -94,7 +106,7 @@
        {"what": "depth ratio", "origin": "table id superstructure-depth-min-span-ratio [cipBoxContinuous], the ratio eo-structures reads"},
        {"what": "longest mapped span", "origin": "cleared measurement: vertices of the profile centreline's ways in the pinned extract"}]},
     {"name": "bridge.surfaceStrip", "tier": "INFERRED",
-     "formula": "the stretches of the deck table where deck top - (ground + roadLift) is under the deck depth: there the deck lies on the ground as a strip with no soffit and no pier",
+     "formula": "the stretches of the deck table where deck top - (ground + roadLift) is under the deck depth: there the deck has no soffit and no pier, and its sides go down to the ground as a closed fill (the deck top still stands over the ground there, by up to the deck depth)",
      "constants": [{"what": "deck depth", "origin": "see bridge.deckDepth"}]},
     {"name": "bridge.carriedWidth", "tier": "survey, borrowed or INFERRED by kind",
      "formula": "a carriageway: the street contract's own cross-section (eo_citydata/streets.py `cross_section`: its lanes tag, else the untagged rule, times a table lane width, plus ramp shoulders). A footway or cycleway: its width tag, else the table's footway beside a State highway. A railway track: its gauge tag",
@@ -159,7 +171,7 @@
      "constants": [{"what": "crest", "origin": "see quay.crest"}]}
   ],
   "uncleared": [
-    {"for": "bridge.deckTop, bridge.archTopChord, bridge.archLowerChord, bridge.pylonTower", "source": "the New South Wales State Heritage Register listing of the Sydney Harbour Bridge and the bridge's published general arrangement drawings (Transport for NSW): deck level, arch crown and springing levels, chord depths at crown and springing, pylon height, panel count"},
+    {"for": "bridge.deckTop, bridge.archTopChord, bridge.archLowerChord, bridge.pylonTower, bridge.hangers, bridge.approachPiers", "source": "the New South Wales State Heritage Register listing of the Sydney Harbour Bridge and the bridge's published general arrangement drawings (Transport for NSW): deck level, arch crown and springing levels, chord depths at crown and springing, pylon height, panel count and hanger positions, the approach spans' pier positions and widths"},
     {"for": "operaHouse.podiumTop, operaHouse.ringRise, operaHouse.ringBase", "source": "the Sydney Opera House Conservation Management Plan and the published shell geometry (Sydney Opera House Trust): podium level, ridge heights and the radius of the sphere the shells are cut from"},
     {"for": "quay.crest, quay.foot", "source": "NSW Spatial Services 1 m lidar elevation model (ELVIS) for the quay's ground, and Port Authority of New South Wales wharf drawings for deck and seawall levels"}
   ],

@@ -607,7 +607,8 @@ class TrackedFiles(Base):
         landmarks.check_deck_table(table, floors, slack + 0.001)
         self.assertGreater(len(floors), 200)
         self.assertEqual(deck["surfaceStripM"], round(sum(z - a for a, z in strip), 3))
-        self.assertIn(f"Surface strip (the deck on the ground, no soffit, no pier): {deck['surfaceStripM']} m", self.marks_notice)
+        self.assertIn(f"Surface strip (the deck top within a deck depth of the ground: no soffit and no pier, its sides closed down to the ground; it does not lie on the ground): {deck['surfaceStripM']} m", self.marks_notice)
+        self.assertNotIn("the deck on the ground", self.marks_notice)
         # the touch-downs are the ground and the lift, and the lowest concave line: every row of the table is a floor.
         for t, row in zip(deck["touchDown"], (table[0], table[-1])):
             self.assertAlmostEqual(row[1], t["ground"] + lift, places=2)
@@ -628,6 +629,36 @@ class TrackedFiles(Base):
         if deck["overTheGradeLimit"]:
             self.assertIn("OVER THE LIMIT", self.marks_notice)
             self.assertIn("no traffic level is to be given to a way it carries", self.marks_notice)
+
+    def test_the_deck_and_the_arch_are_held_with_their_reasons_and_the_pylons_built_whole(self):
+        b = self.marks["bridge"]
+        held, words = b["held"], self.rules.doc["held"]
+        deck, arch = b["deck"], b["arch"]
+        # the deck: the rules file's words, every reason the builder can state, the grade measured.
+        self.assertEqual(held["deck"]["rule"], words["deck"])
+        self.assertEqual(set(held["deck"]["reasons"]) - {"grade"}, {"clearance", "support"})
+        self.assertEqual("grade" in held["deck"]["reasons"], deck["overTheGradeLimit"])
+        if deck["overTheGradeLimit"]:
+            self.assertIn(f"({deck['steepestGrade']} against {deck['gradeLimits']['mountainous']})", held["deck"]["reasons"]["grade"])
+        self.assertEqual((held["deck"]["deckM"], held["deck"]["approachPiers"], held["deck"]["crossings"]), (deck["lengthM"], len(b["approachPiers"]["piers"]), len(deck["crossings"])))
+        # the arch: its longest stretch without a member, measured from the pylon lines and the panel points.
+        marks = [0] + sorted(p["s"] for p in arch["panelPoints"]) + [b["axis"]["pylonLines"][1]]
+        self.assertAlmostEqual(held["arch"]["longestStretchWithoutAMemberM"], max(z - a for a, z in zip(marks, marks[1:])), places=2)
+        self.assertGreater(held["arch"]["longestStretchWithoutAMemberM"], held["arch"]["deckLongestMappedSpanM"])
+        self.assertEqual(held["arch"]["deckLongestMappedSpanM"], deck["depth"]["longestMappedSpanOutsideTheMainSpan"])
+        self.assertEqual((held["arch"]["rule"], held["pylons"]["rule"]), (words["arch"], words["pylons"]))
+        # the lines' lift is the engine's own, read from its options.
+        self.assertEqual(deck["paintLift"], self.rules.marking_lift)
+        # every tower stands inside its base's whole mapped ring, on its top.
+        for t in b["pylons"]["towers"]:
+            base = next(x for x in b["pylons"]["bases"] if x["of"] == t["of"])
+            ring = landmarks.pairs(base["mappedRing"])
+            self.assertTrue(all(areas.point_in_ring(ring, p[0], p[1]) for p in landmarks.pairs(t["ring"])), t["id"])
+            self.assertAlmostEqual(base["top"], t["bottom"], places=3)
+        # and the NOTICE says all of it.
+        self.assertIn("WHAT IS HELD", self.marks_notice)
+        self.assertIn(f"Held with it: {deck['lengthM']} m of deck centreline, {len(b['approachPiers']['piers'])} approach piers", self.marks_notice)
+        self.assertIn(f"the longest stretch of the main span without a member is {held['arch']['longestStretchWithoutAMemberM']} m", self.marks_notice)
 
     def test_the_arch_is_three_points_a_chord_from_tags_and_ground_alone(self):
         b = self.marks["bridge"]

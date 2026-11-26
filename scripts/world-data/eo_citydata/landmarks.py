@@ -71,7 +71,8 @@ class Rules:
             options = json.load(f)
         self.road_lift = streets.pointer(options, engine["roadLift"], self.options_file)
         self.node_snap = streets.pointer(options, engine["nodeSnap"], self.options_file)
-        for key in ("mirrors", "elements", "steps", "decimals", "typed", "partition"):
+        self.marking_lift = streets.pointer(options, engine["markingLift"], self.options_file)
+        for key in ("mirrors", "elements", "steps", "decimals", "typed", "partition", "held"):
             setattr(self, key, self.doc[key])
         self.tol = self.doc["tolerances"]
         self.ids = self.doc["tableIds"]
@@ -838,6 +839,21 @@ def bridge(region, city, city_file, source, contract_segments, ground, srules, r
             w, g = ground.at(q, rules)
             piers.append({"s": rules.m(s), "at": list(w), "ground": rules.m(g) if g is not None else None, "deckTop": rules.up(on_hull(table_hull, s))})
 
+    # ---- what is held (landmark-rules.json `held`): words of the rules file, figures measured here.
+    words = rules.held
+    reasons = {"clearance": words["deckReasons"]["clearance"], "support": words["deckReasons"]["support"]}
+    if steepest > limit["mountainous"]:
+        reasons["grade"] = f"{words['deckReasons']['grade']} ({round(steepest, PARABOLA_POINTS + 1)} against {limit['mountainous']})"
+    members = sorted(p["s"] for p in arch.get("panelPoints", []))
+    marks = [0] + members + [span]
+    gap = max(b - a for a, b in zip(marks, marks[1:]))
+    held = {
+        "deck": {"rule": words["deck"], "reasons": dict(sorted(reasons.items())), "deckM": rules.m(length), "approachPiers": len(piers), "crossings": len(crossings)},
+        "arch": {"rule": words["arch"], "panelPoints": len(members), "longestStretchWithoutAMemberM": rules.m(gap), "deckLongestMappedSpanM": rules.m(longest),
+                 "chordsARib": PAIR if "topChord" in arch else 0},
+        "pylons": {"rule": words["pylons"], "built": True},
+    }
+
     for c in carried:
         c["polylines"] = [flat(l) for l in c["polylines"]]
     doc = {
@@ -854,16 +870,17 @@ def bridge(region, city, city_file, source, contract_segments, ground, srules, r
             "barrier": {"width": barrier, "height": table.value(rules.ids["barrierHeight"])},
             "roadLift": lift, "crossings": crossings, "surfaceStrip": strip, "surfaceStripM": rules.m(sum(b - a for a, b in strip)),
             "touchDown": touch, "steepestGrade": round(steepest, PARABOLA_POINTS + 1), "gradeLimits": limit,
-            "overTheGradeLimit": steepest > limit["mountainous"],
+            "overTheGradeLimit": steepest > limit["mountainous"], "paintLift": rules.marking_lift,
         },
         "arch": {k: v for k, v in arch.items() if k != "axis"},
         "approachPiers": {"piers": piers, "dropped": dict(sorted(dropped.items()))},
+        "held": held,
     }
     report = {"carried": carried_counts, "carriedWays": len(carried), "profileWays": chain_ids, "profileM": rules.m(length), "deckDepthM": rules.m(depth),
               "surfaceStripM": doc["deck"]["surfaceStripM"], "surfaceStrip": strip, "steepestGrade": doc["deck"]["steepestGrade"], "gradeLimits": limit,
               "overTheGradeLimit": doc["deck"]["overTheGradeLimit"], "crossings": len(crossings), "towers": len(towers), "bases": len(bases),
               "basesLeftOut": dict(sorted(left.items())), "panelPoints": dict(sorted(collections.Counter(p["member"] for p in arch.get("panelPoints", [])).items())), "archLeftOut": arch["leftOut"],
-              "piers": len(piers), "piersDropped": dict(sorted(dropped.items())), "highestDeckTop": max(tops), "touchDown": touch,
+              "piers": len(piers), "piersDropped": dict(sorted(dropped.items())), "highestDeckTop": max(tops), "touchDown": touch, "held": held,
               "widthOrigins": dict(sorted(collections.Counter(c["widthOrigin"] for c in carried).items()))}
     return doc, report, {c["id"] for c in carried if c["kind"] == VEHICLE}
 
