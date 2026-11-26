@@ -28,7 +28,8 @@
 //! Opera House is built too, by the clients alone: it is drawn in place of
 //! its record's kit block and changes neither the collision world (the
 //! record's prism stays) nor traffic, so it has no handshake bit. The quay
-//! edge builds nothing yet.
+//! edge is built too: its pier decks and wall are in the collision world
+//! (handshake bit 16).
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
