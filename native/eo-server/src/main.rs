@@ -24,8 +24,11 @@
 //! bot with other ones is refused. Of the parts the harbour bridge is built
 //! (its pylons are walls and its deck a floor of the collision world) and
 //! the viaducts (the city's structures file: built decks collide and carry
-//! the simulation's traffic on their level, without `--structures`); the
-//! Opera House and the quay edge build nothing yet.
+//! the simulation's traffic on their level, without `--structures`). The
+//! Opera House is built too, by the clients alone: it is drawn in place of
+//! its record's kit block and changes neither the collision world (the
+//! record's prism stays) nor traffic, so it has no handshake bit. The quay
+//! edge builds nothing yet.
 //!
 //! Every form takes `--ground-scale S` (the street size; default
 //! the approved ground-plan deviation, 1.25). Clients and bots on another
