@@ -13,6 +13,13 @@
 //! known to lose are listed here by OpenStreetMap way id, so undrawing one
 //! more fails the test instead of shrinking it.
 //!
+//! George Street's records and the corridor's pedestrian ways are held in
+//! the world with pedestrian streets ON (the contract's declared flush
+//! classes drawn; the fixture sets the opt-in for that one load, as
+//! `EO_PEDESTRIAN_STREETS=1` would), as are the junctions where a flush
+//! run meets the streets and Martin Place's own junctions. The other tests
+//! read the state the environment gives (off by default).
+//!
 //! The surface test is the probe loop of `eo-street/tests/surface.rs` with
 //! San Francisco's ratios as they stand there; its probes start from the
 //! city file's centrelines. It checks that a surface is there and where; it
@@ -58,11 +65,13 @@ const UNDRAWN_NAMED_LANES: &[u64] = &[1095408754, 1158573963];
 const UNDRAWN_EXPRESSWAY: &[u64] = &[172774931, 222399605, 295951935, 385523796, 650388086, 704509511, 1107272847, 1538940322, 1538940327];
 
 /// George Street's records of the class `pedestrian` in the corridor: the
-/// mall from Hunter Street to Alfred Street and south of Martin Place. No
-/// city draws a pedestrian street (native/README.md, "Pedestrian streets are
-/// not drawn"), so the bar "every George Street record in the corridor has a
-/// drawn street" is NOT MET by these. The connector between Bond Street and
-/// Grosvenor Street has no way in OpenStreetMap and no record here.
+/// mall from Hunter Street to Alfred Street and south of Martin Place. They
+/// have no width tag, so the contract's builder holds them (rule
+/// `no-width`: the street-standards table has no width for a pedestrian
+/// street, a mall or a plaza; the width is the owner's decision), and they
+/// are not drawn even with pedestrian streets on. The connector between
+/// Bond Street and Grosvenor Street has no way in OpenStreetMap and no
+/// record here.
 const GEORGE_STREET_MALL: &[u64] = &[83074980, 169913458, 762585943, 843338821, 1131909515];
 
 fn json(path: &Path) -> Value {
@@ -80,6 +89,10 @@ struct Way {
 struct Fx {
     paths: eo_data::DataPaths,
     world: Arc<StreetWorld>,
+    /// The street world with pedestrian streets on.
+    on: Arc<StreetWorld>,
+    /// The ways the plan with pedestrian streets on draws.
+    drawn_on: BTreeSet<u64>,
     ways: BTreeMap<u64, Way>,
     /// The walk corridor in local metres: (min x, max x, min z, max z).
     corridor: [f64; 4],
@@ -127,7 +140,17 @@ fn fx() -> &'static Fx {
         let grid = Arc::new(eo_data::ElevationGrid::load(&paths).unwrap());
         let rings = c.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
         let lift = o.open_ground_lift;
-        let world = Arc::new(StreetWorld::from_plan(o, sc, plan, eo_street::Terrain { grid, carpet_lift: lift }, eo_street::BuildingIndex::new(rings)));
+        let world = Arc::new(StreetWorld::from_plan(o, sc, plan, eo_street::Terrain { grid: grid.clone(), carpet_lift: lift }, eo_street::BuildingIndex::new(rings)));
+        // the same with pedestrian streets on, the switch set for this one load and given back to the environment after.
+        contract::set_pedestrian_switches(true, false);
+        let contract::Loaded { options: o, city: sc, flush_highways, .. } = contract::load_file(&file, &contract::option_edits(source)).unwrap();
+        contract::set_pedestrian_switches(false, false);
+        assert!(!flush_highways.is_empty(), "Sydney's contract declares a flush class");
+        let plan = eo_street::plan::build_plan(&sc, &o);
+        let drawn_on: BTreeSet<u64> = plan.entries.iter().flat_map(|e| e.pieces.iter()).map(|&p| way_of_street_id(sc.segments[p].street_id.as_deref().unwrap()).unwrap().parse().unwrap()).collect();
+        let rings = c.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
+        let lift = o.open_ground_lift;
+        let on = Arc::new(StreetWorld::from_plan(o, sc, plan, eo_street::Terrain { grid, carpet_lift: lift }, eo_street::BuildingIndex::new(rings)));
 
         let raw = json(&paths.city.file(&paths.repo_root, "city.json.gz"));
         let mut ways: BTreeMap<u64, Way> = BTreeMap::new();
@@ -145,7 +168,7 @@ fn fx() -> &'static Fx {
         let x = |k: &str| (b[k].as_f64().unwrap() - f.center_lon) * f.m_per_deg_lon;
         // z runs south.
         let z = |k: &str| -(b[k].as_f64().unwrap() - f.center_lat) * f.m_per_deg_lat;
-        Fx { paths, world, ways, corridor: [x("minLon"), x("maxLon"), z("maxLat"), z("minLat")], entries_of }
+        Fx { paths, world, on, drawn_on, ways, corridor: [x("minLon"), x("maxLon"), z("maxLat"), z("minLat")], entries_of }
     })
 }
 
@@ -155,7 +178,11 @@ fn set(lists: &[&[u64]]) -> BTreeSet<u64> {
 
 /// The coverage bar, from the city file: every at-grade vehicle way with a
 /// point in the corridor, and every George Street record there, has a drawn
-/// plan entry. It is NOT MET; what misses it is exactly the listed ways.
+/// plan entry. The vehicle ways miss it by exactly the listed ones. George
+/// Street's records are held with pedestrian streets on and to the bar as
+/// stated (stage 5 held the undrawn set to the mall's five records; the bar
+/// is none): a record not drawn is printed as NOT MET with its reason and
+/// the test fails.
 #[test]
 fn the_corridors_ways_have_a_drawn_street_but_for_the_listed_ones() {
     let fx = fx();
@@ -190,23 +217,102 @@ fn the_corridors_ways_have_a_drawn_street_but_for_the_listed_ones() {
         assert_eq!(fx.ways[id].name.is_empty(), UNDRAWN_SERVICE.contains(id), "{id}");
     }
 
-    // George Street: its street records (a vehicle class or `pedestrian`) in the corridor.
+    // George Street: its street records (a vehicle class or `pedestrian`) in the corridor, with pedestrian streets on.
     let george: Vec<(u64, &Way)> = fx.ways.iter().filter(|(_, w)| w.name == "George Street" && !w.structure && (is_vehicle_way(&w.highway) || w.highway == "pedestrian") && fx.in_corridor(w)).map(|(id, w)| (*id, w)).collect();
-    let g_undrawn: BTreeSet<u64> = george.iter().filter(|(id, _)| !fx.drawn(*id)).map(|(id, _)| *id).collect();
+    let g_undrawn: BTreeSet<u64> = george.iter().filter(|(id, _)| !fx.drawn_on.contains(id)).map(|(id, _)| *id).collect();
     println!(
-        "George Street in the corridor: {} street records ({:.0} m), {} drawn ({:.0} m), {} undrawn ({:.0} m, all of the class pedestrian): bar NOT MET by the mall; the Bond Street to Grosvenor Street connector has no record",
+        "George Street in the corridor, pedestrian streets on: {} street records ({:.0} m), {} drawn ({:.0} m), {} undrawn ({:.0} m); the Bond Street to Grosvenor Street connector has no record",
         george.len(),
         george.iter().map(|(_, w)| length(w)).sum::<f64>(),
         george.len() - g_undrawn.len(),
-        george.iter().filter(|(id, _)| fx.drawn(*id)).map(|(_, w)| length(w)).sum::<f64>(),
+        george.iter().filter(|(id, _)| fx.drawn_on.contains(id)).map(|(_, w)| length(w)).sum::<f64>(),
         g_undrawn.len(),
         km(&g_undrawn) * 1000.0
     );
-    assert_eq!(g_undrawn, set(&[GEORGE_STREET_MALL]), "George Street's undrawn records are the mall's");
     for (id, w) in &george {
-        assert_eq!(w.highway == "pedestrian", GEORGE_STREET_MALL.contains(id), "{id}: every vehicle record of George Street is drawn and every mall record is listed");
+        assert!(w.highway == "pedestrian" || fx.drawn(*id), "{id}: a vehicle record of George Street is not drawn");
+        assert!(w.highway == "pedestrian" || fx.drawn_on.contains(id), "{id}: a vehicle record of George Street is not drawn with pedestrian streets on");
     }
     assert!(george.len() > GEORGE_STREET_MALL.len(), "George Street has drawn vehicle records in the corridor");
+    let not_met: Vec<String> = g_undrawn
+        .iter()
+        .map(|id| {
+            let w = &fx.ways[id];
+            let why = if GEORGE_STREET_MALL.contains(id) { "the mall: no width tag, held by the builder (rule no-width: no width in survey or table; the owner's decision)" } else { "not a listed mall record" };
+            format!("George Street record {id} ({}, {:.0} m) has no drawn street with pedestrian streets on: {why}", w.highway, length(w))
+        })
+        .collect();
+    println!("bar, every George Street record in the corridor has a drawn street: {} ({} of {})", if not_met.is_empty() { "met" } else { "NOT MET" }, george.len() - g_undrawn.len(), george.len());
+    for n in &not_met {
+        println!("NOT MET: {n}");
+    }
+    assert!(not_met.is_empty(), "{} George Street records not drawn:\n{}", not_met.len(), not_met.join("\n"));
+}
+
+/// The ways named in the contract NOTICE's `no-width` paragraph ("No width
+/// in survey or table"): the builder lists the held ways by street name.
+fn no_width_names(paths: &eo_data::DataPaths) -> String {
+    let notice = std::fs::read_to_string(paths.city.file(&paths.repo_root, "street-city.NOTICE.txt")).unwrap();
+    let at = notice.find("No width in survey or table.").expect("the NOTICE's no-width paragraph");
+    let tail = &notice[at..];
+    tail[..tail.find("\n\n").unwrap_or(tail.len())].split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The corridor's pedestrian ways (class `pedestrian`, a point in the
+/// corridor), with pedestrian streets on: which are drawn, and each one
+/// that is not by way id with the reason the builder's rules give. The bar
+/// asserted is that every undrawn one has a reason: a bridge or tunnel
+/// (rule `structure`), a level other than the ground's (`enclosed`), or a
+/// street the NOTICE lists by name as held for no width (`no-width`); an
+/// unnamed way is held by a rule the NOTICE counts and cannot name (it is
+/// listed as such, not asserted). The share
+/// drawn is printed; every pedestrian way of the corridor drawn is NOT MET
+/// while the ways without a width tag are held (the owner's decision).
+#[test]
+fn the_corridors_pedestrian_ways_drawn_or_held_with_a_reason() {
+    let fx = fx();
+    let names = no_width_names(&fx.paths);
+    let raw = json(&fx.paths.city.file(&fx.paths.repo_root, "city.json.gz"));
+    let layer_of: HashMap<u64, String> = raw["roads"].as_array().unwrap().iter().map(|r| (way_of_road_id(&r["id"].as_str().map(str::to_string).unwrap_or_else(|| r["id"].to_string())).parse::<u64>().unwrap(), r["layer"].as_str().unwrap_or("0").to_string())).collect();
+    let length = |w: &Way| w.records.iter().flat_map(|r| r.windows(2)).map(|s| (s[1][0] - s[0][0]).hypot(s[1][1] - s[0][1])).sum::<f64>();
+    let ways: Vec<(u64, &Way)> = fx.ways.iter().filter(|(_, w)| w.highway == "pedestrian" && fx.in_corridor(w)).map(|(id, w)| (*id, w)).collect();
+    let mut unexplained = vec![];
+    let mut drawn = (0usize, 0.0f64);
+    let mut held: Vec<String> = vec![];
+    for (id, w) in &ways {
+        if fx.drawn_on.contains(id) {
+            drawn = (drawn.0 + 1, drawn.1 + length(w));
+            continue;
+        }
+        let layer = layer_of.get(id).map(String::as_str).unwrap_or("0");
+        let why = if w.structure {
+            "a bridge or a tunnel (rule structure)".to_string()
+        } else if layer != "0" && !layer.is_empty() {
+            format!("on layer {layer} (rule enclosed)")
+        } else if !w.name.is_empty() && names.contains(&format!("{} (", w.name)) {
+            format!("no width tag: {} is listed held for no width in survey or table (rule no-width; the owner's decision)", w.name)
+        } else if w.name.is_empty() {
+            "unnamed: held by a rule the NOTICE counts and does not list by name (no-width, inside-buildings or sliver)".to_string()
+        } else {
+            unexplained.push(*id);
+            "NO REASON FOUND: named, and not in the NOTICE's no-width list".to_string()
+        };
+        held.push(format!("{id} {:?} ({:.0} m): {why}", w.name, length(w)));
+    }
+    let all_m: f64 = ways.iter().map(|(_, w)| length(w)).sum();
+    println!(
+        "corridor pedestrian ways, pedestrian streets on: {} ({all_m:.0} m), drawn {} ({:.0} m), not drawn {}; bar, every pedestrian way of the corridor drawn: {}",
+        ways.len(),
+        drawn.0,
+        drawn.1,
+        held.len(),
+        if held.is_empty() { "met" } else { "NOT MET (printed, not asserted: the no-width ways are held by the owner's open decision)" }
+    );
+    for h in &held {
+        println!("  not drawn: {h}");
+    }
+    assert!(ways.iter().any(|(id, _)| fx.drawn_on.contains(id)), "pedestrian streets on draw a pedestrian way of the corridor");
+    assert!(unexplained.is_empty(), "pedestrian ways of the corridor not drawn with no reason the builder's rules give: {unexplained:?}");
 }
 
 #[derive(Default, Debug)]
@@ -435,4 +541,122 @@ fn props_on_the_corridors_tiles_follow_the_contract() {
     if tagged == 0 {
         assert_eq!(parked, 0, "parked cars, and no way of the contract has a parking band");
     }
+}
+
+/// The distance from `p` to the entry's centreline, and the station there.
+fn centreline_at(e: &eo_street::plan::Entry, p: [f64; 2]) -> (f64, f64) {
+    let mut best = (f64::INFINITY, 0.0);
+    for i in 0..e.points.len().saturating_sub(1) {
+        let (a, b) = (e.points[i], e.points[i + 1]);
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dz * dz;
+        if l2 < 1e-12 {
+            continue;
+        }
+        let t = (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2).clamp(0.0, 1.0);
+        let d = (p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dz * t);
+        if d < best.0 {
+            best = (d, e.cum[i] + t * l2.sqrt());
+        }
+    }
+    best
+}
+
+/// The junctions where a pedestrian street meets the streets, with
+/// pedestrian streets on: every plan node with a flush approach on Martin
+/// Place or inside the corridor. Each bar is 0, as stated: on a flush
+/// approach no crosswalk or limit line is planned, no marking triangle of
+/// the drawn mesh lies in its mouth (from the node out past where a
+/// crosswalk band and a limit line would end, across its whole width), and
+/// at a signalised one no vehicle signal head faces it. The nodes are
+/// printed with their legs; where Martin Place has none (its runs end at
+/// the cross streets with no plan node) that is printed.
+#[test]
+fn junctions_of_martin_place_and_the_corridors_pedestrian_streets_carry_no_paint_or_head() {
+    let fx = fx();
+    let w = &fx.on;
+    let o = &w.o;
+    let nodes: Vec<usize> = (0..w.plan.nodes.len())
+        .filter(|&ni| {
+            let n = &w.plan.nodes[ni];
+            n.approaches.iter().any(|a| a.flush && (w.city.segments[w.plan.entries[a.entry].road].street_name == "Martin Place" || fx.inside(n.position)))
+        })
+        .collect();
+    let martin = nodes.iter().filter(|&&ni| w.plan.nodes[ni].approaches.iter().any(|a| a.flush && w.city.segments[w.plan.entries[a.entry].road].street_name == "Martin Place")).count();
+    // Martin Place's flush runs end at the cross streets' kerbs with no plan node (the contract writes no junction
+    // record for a pedestrian way and the plan joins segment ends only): said, not assumed.
+    let mp_runs = w.plan.entries.iter().filter(|e| e.flush && w.city.segments[e.road].street_name == "Martin Place").count();
+    println!("Martin Place: {mp_runs} drawn flush runs, {martin} plan junctions with a Martin Place leg{}", if martin == 0 { ": its runs meet Pitt, Castlereagh and Elizabeth Streets with no junction of the plan, so there is no Martin Place junction to hold (eo-player sydney_walk reports what is under the feet there)" } else { "" });
+    assert!(mp_runs > 0, "pedestrian streets on draw Martin Place");
+    let js = Arc::new(JsProps::load().unwrap());
+    let std = Standards::load(&eo_data::CaStandards::load(&fx.paths).unwrap()).unwrap();
+    let props = PropsWorld::new(w.clone(), js, std);
+    let (mut painted, mut marks, mut facing) = (vec![], vec![], vec![]);
+    let mut meshes: HashMap<(i32, i32), eo_street::TileMesh> = HashMap::new();
+    let have: HashSet<(i32, i32)> = w.tile_keys().into_iter().collect();
+    for &ni in &nodes {
+        let n = &w.plan.nodes[ni];
+        let legs: Vec<String> = n.approaches.iter().map(|a| format!("{}{}", w.city.segments[w.plan.entries[a.entry].road].street_name, if a.flush { " (flush)" } else { "" })).collect();
+        println!("  junction ({:.1}, {:.1}){}: {legs:?}", n.position[0], n.position[1], if n.signalised() { " signalised" } else { "" });
+        for a in n.approaches.iter().filter(|a| a.flush) {
+            if a.crossing_painted {
+                painted.push(format!("crosswalk planned on the flush leg {} of ({:.1}, {:.1})", w.plan.entries[a.entry].id, n.position[0], n.position[1]));
+            }
+            // the mouth: from the node out past a crosswalk band and a limit line, across the leg's width.
+            let reach = a.trim + o.crosswalk_clearance + n.band_depth.max(o.crosswalk_band_depth) + o.stop_bar_clearance + o.stop_bar_depth + 1.0;
+            let e = &w.plan.entries[a.entry];
+            let mut keys = BTreeSet::new();
+            for k in 0..=(reach.ceil() as usize) {
+                let p = [n.position[0] + a.u[0] * k as f64, n.position[1] + a.u[1] * k as f64];
+                let t = eo_street::tile_key(p[0], p[1]);
+                for dz in -1..=1 {
+                    for dx in -1..=1 {
+                        keys.insert((t.0 + dx, t.1 + dz));
+                    }
+                }
+            }
+            for k in keys {
+                if !have.contains(&k) {
+                    continue;
+                }
+                let m = meshes.entry(k).or_insert_with(|| w.tile_mesh(k));
+                for (t, l) in m.layers.iter().enumerate() {
+                    if *l != Layer::Marking {
+                        continue;
+                    }
+                    let v = |j: usize| m.positions[m.indices[3 * t + j] as usize];
+                    let (p0, p1, p2) = (v(0), v(1), v(2));
+                    let p = [((p0[0] + p1[0] + p2[0]) / 3.0) as f64, ((p0[2] + p1[2] + p2[2]) / 3.0) as f64];
+                    let along = (p[0] - n.position[0]) * a.u[0] + (p[1] - n.position[1]) * a.u[1];
+                    let (d, _) = centreline_at(e, p);
+                    if along >= a.trim && along <= reach && d <= a.half {
+                        marks.push(format!("marking at ({:.1}, {:.1}) in the mouth of the flush leg {} of ({:.1}, {:.1}), {along:.1} m out", p[0], p[1], e.id, n.position[0], n.position[1]));
+                    }
+                }
+            }
+        }
+        if n.signalised() {
+            let np = eo_props::signals::plan_node_parts(&props, ni);
+            for h in &np.heads {
+                let arriving = |u: [f64; 2]| (-u[1]).atan2(-u[0]);
+                let off = |x: f64| ((h.bearing - x + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI).abs();
+                let best = n.approaches.iter().min_by(|x, y| off(arriving(x.u)).total_cmp(&off(arriving(y.u)))).unwrap();
+                if best.flush {
+                    facing.push(format!("vehicle head at ({:.1}, {:.1}) faces the flush leg of ({:.1}, {:.1})", h.x, h.z, n.position[0], n.position[1]));
+                }
+            }
+        }
+    }
+    marks.dedup();
+    println!(
+        "junctions with a flush leg on Martin Place or in the corridor: {} ({martin} on Martin Place); crosswalks or limit lines planned on a flush leg {}, marking triangles in a flush leg's mouth {}, vehicle heads facing a flush leg {}",
+        nodes.len(),
+        painted.len(),
+        marks.len(),
+        facing.len()
+    );
+    for x in painted.iter().chain(&marks).chain(&facing) {
+        println!("    {x}");
+    }
+    assert!(painted.is_empty() && marks.is_empty() && facing.is_empty(), "paint or heads on flush legs: {painted:?} {marks:?} {facing:?}");
 }
