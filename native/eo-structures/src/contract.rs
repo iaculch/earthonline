@@ -144,6 +144,40 @@ pub fn pedestrian_streets_line() -> String {
     }
 }
 
+/// How this build's contract parse reads a coordinate, for digests that
+/// must say which parse they hashed. serde_json's `float_roundtrip` feature
+/// is unified per cargo invocation: it is on when a selected crate's
+/// dev-dependencies ask for it (eo-props, eo-sim, eo-landmarks, eo-water do)
+/// and off in the game's build (`cargo build --release`), where serde_json
+/// takes its faster parse that can miss the nearest f64 by an ulp. Both
+/// parses are correct to their own spec; a plan built from them can differ
+/// in the last bits. The probe sends 4,096 seventeen-digit coordinates
+/// through `StreetCity::from_json` and counts those that differ from
+/// `str::parse`, which is correctly rounded.
+pub fn contract_float_parse_line() -> String {
+    let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+    let mut texts = Vec::with_capacity(4096);
+    for _ in 0..4096 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        let int = (seed >> 40) % 20_000;
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        let frac = (seed >> 11) % 10_000_000_000_000;
+        let sign = if seed & 1 == 0 { "" } else { "-" };
+        texts.push(format!("{sign}{int}.{frac:013}"));
+    }
+    let json = format!("{{\"segments\":[],\"intersections\":[],\"continental\":[{}]}}", texts.join(","));
+    let parsed = match StreetCity::from_json(json.as_bytes()) {
+        Ok(c) => c.continental.iter().flat_map(|q| [q[0], q[1]]).collect::<Vec<f64>>(),
+        Err(e) => return format!("contract float parse: probe failed ({e})"),
+    };
+    let off = texts.iter().zip(&parsed).filter(|(t, v)| t.parse::<f64>().map(|x| x.to_bits() != v.to_bits()).unwrap_or(true)).count();
+    if off == 0 {
+        "contract float parse: exact (serde_json float_roundtrip on; NOT the game's parse)".to_string()
+    } else {
+        format!("contract float parse: fast ({off} of {} probes an ulp off; serde_json float_roundtrip off, as the game builds)", texts.len())
+    }
+}
+
 /// Remove every segment whose highway class is in `flush` from `city`;
 /// returns how many went. An empty list removes nothing and leaves the
 /// list exactly as it was.
