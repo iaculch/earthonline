@@ -177,8 +177,15 @@ impl Fx {
 #[derive(Default, Debug)]
 struct Walk {
     steps: usize,
+    /// The last waypoint was reached on foot: the walk ran out of waypoints and was never held.
     finished: bool,
+    /// The pilot ran out of waypoints (on foot or after being carried).
+    reached_end: bool,
     stalls: usize,
+    /// How far the walker was carried, over all holds: route not walked.
+    carried_m: f64,
+    /// A sample of the feet every metre or so, to say which records were walked.
+    trail: Vec<[f64; 2]>,
     grounded: usize,
     min_floor_gap: f64,
     /// Steps by what the drawn street has under the feet (`paved_layer_at`; "none" off the street).
@@ -196,13 +203,18 @@ struct Walk {
     /// The largest change of the feet's height between two grounded steps, and where.
     worst_step: f64,
     worst_step_at: [f64; 2],
-    /// Where a waypoint was not reached in 5 s and skipped.
+    /// Where the walker was held 5 s and carried on to the waypoint it was walking toward.
     stall_at: Vec<[f64; 2]>,
+    /// ... and the waypoint each hold carried it to.
+    carried_to: Vec<[f64; 2]>,
 }
 
 /// Walk `route` in `world` as `tests/collision.rs` does (never under the
-/// ground collider, never in a building's reach; a waypoint not reached in 5
-/// s is skipped and counted), and count what `street` has under the feet.
+/// ground collider, never in a building's reach), and count what `street` has
+/// under the feet. A walker held 5 s is counted with its place and carried to
+/// the waypoint it was walking toward, as `sydney_first_walk` does, so the
+/// rest of the route is still walked; the carried distance is route not
+/// walked, and such a walk is not `finished`.
 fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
     let start = DVec3::new(route[0][0], world.ground.ground_y(route[0][0], route[0][1]), route[0][1]);
     world.load_blocking(start, world::LOAD_RADIUS_M);
@@ -217,7 +229,8 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
     for step in 0..60 * 60 * 30 {
         let input = pilot.input(&mut player, world);
         if pilot.done() {
-            r.finished = true;
+            r.reached_end = true;
+            r.finished = r.stalls == 0;
             break;
         }
         player.fixed_step(world, &input);
@@ -226,6 +239,9 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
         r.steps += 1;
         r.length_m += (feet - last).length();
         last = feet;
+        if r.trail.last().is_none_or(|q| (q[0] - feet.x).hypot(q[1] - feet.z) >= 1.0) {
+            r.trail.push([feet.x, feet.z]);
+        }
         let floor_gap = feet.y - world.floor_y(feet.x, feet.z);
         r.min_floor_gap = r.min_floor_gap.min(floor_gap);
         assert!(floor_gap > -STAND_M, "step {step}: feet {feet:?} {floor_gap:.3} m under the ground collider");
@@ -267,8 +283,15 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
         } else if step - last_progress.0 > 300 {
             r.stalls += 1;
             r.stall_at.push([feet.x, feet.z]);
-            pilot.next += 1;
-            last_progress = (step, feet);
+            let to = route[pilot.next.min(route.len() - 1)];
+            r.carried_m += (to[0] - feet.x).hypot(to[1] - feet.z);
+            r.carried_to.push(to);
+            let on = DVec3::new(to[0], world.surface_y(to[0], to[1]), to[1]);
+            world.load_blocking(on, world::LOAD_RADIUS_M);
+            player.character.teleport_feet(DVec3::new(on.x, world.surface_y(on.x, on.z), on.z));
+            last_progress = (step, on);
+            last = on;
+            last_grounded = None;
         }
     }
     r
@@ -276,11 +299,13 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
 
 fn say(what: &str, r: &Walk) {
     println!(
-        "{what}: {} steps, {:.0} m, finished {}, stalls {}, grounded {:.1} %, min gap to the ground collider {:.3} m; under the feet {:?}; standing on the drawn surface at {} steps ({:.1} %), {} of them on the pavement",
+        "{what}: {} steps, {:.0} m walked, finished on foot {}, reached the end {}, held {} times and carried {:.1} m, grounded {:.1} %, min gap to the ground collider {:.3} m; under the feet {:?}; standing on the drawn surface at {} steps ({:.1} %), {} of them on the pavement",
         r.steps,
         r.length_m,
         r.finished,
+        r.reached_end,
         r.stalls,
+        r.carried_m,
         r.grounded as f64 * 100.0 / r.steps.max(1) as f64,
         r.min_floor_gap,
         r.under,
@@ -448,8 +473,13 @@ fn walks_pitt_streets_footway_from_martin_place_to_circular_quay() {
 /// changes between two grounded steps by more than the table's kerb plus
 /// the standing tolerance, and every step has a drawn surface under it and
 /// stands on it. Where its records stop short of each other at a cross
-/// street the joins are reported: the gap between record ends and what is
-/// drawn in its middle. The control: in the world without streets fewer
+/// street the joins are reported: every drawn entry whose cross-section
+/// (carriageway, kerb tops and footways) crosses the gap between record
+/// ends, sampled along the whole gap, and at each hold the entries whose
+/// cross-section edge is near the feet and the drawn heights either side.
+/// A hold carries the walker on to its next waypoint, so the rest of the
+/// street is still walked; the carried distance and every record not walked
+/// are reported. The control: in the world without streets fewer
 /// than 1 step in 100 is within the standing tolerance of the drawn surface
 /// (the strip lies near the terrain in places), so the surface bar fails.
 #[test]
@@ -484,21 +514,82 @@ fn walks_martin_place_from_george_street_to_macquarie_street() {
     say("Martin Place, with streets", &r);
     let control = walk(fx, &mut fx.without_streets(), &route);
     say("Martin Place, control without streets (the terrain)", &control);
+    let o = &w.o;
+    // a plan entry by its street, the contract records of its pieces, its class.
+    let name_of = |e: &eo_street::plan::Entry| {
+        let mut sids: Vec<&str> = e.pieces.iter().filter_map(|&p| w.city.segments[p].street_id.as_deref()).collect();
+        sids.dedup();
+        format!("{} ({}, {}{})", w.city.segments[e.road].street_name, sids.join(" "), e.highway, if e.flush { ", flush" } else { "" })
+    };
+    // how far the entry's drawn cross-section reaches from its centreline.
+    let reach = |e: &eo_street::plan::Entry| e.half + if e.walks.iter().any(|&k| k > 0.0) { o.curb_top_width + e.walks[0].max(e.walks[1]) } else { 0.0 };
     for (a, b, d) in &gaps {
-        let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
-        let layer = w.paved_layer_at(m[0], m[1]);
-        let names: Vec<String> = w.plan.entries.iter().filter(|e| centreline_distance(e, m) <= e.half + 0.5).map(|e| format!("{} {}{}", w.city.segments[e.road].street_name, e.highway, if e.flush { " flush" } else { "" })).collect();
-        let node = w.plan.nodes.iter().map(|n| (n.position[0] - m[0]).hypot(n.position[1] - m[1])).fold(f64::INFINITY, f64::min);
-        println!("  join: a gap of {d:.1} m between records at ({:.1}, {:.1}) to ({:.1}, {:.1}); in its middle {layer:?}, under {names:?}, the nearest plan node {node:.1} m away", a[0], a[1], b[0], b[1]);
+        let node = w.plan.nodes.iter().map(|n| (n.position[0] - (a[0] + b[0]) / 2.0).hypot(n.position[1] - (a[1] + b[1]) / 2.0)).fold(f64::INFINITY, f64::min);
+        println!("  join: a gap of {d:.1} m between records at ({:.1}, {:.1}) to ({:.1}, {:.1}), the nearest plan node to its middle {node:.1} m away; along it, every 0.5 m:", a[0], a[1], b[0], b[1]);
+        // runs of (layer, entries whose cross-section covers the point) along the gap.
+        let n = (d / 0.5).ceil() as usize;
+        let mut runs: Vec<(f64, f64, String, Vec<String>)> = vec![];
+        for i in 0..=n {
+            let t = i as f64 / n as f64;
+            let p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+            let layer = format!("{:?}", w.paved_layer_at(p[0], p[1]));
+            let under: Vec<String> = w.plan.entries.iter().filter(|e| centreline_distance(e, p) <= reach(e)).map(|e| name_of(e)).collect();
+            match runs.last_mut() {
+                Some(r) if r.2 == layer && r.3 == under => r.1 = t * d,
+                _ => runs.push((t * d, t * d, layer, under)),
+            }
+        }
+        for (s0, s1, layer, under) in &runs {
+            println!("    {s0:5.1} to {s1:5.1} m: {layer}, within the cross-section of {under:?}");
+        }
+    }
+    // at each hold: the entries whose cross-section edge lies within 1 m of the feet, and the drawn heights either side along the street.
+    for p in &r.stall_at {
+        let near: Vec<String> = w.plan.entries.iter().filter_map(|e| {
+            let c = centreline_distance(e, *p);
+            ((c - reach(e)).abs() <= 1.0 || c <= reach(e)).then(|| format!("{}: {c:.2} m from its centreline, its cross-section reaches {:.2} m (half {:.2}, footways {:?})", name_of(e), reach(e), e.half, e.walks))
+        }).collect();
+        let profile: Vec<String> = (-6..=6).map(|k| {
+            let q = [p[0] + k as f64 * 0.5, p[1]];
+            format!("x {:.1}: {:?} {}", q[0], w.paved_layer_at(q[0], q[1]), w.paved_at(q[0], q[1]).map_or("-".into(), |y| format!("{y:.3}")))
+        }).collect();
+        println!("  hold at ({:.1}, {:.1}): near {near:?}; drawn layer and height along x: {profile:?}", p[0], p[1]);
+    }
+    // what each hold is: the largest rise of the drawn surface within 1 m ahead of the feet, and what the carry
+    // jumped over (where the control, on the same route, has no drawn street under the feet).
+    let holds: Vec<String> = r.stall_at.iter().zip(&r.carried_to).map(|(p, to)| {
+        let (dx, dz) = (to[0] - p[0], to[1] - p[1]);
+        let l = dx.hypot(dz).max(1e-9);
+        let at = |t: f64| w.paved_at(p[0] + dx / l * t, p[1] + dz / l * t);
+        let rise = (0..10).filter_map(|k| Some((at(k as f64 * 0.1 + 0.1)? - at(k as f64 * 0.1)?, k as f64 * 0.1 + 0.05))).max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+        let edge: Vec<String> = w.plan.entries.iter().filter(|e| (centreline_distance(e, *p) - reach(e)).abs() <= 1.0).map(|e| name_of(e)).collect();
+        let jumped: Vec<&[f64; 2]> = control.off_at.iter().filter(|q| ((q[0] - p[0]) * dx + (q[1] - p[1]) * dz) / l >= 0.0 && ((q[0] - p[0]) * dx + (q[1] - p[1]) * dz) / l <= l).filter(|q| ((q[0] - p[0]) * -dz + (q[1] - p[1]) * dx).abs() / l <= 5.0).collect();
+        format!(
+            "({:.1}, {:.1}): the drawn surface ahead changes by {} {}; the feet are within 1 m of the cross-section edge of {edge:?}; carried {l:.1} m to ({:.1}, {:.1}), over a stretch where the control has nothing drawn under the feet from {} to {}",
+            p[0], p[1],
+            rise.map_or("-".into(), |(d, _)| format!("{d:+.3} m")),
+            rise.map_or(String::new(), |(_, t)| format!("{t:.2} m ahead")),
+            to[0], to[1],
+            jumped.first().map_or("-".into(), |q| format!("({:.1}, {:.1})", q[0], q[1])),
+            jumped.last().map_or("-".into(), |q| format!("({:.1}, {:.1})", q[0], q[1])),
+        )
+    }).collect();
+    // which of the street's records the walk crossed: their vertices, densified to 1 m, within 3 m of the feet's trail.
+    for sg in &segs {
+        let mut pts = vec![];
+        for q in sg.points.windows(2) {
+            let l = (q[1][0] - q[0][0]).hypot(q[1][1] - q[0][1]);
+            let k = l.ceil().max(1.0) as usize;
+            pts.extend((0..k).map(|i| [q[0][0] + (q[1][0] - q[0][0]) * i as f64 / k as f64, q[0][1] + (q[1][1] - q[0][1]) * i as f64 / k as f64]));
+        }
+        pts.push(sg.points[sg.points.len() - 1]);
+        let walked = pts.iter().filter(|p| r.trail.iter().any(|t| (t[0] - p[0]).hypot(t[1] - p[1]) <= 3.0)).count();
+        println!("  record {} ({}): {walked} of {} metre points walked{}", sg.street_id.as_deref().unwrap_or("-"), sg.highway, pts.len(), if walked == 0 { ", NEVER WALKED" } else { "" });
     }
     let mut not_met: Vec<String> = vec![];
     let step_bound = fx.curb_standard_m + STAND_M;
     if !r.finished || r.stalls > 0 {
-        let near: Vec<String> = r.stall_at.iter().map(|p| {
-            let g = gaps.iter().map(|(a, b, d)| ((a[0] - p[0]).hypot(a[1] - p[1]).min((b[0] - p[0]).hypot(b[1] - p[1])), *d)).min_by(|x, y| x.0.total_cmp(&y.0));
-            format!("({:.1}, {:.1}){}", p[0], p[1], g.map_or(String::new(), |(dist, d)| format!(", {dist:.1} m from the end of a record before a {d:.1} m gap")))
-        }).collect();
-        not_met.push(format!("Martin Place: finished {}, held {} times at {near:?}", r.finished, r.stalls));
+        not_met.push(format!("Martin Place: finished on foot {}, held {} times and carried {:.1} m in all (route not walked): {holds:?}", r.finished, r.stalls, r.carried_m));
     }
     if r.worst_step > step_bound {
         not_met.push(format!("Martin Place: the feet change height by {:.3} m between grounded steps at ({:.1}, {:.1}), over {step_bound:.3} m", r.worst_step, r.worst_step_at[0], r.worst_step_at[1]));
