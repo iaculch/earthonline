@@ -364,7 +364,7 @@ switch it does not take.
 | `--look default\|cinematic` | The look profile (the cinematic look plan, stage L0; eo-look `cinematic`, `LookOptions::look`, `SkyOptions::cinematic`, the shader constant `SF_CINEMATIC`): `default` is today's frame on its physical references; `cinematic` is a graded open-world look (punchier contrast, warm lights against cool shadows, a richer golden hour, mixed night lamp colours, wet reflections), built by stages L1-L7. Every value it takes that departs from a physical reference the default keeps is a named constant listed in `CINEMATIC_DEVIATIONS` (eo-look `cinematic.rs`) and in the bench JSON's `look_profile`. `high` and `hyper` turn it on; `--no-look` (the same as `--look default`) turns it off wherever it stands. At stage L0 nothing draws differently yet: the switch, the compile-out constant and the deviation table only |
 | `--structures`, `--tunnels` | Grade-separated roads (`eo-structures`: freeways, ramps, road bridges) and, with `--structures`, their tunnels; off by default, no tier sets them. A world switch: it changes collision and traffic, so `eo-server` takes it too and the handshake refuses a client whose setting differs from the server's. With it the street is built again with the structures' joins (`eo_structures::build_joined`; eo-app and `eo-server` alike, so they stand on the same street): a structure end where a street passes through or meets a junction is a leg of that junction (no kerb across its mouth), a stub ending at a structure is capped, a short bridge's stub climbs an approach embankment to the height its clearance needs, and the Central Freeway's columns stand in 13th Street's overlapping parking lanes; the structures stand retaining walls where that street meets them (eo-structures `walls.rs`): a wall with a coping over each face the street draws round a leg's junction, a walled fill with a barrier where a stub is raised past what its bank carries, a concrete edge beam under a kerbless stub's edge over the ground; the kit tiles of that street cook into their own cache folder. The props keep clear of the decks (trees become a smaller species or go, signal masts become pedestals or go, sign posts move along the kerb, lamps, furniture, overhead poles and wires under a deck and parked cars on a column go) and the built freeway decks get barrier-mounted luminaires every 50 m on both edges. Drawn by the city pipeline (`eo-render` `structures.rs`): every 128 m tile is one LOD group of the street's kind, its far and coarse levels static and its near level streamed by distance like the street's; the deck is the street's asphalt, the concrete a light warm grey with form panels, board lines and stain streaks (the CC0 board-formed scan when present), casting sun shadows at the level shown. `--tunnels`: tunnels draw and collide: bores (roadway, raised walkways behind a kerb, walls and a vault lined in glossy small cream glazed tile in grout, a glowing linear luminaire along the crown, a centre wall between twin bores), approach cuts with retaining walls (with a coping; the stubs lowered into them walled too), portal headwalls with a coping and an arch round each bore's mouth (twin bores each their own, the centre wall kept); a building over an approach cut or a portal's canopy is left out (as a building a landmark claims); the terrain (`scene::build_scene_with_cuts`) and the collision heightfield leave out the ground the cuts go through and the portals' canopies; inside a bore neither the sun nor the open sky light anything (only the daylight a portal lets in, falling off over its first 12 m), its lamps every 8 m under the crown are lit round the clock (100 lux on the roadway by day, the approach road's level by night, 4000 K) with an even interreflection off the tile, by day brighter over the threshold zone in from each portal (CIE 88: about 6 times the interior over the first 30 m, falling to the interior about 80 m in), and the exposure adapts to the bore over its first 20 m. A car (or the player) inside a bore is lit as the bore's own surfaces are (eo-agents `feed::in_bore` marks it with `AGENT_IN_BORE` and its depth in from the portal; eo-render agents_draw.wgsl `agent_bore_fs`, pipelines of their own made only when the world has bores: the bore's lamps and headlamps, its interreflection, the threshold zone and the portal's daylight; no sun, sky, rim or environment; `EO_AGENTS_NO_BORE_LIGHT=1` lights them as before, a diagnostic). Without the switch nothing is reserved, attached or drawn and the frame does not change |
 | `--city-landmarks` | The landmark set a city builds from its own data file (`eo_data::CityId::landmarks_file`; Sydney's: the harbour bridge, the viaducts, the Opera House, the quay edge). **Off by default, opt-in.** All four parts are built: the harbour bridge as its **pylons alone** (four towers, each on its base's whole mapped ring; walls of the collision world): the landmarks file **holds its deck and its arch** (`bridge.held`, after the final review of stage 6: the deck departs from the standards table and what holds it up is in no cleared source), so no deck, pier, line or rib is drawn or collided and its carried carriageways are not among the structures ("Fix round after the final review" under "The city"); and the viaducts (the grade-separated roads of the city's structures file that `eo-structures` solves: decks on bents, drawn, collided and carrying the simulation's traffic on their level, with the street built again with their joins; every chain the solve holds stays unbuilt, and so does a deck that is solved and then reads wrong over its whole width against the joined street or the buildings: 26 of the 84 chains of the file's viaduct segments are built), and the Opera House (a podium and the shell rings the data gives a rise, drawn in place of its record's kit block and far box; drawn only: the record's prism stays in the collision world), and the quay edge (the wharf outlines as solid decks, their tops floors and their sides walls of the collision world; its wall along Sydney Cove's shore edge is held out, none of it built, by the stated rule `eo_landmarks::quay::WALL_HELD`, because against the ground the engine draws it stood as a ridge over the walk with water behind it; no terrain press). Without it, or with `--city-landmarks --no-harbour-bridge --no-viaducts`, Sydney draws, collides and drives as before ("The harbour bridge" and "The road decks" under "The city" have the matched runs). With it the far level cooks once more under another key, and with a road part on the kit tiles of the joined street cook into a folder of their own (sizes under "The road decks"). `EO_CITY_LANDMARKS=1` is the same opt-in from the environment. Its parts have kill switches: `--no-harbour-bridge`, `--no-viaducts`, `--no-opera-house`, `--no-quay-edge` (see [Kill switches](#kill-switches)); `--no-landmarks` and `--no-landmarks2` turn the whole set off. A world switch: the three parts that change collision and traffic (the bridge, the viaducts, the quay edge) ride the handshake's structures byte (bits 4, 8, 16 beside `--structures` 1 and `--tunnels` 2), so `eo-server` takes the same switches and refuses a client whose parts differ, naming both sides' switches. The opt-in says one line at start, also when it came from the environment; on San Francisco or a city without such a file the line says it has no effect. No tier sets it. See "The landmark opt-in" under "The city" |
-| `--pedestrian-streets` | The street contract's pedestrian streets: the segments of the highway classes the contract declares drawn flush (a paved pedestrian surface without a kerbed carriageway or junction paint). **Off by default, opt-in**; `EO_PEDESTRIAN_STREETS=1` is the same opt-in from the environment. Its kill switch `--no-pedestrian-streets` (or `EO_NO_PEDESTRIAN_STREETS=1`) always wins (see [Kill switches](#kill-switches)). Read before any contract is loaded (`eo_structures::contract`); every run says one line naming the state and where it came from. Sydney's contract declares `pedestrian` flush (127 segments of 35 width-tagged ways, Martin Place among them; the George Street mall and Pitt Street Mall have no width tag and are not in it; see "Pedestrian streets are not drawn by default"); San Francisco's declares none, so neither switch changes San Francisco. No tier sets it |
+| `--pedestrian-streets` | The street contract's pedestrian streets: the segments of the highway classes the contract declares drawn flush (a paved pedestrian surface without a kerbed carriageway or junction paint). **Off by default, opt-in, pending the visual gate**; `EO_PEDESTRIAN_STREETS=1` is the same opt-in from the environment. Its kill switch `--no-pedestrian-streets` (or `EO_NO_PEDESTRIAN_STREETS=1`) always wins (see [Kill switches](#kill-switches)). Read before any contract is loaded (`eo_structures::contract`); every run says one line naming the state and where it came from. Sydney's contract declares `pedestrian` flush (127 segments of 35 width-tagged ways, Martin Place among them; the George Street mall and Pitt Street Mall have no width tag and are not in it; see "Pedestrian streets are not drawn by default"); San Francisco's declares none, so neither switch changes San Francisco. No tier sets it |
 | `--cache DIR`, `--no-cache` | Cache folder, or cook everything fresh |
 
 ### Bench
@@ -690,7 +690,7 @@ selection:
 | Buildings | `--no-facade-detail`, `--no-facade-age`, `--no-rooms`, `--no-room-frames`, `--no-room-dim`, `--no-room-lit-runs`, `--no-tower-night` (a far tower's lit floors as offices: ceiling glow and fixtures over the desks, tenants' own lamps, cleaners' floors, blinds), `--no-tower-crowns` (a tall tower's crown at night: a faint glow over its top storey and LED lines at the parapet), `--no-roof-colours`, `--no-roof-plant`, `--no-roof-parapet`, `--no-roof-patches`, `--no-roof-neutral`, `--no-wall-paint`, `--no-period-paint`, `--no-wall-chroma`, `--no-facade-typology`, `--no-room-blind-runs`, `--no-pane-transmittance`, `--no-far-facade`, `--no-far-roofs` |
 | Landmarks | `--no-landmarks2`, `--no-towers2` (the five landmark buildings as the JS export's generators built them), `--no-skyline` (the named skyline towers back to the kit), `--no-towers3` (the landmark buildings' and skyline towers' third pass off: the lit band in place of the projector floodlights, the previous glazing, night windows and crown, base truss, Coit shaft, City Hall granite and Sutro lattice, and the groves), `--no-grove` (the tree canopy of Pioneer Park round Coit Tower and of Mount Sutro round Sutro Tower off), `--no-towers4` (the fourth pass off, the third's output: Salesforce's crown fins, sunshades and perforated panels with Day for Night's walkers, the facades' fin and reveal sun shadows, spandrel and pier finishes, 555 California's carnelian, the coated-aluminium spires and braces, City Hall's gold leaf and drum floods, and the groves' summit clearing, species forms, forest floor and Coit loop lamps) |
 | A city's own landmark set (Sydney; behind the opt-in `--city-landmarks`, off by default) | `--no-harbour-bridge`: no bridge is drawn and no pylon is in the collision world (its deck and arch are held by the landmarks file with the switch off too, and its carried carriageways are not among the structures either way). `--no-viaducts`: none of the structures file's other roads is built, drawn, collided or levelled for traffic. Both together give the previous output (the report's `loaded` block, the kit and far-level keys, `structures.built: false` and the cache are those of a run without the opt-in; "The road decks" under "The city" has the matched runs). `--no-opera-house`: the Opera House's record keeps its kit block and far box and no podium or shell is drawn; with the bridge and the viaducts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's road decks; "The Opera House" under "The city" has the matched runs). `--no-quay-edge`: no wharf deck is drawn and none is in the collision world (the quay wall is held out with it on as well); with the other three parts on it gives exactly their output (the report's `loaded` block and the far-level key of a run of stage 6's Opera House; "The quay edge" under "The city" has the matched runs). Each of the four is read, named on the opt-in's start line and, for the first, second and fourth, clears its bit of the handshake's structures byte. `--no-landmarks` and `--no-landmarks2` turn the whole set off (and the opt-in's claim of the Opera House's record with it), also when the opt-in came from `EO_CITY_LANDMARKS=1`. Without `--city-landmarks` (or that variable) none of them does anything. Everything on: `eo-app --city sydney --city-landmarks` (the matched runs of the whole stage are under "Landmarks and structures: the stage as a whole") |
-| Pedestrian streets (behind the opt-in `--pedestrian-streets`, off by default) | `--no-pedestrian-streets` (or `EO_NO_PEDESTRIAN_STREETS=1`) wins over the opt-in: `eo_structures::contract::load_file` leaves every segment of the contract's flush classes out before it returns, so the street plan, the props, the joins, the agents and the player's ground see the segment list of the build before the switch existed. Sydney's contract declares `pedestrian` flush, and the strip removes its 127 segments; San Francisco's declares none and the strip removes nothing. In both cities the street, props and agents digests (`eo-structures --example street_digest`, `eo-render --example props_digest`, `eo-agents --example agents_digest`, built together by the one pinned command `cargo build --release -p eo-app -p eo-structures -p eo-agents -p eo-render --examples` so they parse the contract as the game does; each prints its `contract float parse` line) prove what the switch keeps. For San Francisco the three digests are the same in every state. For Sydney they are the same in the default-off state and in every killed state (with or without the opt-in), and equal there to the build before the switch existed. With `--pedestrian-streets` on, Sydney's street, props and agents digests all change (the plan, every mesh level, the props placement, overhead and kerb rules, and the agents lane and walker points), since the 127 flush segments are drawn and fed |
+| Pedestrian streets (behind the opt-in `--pedestrian-streets` or `EO_PEDESTRIAN_STREETS=1`; off by default, pending the visual gate: AGENTS.md lets a feature that changes the look become the default only after a review under the gate, whose verdict is REJECT, so making it the default is the owner's decision) | `--no-pedestrian-streets` (or `EO_NO_PEDESTRIAN_STREETS=1`) wins over the opt-in: `eo_structures::contract::load_file` leaves every segment of the contract's flush classes out before it returns, so the street plan, the props, the joins, the agents and the player's ground see the segment list of the build before the switch existed. Sydney's contract declares `pedestrian` flush, and the strip removes its 127 segments; San Francisco's declares none and the strip removes nothing. In both cities the street, props and agents digests (`eo-structures --example street_digest`, `eo-render --example props_digest`, `eo-agents --example agents_digest`, built together by the one pinned command `cargo build --release -p eo-app -p eo-structures -p eo-agents -p eo-render --examples` so they parse the contract as the game does; each prints its `contract float parse` line) prove what the switch keeps. For San Francisco the three digests are the same in every state. For Sydney they are the same in the default-off state and in every killed state (with or without the opt-in), and equal there to the build before the switch existed. With `--pedestrian-streets` on, Sydney's street, props and agents digests all change (the plan, every mesh level, the props placement, overhead and kerb rules, and the agents lane and walker points), since the 127 flush segments are drawn and fed |
 | Ground | `--no-ground-hills`, `--no-ground-green`, `--no-ground-contact`, `--no-ground-beach-fit` (the sand round a mapped beach spreads as the JS rule does: over lawns and paving mapped beside it and along a seawall's quay), `--no-terrain-lod` |
 | Water | `--no-water` (the flat sea plane), `--no-water-instanced` (the pass needs multi-draw-indirect-count, as before; without it the flat sea plane), `--no-water-brdf` (the earlier Fresnel, roughness, sun lobe and reflection march), `--no-water-body` (the earlier body colour), `--no-water-foam-cover` (the earlier whitecap cover and foam sampling), `--no-water-glint` (the earlier hashed sparkle), `--no-water-turbid` (the earlier three-wavelength body), `--no-water-shore` (the earlier waterline, wall collar and the lift under piers), `--no-water-foam-lit` (the earlier whitecap shapes and foam light), `--no-water-ppr` (the reflection march alone), `--no-water-wind-texture` (no gust patches, tidal current or rotated chop; drawn from the `high` tier up, `--water-wind-texture` below it), `--no-water-grazing` (one mean Fresnel times the sky in one direction) |
 | Waterfront corridor | `--no-ferry-building` (its record's plain box instead), `--no-tram-tracks` (no streetcar rails), `--no-quay-railing` (no guard on the Embarcadero quay wall), `--no-ferry-building-detail` (the Ferry Building's first pass: no ashlar course scale, rustication, deep reveals, modillions, granite plinth, weathering or tower balustrades), `--no-rail-finish` (one bare-steel rail head and a black groove), `--no-corridor-palms` (no Embarcadero palms), `--no-guard-detail` (the quay guard's first pass, on the JS crest: no kick plate, solid pickets), `--no-pier-sheds` (the Ferry Plaza's JS shed boxes), `--no-rail-polish` (the rails' worn band whole at roughness 0.4, no burnished strip or sealant joints), `--no-facade-relief` (the Ferry Building's second pass: one glazing pane an opening, the second pass's reveal tone and dirt under the cornices, no fanlight frames or voussoir tones), `--no-palm-detail` (the corridor palms' first pass: no tree well, root initials, scar lattice, senescent leaves or spear, and unsurveyed palms at the median size) |
@@ -1325,15 +1325,20 @@ corridor of `scripts/world-data/cities/sydney.json` (George Street from
 Martin Place to Circular Quay and the blocks beside it, York Street to
 Macquarie Street). Its tests take every denominator from the city file,
 so a way the builder leaves undrawn stays in the count; they read the
-tracked contract by its path in a process that runs Sydney. A bar that is
-not met is said so in the test's output and held to a regression pin, the
-count of the first run (2026-11-25): a pin stops the count growing unseen
-and is not an acceptance figure.
+tracked contract by its path in a process that runs Sydney. Every bar is
+the one stated before the first run (2026-11-25). Stage 5 held each unmet
+bar to a regression pin, the count of that run; since the
+pedestrian-streets stage the walk and coverage tests hold the bars as
+stated, with pedestrian streets on (each fixture sets the opt-in for its
+own load, as `EO_PEDESTRIAN_STREETS=1` would): a bar that is not met is
+printed as NOT MET with its causes and the test fails on purpose (listed
+under "Known failing tests"). The George Street walk also runs with
+pedestrian streets off and must reproduce the stage 5 run exactly.
 
 ```sh
 cargo test --release -p eo-props --test sydney_streets -- --nocapture    # coverage, surface, props
 cargo test --release -p eo-agents --test sydney_traffic -- --nocapture   # lanes, junctions, walkers
-cargo test --release -p eo-player --test sydney_walk -- --nocapture      # a kerb, and Pitt Street's footway on foot
+cargo test --release -p eo-player --test sydney_walk -- --nocapture      # a kerb, Pitt Street's footway and Martin Place on foot
 cargo test --release -p eo-player --test sydney_first_walk -- --nocapture   # George Street's tracked route on foot, by kind of surface
 cargo run --release -p eo-agents --example street_traffic_probe -- eo-street/data/street-city.json.gz   # the same counts for San Francisco
 ```
@@ -1341,7 +1346,9 @@ cargo run --release -p eo-agents --example street_traffic_probe -- eo-street/dat
 | Bar | Corridor | Met |
 | --- | --- | --- |
 | Every at-grade vehicle way of the city file has a drawn street | 301 of 390 ways; the 89 without (2.3 km) are listed by way id in the test | No |
-| Every George Street street record has a drawn street | 6 of 11 records, 572 of 1,093 m; the 5 without are the mall (class `pedestrian`). The connector between Bond Street and Grosvenor Street has no record at all | No |
+| Every George Street street record has a drawn street (with pedestrian streets on) | 6 of 11 records, 572 of 1,093 m; the 5 without are the mall (class `pedestrian`, ways 83074980, 169913458, 762585943, 843338821, 1131909515, 521 m): **NOT MET, the width hold**: they have no width tag, so the builder holds them (rule `no-width`; the standards table has no width for a pedestrian street, a mall or a plaza) and they are not drawn even with pedestrian streets on. The width is the owner's decision. The connector between Bond Street and Grosvenor Street has no record at all | No |
+| Every pedestrian way of the corridor drawn or held with a reason the builder's rules give (with pedestrian streets on) | 5 of 63 ways drawn (Martin Place, 378 m of 3,315 m); of the 58 held, every named one is in the street NOTICE's `no-width` list and 24 unnamed ones are held by rules the NOTICE counts and does not name | Reasons: yes. All drawn: no |
+| No crosswalk, limit line, marking or facing signal head on a flush leg at a junction on Martin Place or in the corridor | 0 junctions to hold: Martin Place's 9 flush runs meet Pitt, Castlereagh and Elizabeth Streets with no junction of the plan (the contract writes no junction record for a pedestrian way), and no other flush run of the corridor ends at a plan node | Vacuous |
 | No hole in the drawn carriageways and footways (San Francisco's ratio, 1 probe in 1,000) | 0 of 4,949 carriageway and 0 of 817 footway probes on the ways with a street; 1,645 of 6,594 with the 89 undrawn ways counted | On the drawn ways only |
 | No ground over the street (12 in 10,000) | 0 of 4,949 | Yes |
 | No two surfaces fighting (25 in 10,000) | 25 of 4,949. The test fails, as San Francisco's own does ("Known failing tests") | No |
@@ -1353,7 +1360,8 @@ cargo run --release -p eo-agents --example street_traffic_probe -- eo-street/dat
 | No walker between crossings on a drawn carriageway after the feed's rule | 872 of 942 points; 502 of them are on a footway and 289 are off the drawn street altogether | No |
 | A drawn kerb is climbed and stood on, and is the table's height | Pitt Street: 0.150 m drawn, 0.152 m in the table | Yes |
 | Pitt Street's footway is walked from Martin Place to the end of its vehicle street without a stall | 697 m, no stall | Yes |
-| ... with a drawn surface under every step, stood on | 99.2 % of 26,306 steps; 9 steps at 5 places have nothing drawn under them. On to Alfred Street the last 35 m are a service link without a footway and a pedestrian stretch: 792 more steps with nothing drawn | No |
+| ... with a drawn surface under every step, stood on (with pedestrian streets on) | 26,099 of 26,306 steps (99.2 %); 9 steps at 5 places have nothing drawn under them and 138 grounded steps are more than 0.03 m off the surface (kerb and ramp transitions). On to Alfred Street the last 35 m are a service link without a footway and the pedestrian stretch 3997098, which has no width tag and is not drawn: 792 more steps with nothing drawn | No |
+| Martin Place walked on its centreline from George Street to Macquarie Street (pedestrian streets on): finishes, never held, no height step over 0.182 m, a drawn surface under every step, stood on | 15,342 steps, 386 m; held 3 times at (246, 190), 1.5 m from the east end of the record before a 47.4 m gap where nothing is drawn and no plan node is within 114 m; largest height step 0.244 m at (179, 183); 15,077 steps stood on, 203 grounded steps off the surface by up to 0.25 m. Gaps between its records at the cross streets: 18.4 m at Pitt Street (kerb top drawn across), 13.2 m at Castlereagh Street and 20.9 m at Elizabeth Street (carriageway), 47.4 m east of that (nothing). The control stands within 0.03 m of the strip at 9 of 17,879 steps | No |
 
 The walk's control is the same route in the world `--no-streets` gives:
 it finishes, and the feet stand on the drawn surface at no step. Over the
@@ -1384,25 +1392,41 @@ Bond Street and Grosvenor Street, 4 m where the mall's line and the
 vehicle street's do not meet). So **the corridor's bar, George Street on
 a drawn surface from Martin Place to Circular Quay, is NOT MET**, and the
 walk proves only the vehicle-street parts, where it finds more that is
-wrong. The bars were stated before the first run (2026-11-25); each unmet
-one is said in the test's output and held to a regression pin of that run:
+wrong. The bars were stated before the first run (2026-11-25). Since the
+pedestrian-streets stage they are held as stated (stage 5's regression
+pins are gone) with pedestrian streets on, the state the tracked route is
+written in; the default state (off) must give the stage 5 run exactly, and
+does. Pedestrian streets on change nothing the walk can reach on this
+route: the mall is held for width, so no leg of the route is drawn that
+was not, and the only new surface under the feet is Martin Place where the
+route crosses it (623 steps). Each unmet bar is printed as NOT MET with its
+causes and `sydney_first_walk` fails on purpose:
 
-| Bar | Measured (headless, at a walk) | Met |
+| Bar | Measured (headless, at a walk, pedestrian streets on) | Met |
 | --- | --- | --- |
-| The tracked file is what its generator writes, and every waypoint lies within its claim of its line | Byte for byte; 27 footway waypoints at most 4.96 m from their way's centreline, the 30 others on their own centreline points | Yes |
-| Every footway waypoint has a drawn footway under it | 21 of 27; 4 stand over a hole of the footway's surface, 2 on the carriageway of a junction | No |
-| The walker is never held (5 s without moving a metre) | Held 4 times and carried on: in three holes of the drawn footways, 0.43, 0.58 and 0.72 m deep, which it falls into and cannot step out of (ways 1245722036 at (-133, 263), 252445027 at (-20, -525), 83240759 at (8, -585)), and where a drawn street crosses the undrawn stretch 0.47 m above the terrain it walks on, at (-92, -258) | No |
-| The feet's height never changes between two grounded steps by more than the table's kerb (0.152 m) plus the standing tolerance | 0.689 m, the fall into one of the holes | No |
+| The tracked file is what its generator writes, and every waypoint lies within its claim of its line | Byte for byte, in both states (0 waypoints differ off); 27 footway waypoints at most 4.96 m from their way's centreline, the 30 others on their own centreline points | Yes |
+| Every footway waypoint has a drawn footway under it | 21 of 27; 4 stand over a hole of the footway's surface (waypoints 1 and 7 of way 1245722036, 40 of 252445027, 55 of 83240759), 2 on the carriageway of a junction (38 and 47 of 252445027) | No |
+| The walker is never held (5 s without moving a metre) | Held 4 times and carried on: in three holes of the drawn footways, 0.43, 0.58 and 0.72 m deep, which it falls into and cannot step out of (ways 1245722036 at (-133, 263), 252445027 at (-20, -525), 83240759 at (8, -585)), and at the Bond Street to Grosvenor Street connector, which has no record, where a drawn street crosses 0.45 m above the terrain, at (-92, -259) | No |
+| The feet's height never changes between two grounded steps by more than the table's kerb (0.152 m) plus the standing tolerance (0.182 m) | 0.689 m, the fall into the hole of way 252445027 at (-20, -525) | No |
 | Between two footway waypoints no step is on the terrain | 1,024 of 9,758 steps at 6 places (the three holes, held 5 s in each, and three gaps beside them) | No |
 | ... and none on a vehicle carriageway outside a crossing | 0; 917 steps are on a carriageway inside a junction of the plan | Yes |
-| The whole route is on a drawn surface | 22,475 steps on the terrain along the undrawn legs, each held to its leg by way id in the test's output | No |
-| Never under the ground collider, never inside a building, grounded | Smallest gap -0.002 m, grounded 99.4 % of 34,020 steps | Yes |
-| The control: the same walk in the world `--no-streets` gives fails the surface bar | It finishes without being held (896 m, largest change of height 0.010 m) and stands on a drawn surface at no step between footway waypoints | Yes |
+| ... and every step stood on a drawn surface | 8,612 of 9,758 (1,024 on the terrain, 122 on a drawn surface not stood on: kerb and ramp transitions and the falls) | No |
+| The whole route is on a drawn surface (no step on the terrain) | 22,376 steps on the terrain: toward the mall's five legs (1,427, 5,742, 1,739, 3,626 and 4,395 steps: no width tag, held for width), toward the connector with no record (4,423) and between footway waypoints (1,024) | No |
+| Every George Street record of the route is drawn, and on a drawn leg of the class `pedestrian` the walker stands on its surface and never on the terrain | 5 of 10 records with a way (the 5 mall records are held for width; the 2 connectors have no record); no pedestrian leg of the route is drawn, so the second half cannot be shown here | No |
+| With pedestrian streets off the walk is the stage 5 run, exactly | 34,020 steps, held 4 times, 0.689 m, between footway waypoints 7,695 / 917 / 122 / 1,024 (footway / carriageway in a crossing / not stood on / terrain), elsewhere 598 / 73 / 421 / 337 / 358 / 22,475 (footway / verge / in a crossing / outside one / not stood on / terrain) | Yes |
+| Never under the ground collider, never inside a building, grounded | Smallest gap -0.002 m, grounded 99.4 % of 34,255 steps (876 m) | Yes |
+| The control: the same walk in the world `--no-streets` gives fails the surface bar, and stands on no pedestrian street | It finishes without being held (896 m, largest change of height 0.010 m), stands on a drawn surface at no step between footway waypoints and on a pedestrian street at none | Yes |
+
+The causes, in one place: the mall's five records have no width tag (the
+owner's width decision; until then George Street is not drawn from Martin
+Place to Essex Street); the connector has no OpenStreetMap way; and the
+drawn footways of ways 1245722036, 252445027 and 83240759 have holes (the
+terrain and the streets do not share a datum).
 
 Under the feet between footway waypoints, by kind: footway 7,695 steps,
-vehicle carriageway inside a crossing 917, pedestrian-street surface 0 (no
-city draws the class; a footway is counted apart from it), a drawn surface
-not stood on 122, terrain 1,024. On the undrawn legs the walker also
+vehicle carriageway inside a crossing 917, pedestrian-street surface 0 (a
+footway is counted apart from it), a drawn surface not stood on 122,
+terrain 1,024, in both states. On the undrawn legs the walker also
 crosses the drawn streets that cross the mall, which have no junction with
 it: 598 steps on their footways, 421 on a carriageway inside a junction of
 the plan and 337 on one outside any.
@@ -1611,6 +1635,56 @@ off (the default, or killed) the street, props and agents digests are
 byte-equal to the build before the switch existed, the George Street walk
 is the same 34,020 steps (held 4, worst 0.689 m), and the play numbers
 are equal.
+
+**The walk bars with pedestrian streets on** are held as stated, no pin
+(`sydney_first_walk`, `sydney_walk`, eo-props `sydney_streets`; "The first
+walk" and "George Street on foot" give every number). Met: the default
+state reproduces the stage 5 George Street walk exactly; the control
+stands on no pedestrian street; 623 steps of the George Street route stand
+on Martin Place's surface; the corridor's held pedestrian ways each have a
+builder's reason. NOT MET, each test failing on purpose with its causes:
+George Street 6 of 11 records drawn (the mall's 5 held for width, the
+owner's decision), the walk held 4 times with a 0.689 m fall (the
+connector with no record at (-92, -259) and the footway holes of ways
+1245722036, 252445027 and 83240759), the terrain under 22,376 steps of the
+route, and every step stood on (George Street 8,612 of 9,758 between
+footway waypoints, Pitt Street 26,099 of 26,306). Martin Place, walked on
+its centreline, is held 3 times at a 47.4 m gap east of Elizabeth Street
+with nothing drawn in it, steps 0.244 m once, and meets Pitt, Castlereagh
+and Elizabeth Streets with no junction of the plan (a kerb top or a
+carriageway across its line), so the junction bars at Martin Place have no
+junction to hold.
+
+**What pedestrian streets cost.** One binary (HEAD of the stage), one
+scratch cache, three rounds of `--bench --check-max` off then on and the
+rendered `--bench --play` route off then on, interleaved (2026-11-27,
+1-minute load 4.6 to 24.7, swap nearly full: **a busy machine, not a
+budget result**). Median frame total, ms, the three runs; the on-off
+difference is of the medians of the three:
+
+| Path | Off (default) | On (`--pedestrian-streets`) | On - off | Worst p95 off ; on | Worst frame off ; on |
+| --- | --- | --- | --- | --- | --- |
+| `street_walk` | 8.94, 12.58, 10.66 | 8.93, 11.62, 9.97 | -0.69 | 16.5 ; 14.9 | 20.2 ; 25.6 |
+| `route_walk` | 9.10, 12.55, 10.40 | 9.23, 11.87, 11.49 | +1.09 | 14.5 ; 14.8 | 39.2 ; 28.7 |
+| `elevated_sweep` | 11.29, 15.77, 12.01 | 11.90, 13.28, 12.05 | +0.04 | 32.0 ; 16.9 | 476.3 ; 58.1 |
+| `night_street_walk` | 11.00, 14.80, 11.62 | 16.47, 13.04, 12.05 | +1.43 | 19.4 ; 19.6 | 65.3 ; 54.9 |
+| `night_route_walk` | 10.47, 12.21, 11.26 | 18.42, 12.65, 11.47 | +1.39 | 14.4 ; 25.2 | 63.8 ; 48.6 |
+| `extent_overview` | 6.92, 8.38, 7.97 | 16.73, 8.16, 9.65 | +1.68 | 9.5 ; 28.7 | 59.4 ; 140.1 |
+| `shore_walk` | 9.40, 12.23, 11.19 | 34.42, 11.54, 12.54 | +1.35 | 15.5 ; 143.1 | 50.0 ; 911.2 |
+| `rain_street_walk` | 10.93, 13.55, 12.68 | 40.66, 14.20, 14.24 | +1.56 | 17.5 ; 116.2 | 39.8 ; 509.8 |
+| `fog_elevated_sweep` | 16.42, 19.69, 19.26 | 35.88, 19.40, 20.42 | +1.17 | 24.4 ; 57.2 | 84.9 ; 461.9 |
+
+The first "on" run ran at a load of 24.7 and is several times slower on
+four paths; without it the on-off differences are within the spread of
+one configuration (up to 4 ms between runs of the same state), so the
+cost of pedestrian streets is **not resolved** by these runs. Every path
+but `extent_overview` is over the 10 ms budget in the median of at least
+one run in both states, and the binary's budget and max checks fail in
+all six runs: the frame budget is not met for Sydney on or off on this
+machine, as before the stage. The play route: frame CPU median 1.65 to
+2.07 ms off and 1.55 to 1.86 ms on, player step median 0.044 to 0.074 ms
+in both, no difference resolved. The table and the script are in
+`bench-out/sydney-mall/S5/` (`cost-table.txt`, `frames.py`).
 
 What follows is the scout that found why the class could not be
 drawn before that stage, kept as the record. The street options
@@ -1875,8 +1949,9 @@ first boot; each item names what it waits for.
   vehicle streets that cross it stand up to half a metre above that
   ground with no kerb ramp onto them, and the footways of its drawn
   stretches have holes a walker falls into ("George Street on foot").
-  Waits for the pedestrian class to be drawn, for the connector, and for
-  the terrain and the streets to share a datum. In the seven walk views of
+  Waits for a width for the mall (it has no width tag, so it is not drawn
+  even with `--pedestrian-streets`: the owner's decision), for the
+  connector, and for the terrain and the streets to share a datum. In the seven walk views of
   `shots/sydney.json`, taken with and without `--no-streets`: the mall at
   Martin Place and Hunter Street is bare ground between the buildings,
   with shrubs and dry grass on it once the streets are on (the park-tree
@@ -1898,12 +1973,17 @@ first boot; each item names what it waits for.
   their ramps) are not drawn and carry no traffic. The harbour between
   Dawes Point and Milsons Point is open water, and the pylon sites are bare
   ground. Streets that met those ways end there.
-- **No pedestrian street.** George Street between Martin Place and Alfred
-  Street, Martin Place and Pitt Street Mall are bare ground between the
-  buildings, with no paving and, since a street world exists, no ribbon
-  either. The streets that cross them run through as if they were not
-  there. George Street cannot be walked on a drawn surface from Martin
-  Place to Circular Quay; Pitt Street, one block east, can.
+- **No pedestrian street by default, and no mall even with them on.**
+  With pedestrian streets off (the default) George Street between Martin
+  Place and Alfred Street, Martin Place and Pitt Street Mall are bare
+  ground between the buildings. With `--pedestrian-streets` Martin Place
+  is drawn (a flat slab strip wall to wall, its end toward the undrawn mall
+  a raised edge onto the ground, and no junction where it meets Pitt,
+  Castlereagh and Elizabeth Streets: the walk is held at a 47 m gap east of
+  Elizabeth Street), but the George Street mall and Pitt Street Mall have
+  no width tag and stay bare ground (the width is the owner's decision).
+  George Street cannot be walked on a drawn surface from Martin Place to
+  Circular Quay in either state; Pitt Street, one block east, can.
 - **Roads the rules leave out are gone.** In the walk corridor 89 at-grade
   vehicle ways (2.3 km: driveways, car-park and loading ways, two named
   lanes, and at-grade pieces of the Cahill Expressway, the Bradfield
@@ -4265,11 +4345,14 @@ What the tests cover, in short:
 
 ### Known failing tests
 
-Eleven tests fail on the development machine today: the nine of the first
-table, which are open defects and fail on any machine, and the two
+Seventeen tests fail on the development machine today: the fifteen of the
+first table, which are open defects and fail on any machine (six of them
+are the Sydney walk and coverage tests the pedestrian-streets stage holds
+to their stated bars, and one is that stage's marking and parking bar,
+each written to fail and printing NOT MET with its causes), and the two
 `eo-app` bench gates of the second table, which run the real bench on the
 GPU. None is a flaky test; do not loosen them to make them pass. Four of
-the nine (the three of `eo-look` and the one of `eo-render`) came with
+the fifteen (the three of `eo-look` and the one of `eo-render`) came with
 the Golden Gate branch and fail on it alone too.
 
 | Test | What fails |
@@ -4277,6 +4360,12 @@ the Golden Gate branch and fail on it alone too.
 | `eo-street` `surface::street_surface_is_closed_and_on_its_section` | Two walkable surfaces fight in one place at more probes than the test allows |
 | `eo-street` `surface::verge_banks_stay_off_the_paving` | Some verge banks reach onto the paving |
 | `eo-props` `sydney_streets::no_two_surfaces_fight_in_the_corridor` | The same ratio as the first row (25 probes in 10,000), on Sydney's walk corridor from its city file: 25 of 4,949 probes. Over Sydney's whole extent it is 223 of 89,782 probes with a surface, just under the ratio |
+| `eo-props` `sydney_streets::the_corridors_ways_have_a_drawn_street_but_for_the_listed_ones` | With pedestrian streets on, 6 of George Street's 11 records in the corridor are drawn: the mall's 5 (521 m) have no width tag and are held by the contract's builder (no width in survey or table; the owner's decision). The vehicle ways' list still holds exactly ("The first walk") |
+| `eo-props` `sydney_pedestrian_streets::pedestrian_streets_marking_and_parking_bars_not_met` | With pedestrian streets on, six written pedestrian ways reach a vehicle carriageway at a vertex that is no junction of the contract, so a vehicle street's marking and parked cars lie inside the flush strip there (public/data/sydney/README.md) |
+| `eo-player` `sydney_first_walk::every_waypoint_lies_where_it_claims` | 6 of the 27 footway waypoints of George Street's tracked route have no drawn footway under them: 4 over holes, 2 in junctions ("George Street on foot") |
+| `eo-player` `sydney_first_walk::walks_george_street_from_martin_place_to_circular_quay` | The walk's bars as stated, with pedestrian streets on: held 4 times, a 0.689 m fall, 1,024 steps on the terrain between footway waypoints, 22,376 on the whole route, 5 of 10 George Street records drawn (the mall held for width; the connector has no record). The off-state reproduction of stage 5 holds ("George Street on foot") |
+| `eo-player` `sydney_walk::walks_pitt_streets_footway_from_martin_place_to_circular_quay` | 9 steps at 5 places with nothing drawn under them and 207 steps not stood on; on to Alfred Street the pedestrian stretch 3997098 has no width tag and is not drawn |
+| `eo-player` `sydney_walk::walks_martin_place_from_george_street_to_macquarie_street` | Held 3 times at the east end of a Martin Place record before a 47.4 m gap with nothing drawn; a 0.244 m height step; 265 steps not stood on. Martin Place meets its cross streets with no junction of the plan ("The first walk") |
 | `eo-net` `city_bridge_not_met_sydney_process` `the_harbour_bridge_clears_the_streets_under_it_the_buildings_and_the_ways_it_carries` | Four bars Sydney's harbour bridge (behind `--city-landmarks`) does not meet, as written: the soffit under the file's clearance over Argyle Street and Fitzroy Street, the north touch-down 0.627 m off the street's surface, four buildings in the deck, three footways and a cycleway under an edge barrier or a rib ("The harbour bridge"). Written to fail until the bridge meets them |
 | `eo-app` `city_quay_walk_sydney_process` `a_walk_along_the_quay_edge_stays_on_its_surfaces` | A walk along Sydney's quay edge (behind `--city-landmarks`) meets none of its bars but the surface, building and height-step ones: it does not reach its end and crosses grid cells below sea level, with the quay edge on and with `--no-quay-edge` alike (the drawn ground is the elevation grid's slope cell at the shore), a walker steered at the wall ends below sea level on its landward side, and the wall's top stands over the body's step above the drawn ground on 309 of 356 pieces ("The quay edge"). Written to fail until the shore's ground and the wall agree |
 | `eo-look` `atmosphere::cie_sky_tests::the_sky_near_the_horizon_within_the_cie_clear_skies` | Near the horizon the physical sky is brighter than the CIE clear-sky range (up to x1.5 at 5 degrees elevation) |
