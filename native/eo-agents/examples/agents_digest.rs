@@ -13,8 +13,22 @@
 //! process's switches) as eo-props' loader builds it. Companion of
 //! `eo-structures --example street_digest`.
 //!
-//!   cargo run --release -p eo-agents --example agents_digest
-//!   EO_CITY=sydney cargo run --release -p eo-agents --example agents_digest
+//! Build all three digests with ONE pinned command, from native/:
+//!
+//!   cargo build --release -p eo-app -p eo-structures -p eo-agents -p eo-render --examples
+//!
+//! That selection resolves every crate's features exactly as the game's
+//! `cargo build --release` does (serde_json without `float_roundtrip`, with
+//! `preserve_order`), so the contract is parsed as eo-app parses it. A crate
+//! whose dev-dependencies turn `float_roundtrip` on (eo-props, eo-sim,
+//! eo-landmarks, eo-water) must not be selected: building
+//! `-p eo-props --examples` moves some parsed coordinates by an ulp and
+//! with them San Francisco's plan digest (0a11cc1c... becomes 384964e4...). Each digest prints a `contract float
+//! parse` line; a plan or mesh digest is only comparable with one whose
+//! build printed the same line.
+//!
+//!   ./target/release/examples/agents_digest
+//!   EO_CITY=sydney ./target/release/examples/agents_digest
 
 use eo_street::StreetWorld;
 use sha2::{Digest, Sha256};
@@ -34,6 +48,7 @@ fn main() -> anyhow::Result<()> {
     let eo_structures::contract::Loaded { options: o, city: sc, .. } = eo_structures::contract::load()?;
     println!("city {}", eo_data::city::name());
     println!("{}", eo_structures::contract::pedestrian_streets_line());
+    println!("{}", eo_structures::contract::contract_float_parse_line());
     let c = eo_data::City::load(&paths)?;
     let grid = Arc::new(eo_data::ElevationGrid::load(&paths)?);
     let rings = c.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
