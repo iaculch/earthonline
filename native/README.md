@@ -1626,11 +1626,27 @@ where one meets a kerbed leg), no carriageway wear decal inside one, and
 at all 16 junctions with a flush and a kerbed leg the kerbed legs'
 crosswalks and limit lines equal the off state's. **NOT MET** (a test
 written to fail): 2 marking triangles lie within a flush run, a secondary
-street's own lane paint where the strip reaches its carriageway at a vertex
-that is no plan junction; the test lists 6 places where a flush strip lies
-on a vehicle carriageway away from any junction (sydney-seg-20577,
--20607, -20631, -20633, -20646, -20690): the contract has no intersection
-there, a cause in the data, not the consumers. With pedestrian streets
+street's own lane paint (Macquarie Street's, segments 3848 and 19216) under
+the 17 m edge of Martin Place's last 2.2 m segment (20690) at (340.9,
+229.8); the test lists 6 places where a flush strip lies on a vehicle
+carriageway away from any junction. Measured one by one
+(`bench-out/sydney-mall/fix-final/six_places.py`), the causes are the
+engine's, not the contract's: for 20690, 20577 (Martin Place, 34 m) and
+20633 (The Goods Line, 7.2 m) the strip's width reaches a carriageway its
+centreline does not (20690's centreline stays 9.7 m from Macquarie Street's,
+half-width 6.1 m; 20577's free end, joined to nothing, is only 0.1 m
+inside Castlereagh Street's carriageway); for 20607, 20631 and 20646 a kerbed run continues as a
+flush run through a shared segment end of only those two segments (20631
+from living street 17983's dead end), where the engine draws no
+transition. Two street-plan choices keep the overlap and its paint:
+`plan_carriageway_yield` lets a flush run and a kerbed run never yield to
+each other (`any_flush && flush[e.owner] != flush[order[mine]]`), and its
+probe walks a run's centreline only, so a wide strip's edge is never
+tested. The builder's `crossing-off-node` rule also tests centrelines
+only, and another contract build would not remove these places. Letting
+the strip yield to, or be trimmed by, a kerbed carriageway it overlaps, and
+a kerbed-to-flush transition, are eo-street changes put to the owner (they
+move San Francisco's street key again). With pedestrian streets
 off (the default, or killed) the street, props and agents digests are
 byte-equal to the build before the switch existed, the George Street walk
 is the same 34,020 steps (held 4, worst 0.689 m), and the play numbers
