@@ -1723,7 +1723,13 @@ Sydney cook with `--city-landmarks` (pedestrian streets off) at the moved
 key, kit-tiles `52a32bde248b5b03` (partial, 1.5 GB) and HLOD
 `ed0c8a13161a25de` (253 MB), written 2026-11-27 15:04 to 15:09 by a run
 that used the default cache; it is not San Francisco (its HLOD covers
-Sydney's grid), and no San Francisco key at the moved street hash exists.
+Sydney's grid). `cargo test --release -p eo-app` itself cooks San
+Francisco into `native/cache` (`frame_budget` and `occlusion_check` run
+the San Francisco bench on the default cache): run after the key moved
+(2026-11-27, 17:51 to 17:58), it wrote San Francisco's new HLOD key
+`f4c0ea98c77b6023` in full (5,418 cells, 2.5 GB) and part of its new
+kit-tiles key `79ee46557ded0781` (2,138 files, 4.4 GB). That partial cook
+is not the recook's proof: it has no before and after captures.
 
 What follows is the scout that found why the class could not be
 drawn before that stage, kept as the record. The street options
