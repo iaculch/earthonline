@@ -418,12 +418,31 @@ What is in it, and what is not:
   width for those ways is the owner's decision. One pedestrian way
   (975332292, across Central Park Avenue away from any vertex) would be
   taken by `crossing-off-node`; it is already held as inside buildings.
-  Six written ways still reach a vehicle carriageway at a vertex that is
-  no junction of the contract (segments 20577, 20607, 20631, 20633, 20646,
-  20690): with pedestrian streets on, their strip lies on that carriageway
-  with no junction to join them (eo-props `sydney_pedestrian_streets`,
-  written to fail). Holding or joining them needs another build of this
-  file, which is the owner's decision.
+  With pedestrian streets on, six written segments have a flush strip
+  lying on a vehicle carriageway away from any plan junction (eo-props
+  `sydney_pedestrian_streets`, written to fail). Measured one by one from
+  this file (centrelines, `w` and the vehicle way's half-width), the cause
+  is in most places the engine, not the file:
+  - 20690 and 20577 (Martin Place, 34 m wide), and 20633 (The Goods Line,
+    7.2 m): the strip's width. 20690's centreline stays 9.7 m from
+    Macquarie Street's (half-width 6.1 m) and the overlap is at the strip's
+    17 m edge; 20633's centreline is 5.0 m from the living street beside it
+    (3.05 + 3.6 m half-widths); 20577's free end stops 6.9 m from
+    Castlereagh Street's centreline, 0.1 m inside its 7.0 m half-width,
+    joined to nothing (the one place where the file has a part: a free
+    end, not a junction), and the strip's 17 m half-width covers the
+    carriageway well beyond that 0.1 m.
+  - 20607 (from Bland Street), 20631 (from a living street's dead end) and
+    20646 (Junction Lane): a kerbed run continues as a flush run through a
+    shared segment end of only those two segments. The file already joins
+    them; the engine draws no transition there.
+  The builder's `crossing-off-node` rule tests centrelines only (not the
+  way's width or the carriageway's), so it cannot see the width cases, and
+  rightly allows the continuations; another build of this file would not
+  remove these six. The engine causes (the street plan lets a flush run and
+  a kerbed run never yield to each other, its yield probe tests a run's
+  centreline only, and it has no kerbed-to-flush continuation) are named in
+  native/README.md; changing them is an engine decision for the owner.
   Some written pedestrian segments carry their way's `maxspeed` tag (107
   segments; `kmh` 40 or 50), which is the survey's and is no traffic. The
   stretch of George Street between Bond Street and Grosvenor Street has no
