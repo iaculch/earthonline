@@ -36,12 +36,125 @@
 //! joins; eo-structures gathers its chains from the appended segments
 //! exactly as it gathers San Francisco's from the export. With neither part
 //! on nothing is read and nothing is appended.
+//!
+//! Pedestrian streets (`--pedestrian-streets`, `EO_PEDESTRIAN_STREETS=1`;
+//! off by default; `--no-pedestrian-streets` or `EO_NO_PEDESTRIAN_STREETS=1`
+//! always wins) are the segments of the highway classes a contract declares
+//! drawn flush, without a kerbed carriageway ([`pedestrian_streets`]). While
+//! they are off, [`load_file`] (and so [`load`]) strips every segment of
+//! those classes before it returns, so every consumer of the loaded list
+//! (the street plan, the props' frontage, the joins, the agents, the
+//! player's ground) sees the list it saw before the switch existed. No
+//! contract declares a flush class yet: the list is empty and the strip
+//! removes nothing.
 
 use anyhow::{Context, Result, bail};
 use eo_data::city::StreetContract;
 use eo_street::{StreetCity, StreetOptions};
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// The opt-in to pedestrian streets on a command line.
+pub const PEDESTRIAN_STREETS_SWITCH: &str = "--pedestrian-streets";
+/// The kill switch: pedestrian streets off whatever else asks for them.
+pub const NO_PEDESTRIAN_STREETS_SWITCH: &str = "--no-pedestrian-streets";
+/// The opt-in in the environment (tests, eo-server): exactly `1`.
+pub const PEDESTRIAN_STREETS_ENV: &str = "EO_PEDESTRIAN_STREETS";
+/// The kill switch in the environment: exactly `1`.
+pub const NO_PEDESTRIAN_STREETS_ENV: &str = "EO_NO_PEDESTRIAN_STREETS";
+
+static PEDESTRIAN_ON: AtomicBool = AtomicBool::new(false);
+static PEDESTRIAN_OFF: AtomicBool = AtomicBool::new(false);
+
+/// Where a pedestrian-streets setting came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    /// The command line (or [`set_pedestrian_switches`]).
+    Switch,
+    /// The environment.
+    Environment,
+}
+
+fn env_is_one(name: &str) -> bool {
+    std::env::var(name).ok().as_deref().map(str::trim) == Some("1")
+}
+
+/// Set the two switches of this process: `on` is `--pedestrian-streets`,
+/// `off` is `--no-pedestrian-streets`. Both false leaves the environment to
+/// decide. Read before any contract is loaded.
+pub fn set_pedestrian_switches(on: bool, off: bool) {
+    PEDESTRIAN_ON.store(on, Ordering::Relaxed);
+    PEDESTRIAN_OFF.store(off, Ordering::Relaxed);
+}
+
+/// Read both switches from a command line (a line without them changes nothing).
+pub fn apply_pedestrian_switches(args: &[String]) {
+    let has = |name: &str| args.iter().any(|a| a == name);
+    if has(PEDESTRIAN_STREETS_SWITCH) {
+        PEDESTRIAN_ON.store(true, Ordering::Relaxed);
+    }
+    if has(NO_PEDESTRIAN_STREETS_SWITCH) {
+        PEDESTRIAN_OFF.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Whether pedestrian streets were asked for, and how. None by default.
+pub fn pedestrian_streets_asked() -> Option<Asked> {
+    if PEDESTRIAN_ON.load(Ordering::Relaxed) {
+        Some(Asked::Switch)
+    } else if env_is_one(PEDESTRIAN_STREETS_ENV) {
+        Some(Asked::Environment)
+    } else {
+        None
+    }
+}
+
+/// Whether the kill switch is set, and how. It wins over any opt-in.
+pub fn pedestrian_streets_refused() -> Option<Asked> {
+    if PEDESTRIAN_OFF.load(Ordering::Relaxed) {
+        Some(Asked::Switch)
+    } else if env_is_one(NO_PEDESTRIAN_STREETS_ENV) {
+        Some(Asked::Environment)
+    } else {
+        None
+    }
+}
+
+/// Whether this process keeps the contract's flush classes: asked for and
+/// not refused. Off by default.
+pub fn pedestrian_streets() -> bool {
+    pedestrian_streets_refused().is_none() && pedestrian_streets_asked().is_some()
+}
+
+/// The one line a run says about pedestrian streets, whatever their state.
+pub fn pedestrian_streets_line() -> String {
+    let words = |a: Asked, switch: &str, env: &str| match a {
+        Asked::Switch => switch.to_string(),
+        Asked::Environment => format!("{env}=1"),
+    };
+    match (pedestrian_streets_asked(), pedestrian_streets_refused()) {
+        (asked, Some(r)) => format!(
+            "streets: pedestrian streets off ({} wins{}): every segment of a flush class is left out of the loaded contract",
+            words(r, NO_PEDESTRIAN_STREETS_SWITCH, NO_PEDESTRIAN_STREETS_ENV),
+            asked.map(|a| format!(" over {}", words(a, PEDESTRIAN_STREETS_SWITCH, PEDESTRIAN_STREETS_ENV))).unwrap_or_default()
+        ),
+        (Some(a), None) => format!("streets: pedestrian streets on ({}): the contract's flush classes are kept ({NO_PEDESTRIAN_STREETS_SWITCH} turns them off)", words(a, PEDESTRIAN_STREETS_SWITCH, PEDESTRIAN_STREETS_ENV)),
+        (None, None) => format!("streets: pedestrian streets off (the default; {PEDESTRIAN_STREETS_SWITCH} or {PEDESTRIAN_STREETS_ENV}=1 turns them on)"),
+    }
+}
+
+/// Remove every segment whose highway class is in `flush` from `city`;
+/// returns how many went. An empty list removes nothing and leaves the
+/// list exactly as it was.
+pub fn strip_flush(city: &mut StreetCity, flush: &[String]) -> usize {
+    if flush.is_empty() {
+        return 0;
+    }
+    let before = city.segments.len();
+    city.segments.retain(|s| !flush.iter().any(|h| *h == s.highway));
+    before - city.segments.len()
+}
 
 /// What a street world is built from.
 pub struct Loaded {
@@ -53,6 +166,12 @@ pub struct Loaded {
     /// The separated segments appended from the city's structures file
     /// ([`CityStructures`]): none for a city without one or with its parts off.
     pub appended: Appended,
+    /// The highway classes the contract declares drawn flush (pedestrian
+    /// streets). No contract declares one yet: empty.
+    pub flush_highways: Vec<String>,
+    /// Segments of those classes left out because pedestrian streets are
+    /// off ([`pedestrian_streets`]); 0 while they are on.
+    pub flush_stripped: usize,
 }
 
 /// How many segments of a city's structures file a load appended.
@@ -216,12 +335,16 @@ fn append_structures(city: &mut StreetCity, parts: CityStructures) -> Result<App
 
 /// The contract file at `path` (gzip JSON, the schema `StreetCity::load_gz`
 /// reads) on this process's ground plan, with the compiled options under
-/// `edits`.
+/// `edits`, and its flush classes stripped while pedestrian streets are off
+/// ([`strip_flush`]).
 pub fn load_file(path: &Path, edits: &[OptionEdit]) -> Result<Loaded> {
     let mut options = StreetOptions::load()?;
     apply_edits(&mut options, edits);
     let mut city = StreetCity::load_gz(path)?;
     city.apply_ground_scale();
+    // the contract's flush classes: no contract declares one yet.
+    let flush_highways: Vec<String> = vec![];
+    let flush_stripped = if pedestrian_streets() { 0 } else { strip_flush(&mut city, &flush_highways) };
     let option_tag = option_tag(&options)?;
-    Ok(Loaded { options, city, option_tag, appended: Appended::default() })
+    Ok(Loaded { options, city, option_tag, appended: Appended::default(), flush_highways, flush_stripped })
 }
