@@ -44,9 +44,14 @@
 //! they are off, [`load_file`] (and so [`load`]) strips every segment of
 //! those classes before it returns, so every consumer of the loaded list
 //! (the street plan, the props' frontage, the joins, the agents, the
-//! player's ground) sees the list it saw before the switch existed. No
-//! contract declares a flush class yet: the list is empty and the strip
-//! removes nothing.
+//! player's ground) sees the list it saw before the switch existed. While
+//! they are on, each declared class gets [`OptionEdit::FlushHighway`] and
+//! [`OptionEdit::UnmarkHighway`], so eo-street draws its segments as a
+//! kerbless paved surface with no lane or junction paint, and
+//! [`option_tag`] names both. A contract declares its flush classes in the
+//! optional top-level `flushHighways` (`StreetCity::parse_with_flush`);
+//! San Francisco's frozen export has none, so its list is empty, the strip
+//! removes nothing and its options and tag are untouched in every state.
 
 use anyhow::{Context, Result, bail};
 use eo_data::city::StreetContract;
@@ -201,7 +206,7 @@ pub struct Loaded {
     /// ([`CityStructures`]): none for a city without one or with its parts off.
     pub appended: Appended,
     /// The highway classes the contract declares drawn flush (pedestrian
-    /// streets). No contract declares one yet: empty.
+    /// streets, its `flushHighways`): empty for a contract without the key.
     pub flush_highways: Vec<String>,
     /// Segments of those classes left out because pedestrian streets are
     /// off ([`pedestrian_streets`]); 0 while they are on.
@@ -260,6 +265,13 @@ pub enum OptionEdit {
     ExcludeHighway(String),
     /// Add a class to `unmarked_highways`: its segments get no paint.
     UnmarkHighway(String),
+    /// Add a class to `flush_highways`: its segments are drawn flush, a
+    /// paved surface at kerb-top level with no kerbed carriageway and no
+    /// junction paint, though the class is excluded. [`load_file`] gives it
+    /// (with [`OptionEdit::UnmarkHighway`]) for each class a contract
+    /// declares, while pedestrian streets are on; no source's
+    /// [`option_edits`] carries it.
+    FlushHighway(String),
 }
 
 /// The option edits of a contract source: none for the exported contract
@@ -278,6 +290,7 @@ pub fn apply_edits(o: &mut StreetOptions, edits: &[OptionEdit]) {
         match e {
             OptionEdit::ExcludeHighway(h) => o.exclude_highways.insert(h.clone()),
             OptionEdit::UnmarkHighway(h) => o.unmarked_highways.insert(h.clone()),
+            OptionEdit::FlushHighway(h) => o.flush_highways.insert(h.clone()),
         };
     }
 }
@@ -292,7 +305,13 @@ pub fn apply_edits(o: &mut StreetOptions, edits: &[OptionEdit]) {
 pub fn option_tag(o: &StreetOptions) -> Result<String> {
     let base = StreetOptions::load().context("the compiled street options")?;
     let mut parts = vec![];
-    for (name, now, was) in [("exclude_highways", &o.exclude_highways, &base.exclude_highways), ("unmarked_highways", &o.unmarked_highways, &base.unmarked_highways)] {
+    for (name, now, was) in [
+        ("exclude_highways", &o.exclude_highways, &base.exclude_highways),
+        ("unmarked_highways", &o.unmarked_highways, &base.unmarked_highways),
+        // empty in the compiled options and in every load that declares no
+        // flush class or keeps pedestrian streets off: no part.
+        ("flush_highways", &o.flush_highways, &base.flush_highways),
+    ] {
         let added: BTreeSet<&str> = now.difference(was).map(String::as_str).collect();
         let removed: BTreeSet<&str> = was.difference(now).map(String::as_str).collect();
         if added.is_empty() && removed.is_empty() {
@@ -368,17 +387,30 @@ fn append_structures(city: &mut StreetCity, parts: CityStructures) -> Result<App
 }
 
 /// The contract file at `path` (gzip JSON, the schema `StreetCity::load_gz`
-/// reads) on this process's ground plan, with the compiled options under
-/// `edits`, and its flush classes stripped while pedestrian streets are off
-/// ([`strip_flush`]).
+/// reads) as [`load_parsed`] takes it.
 pub fn load_file(path: &Path, edits: &[OptionEdit]) -> Result<Loaded> {
+    let (city, flush_highways) = StreetCity::load_gz_with_flush(path)?;
+    load_parsed(city, flush_highways, edits)
+}
+
+/// A parsed contract and the flush classes it declares
+/// (`StreetCity::parse_with_flush`), put on this process's ground plan,
+/// with the compiled options under `edits`. While pedestrian streets are
+/// off ([`pedestrian_streets`]) every segment of a declared class is
+/// stripped ([`strip_flush`]) and the options are as `edits` leave them;
+/// while they are on, each declared class is kept and gets
+/// [`OptionEdit::FlushHighway`] and [`OptionEdit::UnmarkHighway`]. With no
+/// class declared both states are the load before the switch existed.
+pub fn load_parsed(mut city: StreetCity, flush_highways: Vec<String>, edits: &[OptionEdit]) -> Result<Loaded> {
     let mut options = StreetOptions::load()?;
     apply_edits(&mut options, edits);
-    let mut city = StreetCity::load_gz(path)?;
     city.apply_ground_scale();
-    // the contract's flush classes: no contract declares one yet.
-    let flush_highways: Vec<String> = vec![];
-    let flush_stripped = if pedestrian_streets() { 0 } else { strip_flush(&mut city, &flush_highways) };
+    let on = pedestrian_streets();
+    let flush_stripped = if on { 0 } else { strip_flush(&mut city, &flush_highways) };
+    if on {
+        let flush: Vec<OptionEdit> = flush_highways.iter().flat_map(|h| [OptionEdit::FlushHighway(h.clone()), OptionEdit::UnmarkHighway(h.clone())]).collect();
+        apply_edits(&mut options, &flush);
+    }
     let option_tag = option_tag(&options)?;
     Ok(Loaded { options, city, option_tag, appended: Appended::default(), flush_highways, flush_stripped })
 }
