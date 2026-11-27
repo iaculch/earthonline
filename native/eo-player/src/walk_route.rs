@@ -38,7 +38,8 @@ pub const WAYPOINT_GRID_M: f64 = 0.01;
 /// in the chain search.
 const CONNECTOR_COST: f64 = 1000.0;
 /// The class of a street closed to vehicles, which the chain follows beside
-/// the vehicle classes (no city draws it).
+/// the vehicle classes (drawn only as a flush run, eo-street `Entry::flush`,
+/// where a contract declares it and pedestrian streets are on).
 pub const PEDESTRIAN_CLASS: &str = "pedestrian";
 
 /// What a waypoint stands on, by its own claim.
@@ -53,6 +54,9 @@ pub enum Claim {
     UndrawnCentreline,
     /// A point of a connector: the street has no record here.
     Connector,
+    /// The way's centreline point in the city file, on the paved surface of
+    /// a drawn pedestrian street (a flush run, eo-street `Entry::flush`).
+    PedestrianStreet,
 }
 
 /// One record of the chain, or a connector between two records.
@@ -189,7 +193,10 @@ impl Provenance {
 /// of the NOTICE files beside the city's data
 /// (scripts/world-data/eo_citydata/common.py `notice_text`), so
 /// scripts/verify/verify-city-data.py checks its digests the same way.
-pub fn notice(route: &WalkRouteFile, route_bytes: &[u8], p: &Provenance) -> String {
+/// `pedestrian_streets` is the state the plan was built in (eo-structures
+/// `contract::pedestrian_streets`): the NOTICE records it, and its Rebuild
+/// line gives it.
+pub fn notice(route: &WalkRouteFile, route_bytes: &[u8], p: &Provenance, pedestrian_streets: bool) -> String {
     let x = &p.extract;
     let file = format!("{}-walk.json", route.city);
     let mut out = vec![
@@ -214,6 +221,12 @@ pub fn notice(route: &WalkRouteFile, route_bytes: &[u8], p: &Provenance) -> Stri
         "derivative databases under the ODbL. The extract above is read only through".to_string(),
         "the city file built from it.".to_string(),
         String::new(),
+        if pedestrian_streets {
+            "Plan state:    pedestrian streets on (EO_PEDESTRIAN_STREETS=1): the contract's flush classes drawn".to_string()
+        } else {
+            "Plan state:    pedestrian streets off (the default): the contract's flush classes left out".to_string()
+        },
+        String::new(),
         "Inputs, all tracked:".to_string(),
     ];
     for (path, digest, what) in &p.inputs {
@@ -226,7 +239,7 @@ pub fn notice(route: &WalkRouteFile, route_bytes: &[u8], p: &Provenance) -> Stri
         "where the plan draws a footway, not where a surveyed footway is. A".to_string(),
         "connector joins two records that share no vertex and is inferred.".to_string(),
         String::new(),
-        format!("Rebuild: EO_CITY={} cargo run --release -p eo-player --example walk_route -- --street \"{}\" --heading {} --write", route.city, route.street, route.heading_deg),
+        format!("Rebuild: {}EO_CITY={} cargo run --release -p eo-player --example walk_route -- --street \"{}\" --heading {} --write", if pedestrian_streets { "EO_PEDESTRIAN_STREETS=1 " } else { "" }, route.city, route.street, route.heading_deg),
         "         (from native/; the same inputs give the same bytes, and the NOTICE with them)".to_string(),
         "Check:   cargo test --release -p eo-player --test sydney_first_walk".to_string(),
         format!("         python3 -I scripts/verify/verify-city-data.py --city {}", route.city),
@@ -478,6 +491,8 @@ pub fn generate(text: &Text, city: &eo_data::City, street: &str, heading_deg: f6
                 None => (*p, Claim::Connector),
                 Some(_) if !drawn => (*p, Claim::UndrawnCentreline),
                 Some(way) => match entry_of_way(plan, sc, o, way, *p) {
+                    // a flush run is paved across its width: the centreline point is on it.
+                    Some((e, _)) if e.flush => (*p, Claim::PedestrianStreet),
                     Some((e, s)) => {
                         let f = e.frame(s, false);
                         [(0usize, 1.0f64), (1, -1.0)]
@@ -527,8 +542,8 @@ pub enum SurfaceKind {
     Footway,
     /// A drawn verge, stood on.
     Verge,
-    /// The paved surface of a drawn street of the pedestrian class, stood on
-    /// (laid as a carriageway; not a footway).
+    /// The paved surface of a drawn pedestrian street (a flush run, eo-street
+    /// `Entry::flush`: its strip and its ramps), stood on; not a footway.
     PedestrianStreet,
     /// A drawn vehicle carriageway inside a junction of the plan or its crossing bands, stood on.
     CarriagewayInCrossing,
@@ -561,12 +576,13 @@ const ZONE_CELL_M: f64 = 64.0;
 /// Reads the kind of surface under a body from a street world: the layer
 /// its surface query gives, whether the feet are on it, and for a
 /// carriageway whether the place is inside a junction of the plan (within
-/// the longest trim of the junction's legs plus its crossing band) or on a
-/// street of the pedestrian class.
+/// the longest trim of the junction's legs plus its crossing band); a place
+/// on a flush run (a drawn pedestrian street, eo-street `Entry::flush`) is
+/// its pedestrian street surface.
 pub struct SurfaceKinds {
     /// (centre, radius) of every junction of the plan, by grid cell.
     zones: HashMap<(i64, i64), Vec<([f64; 2], f64)>>,
-    /// Entries of the pedestrian class.
+    /// The flush entries (drawn pedestrian streets).
     pedestrian: Vec<usize>,
 }
 
@@ -583,7 +599,7 @@ impl SurfaceKinds {
                 }
             }
         }
-        let pedestrian = (0..street.plan.entries.len()).filter(|i| street.plan.entries[*i].highway == PEDESTRIAN_CLASS).collect();
+        let pedestrian = (0..street.plan.entries.len()).filter(|i| street.plan.entries[*i].flush).collect();
         SurfaceKinds { zones, pedestrian }
     }
 
@@ -605,6 +621,8 @@ impl SurfaceKinds {
             return SurfaceKind::NotStoodOn;
         }
         match layer {
+            // a flush run's strip and its ramps are its pedestrian street surface.
+            Layer::Sidewalk | Layer::Ramp if self.on_pedestrian_street(street, x, z) => SurfaceKind::PedestrianStreet,
             Layer::Sidewalk | Layer::CurbTop | Layer::Ramp => SurfaceKind::Footway,
             Layer::Verge => SurfaceKind::Verge,
             Layer::Carriageway | Layer::Marking | Layer::CurbFace => {

@@ -85,25 +85,56 @@ impl Fx {
     }
 }
 
+/// The contract's plan with pedestrian streets on, whatever this process's
+/// switch says: the load `contract::load_file` gives in that state (the
+/// declared flush classes kept, each with `FlushHighway` and
+/// `UnmarkHighway`), built here without touching the process-wide switch the
+/// other tests' fixture reads.
+fn plan_with_pedestrian_streets(paths: &eo_data::DataPaths) -> (eo_street::plan::Plan, eo_street::StreetCity, eo_street::StreetOptions) {
+    let source = StreetContract::CityFile(city::STREET_CONTRACT_KIND);
+    let (mut sc, flush) = eo_street::StreetCity::load_gz_with_flush(&source.file(&paths.city, &paths.repo_root)).unwrap();
+    assert!(!flush.is_empty(), "Sydney's contract declares a flush class");
+    let mut o = eo_street::StreetOptions::load().unwrap();
+    contract::apply_edits(&mut o, &contract::option_edits(source));
+    sc.apply_ground_scale();
+    let edits: Vec<contract::OptionEdit> = flush.iter().flat_map(|h| [contract::OptionEdit::FlushHighway(h.clone()), contract::OptionEdit::UnmarkHighway(h.clone())]).collect();
+    contract::apply_edits(&mut o, &edits);
+    let plan = eo_street::plan::build_plan(&sc, &o);
+    (plan, sc, o)
+}
+
 /// The tracked file is what `examples/walk_route.rs` writes: generated again
 /// from the city file and the contract's plan it is the same route and the
 /// same bytes, and its box and name are the walk corridor's. Its NOTICE is
 /// what the same command writes, and the digests it records for the city
-/// file and the contract are the ones their own builders recorded.
+/// file and the contract are the ones their own builders recorded. The file
+/// is written with pedestrian streets on (`EO_PEDESTRIAN_STREETS=1`, which
+/// the NOTICE records), so it is generated again in that state; the route
+/// the default state (pedestrian streets off) generates is held to it too
+/// and printed where it differs.
 #[test]
 fn the_tracked_route_is_what_its_generator_writes() {
     let fx = fx();
     let r = &fx.route;
     let text = walk_route::Text { city: r.city.clone(), name: r.name.clone(), what: r.what.clone(), source: r.source.clone(), frame: r.frame.clone() };
-    let again = walk_route::generate(&text, &fx.city, &r.street, r.heading_deg, r.corridor.clone(), &fx.street.plan, &fx.street.city, &fx.street.o).unwrap();
-    assert_eq!(&again, r, "native/shots/sydney-walk.json is not what the generator writes from the tracked city file and contract");
+    let (plan_on, sc_on, o_on) = plan_with_pedestrian_streets(&fx.paths);
+    assert!(plan_on.entries.iter().any(|e| e.flush), "pedestrian streets on draw a flush run");
+    let again = walk_route::generate(&text, &fx.city, &r.street, r.heading_deg, r.corridor.clone(), &plan_on, &sc_on, &o_on).unwrap();
+    assert_eq!(&again, r, "native/shots/sydney-walk.json is not what the generator writes from the tracked city file and contract with pedestrian streets on");
+    if !contract::pedestrian_streets() {
+        let off = walk_route::generate(&text, &fx.city, &r.street, r.heading_deg, r.corridor.clone(), &fx.street.plan, &fx.street.city, &fx.street.o).unwrap();
+        let moved: Vec<String> = off.waypoints.iter().zip(&r.waypoints).enumerate().filter(|(_, (a, b))| a != b).map(|(i, (a, b))| format!("waypoint {i}: off {a:?}, on {b:?}")).collect();
+        println!("the route with pedestrian streets off: {} legs, {} waypoints; {} waypoints differ from the tracked (on) route {moved:?}", off.legs.len(), off.waypoints.len(), moved.len());
+        assert_eq!(&off, r, "with pedestrian streets off the generator writes another route: {moved:?}");
+    }
     let bytes = std::fs::read(walk_route::tracked_file(city::SYDNEY)).unwrap();
     assert_eq!(again.to_bytes().unwrap(), bytes, "the file's bytes");
-    // the NOTICE beside it: regenerated, the same bytes; it names the route's own digest and each input's.
+    // the NOTICE beside it: regenerated, the same bytes; it names the route's own digest and each input's, and the state.
     let contract = StreetContract::CityFile(city::STREET_CONTRACT_KIND).file(&fx.paths.city, &fx.paths.repo_root);
     let provenance = walk_route::Provenance::read(&fx.paths, &contract).unwrap();
     let notice = std::fs::read_to_string(walk_route::notice_file(city::SYDNEY)).expect("native/shots/sydney-walk.NOTICE.txt");
-    assert_eq!(walk_route::notice(&again, &bytes, &provenance), notice, "native/shots/sydney-walk.NOTICE.txt is not what the generator writes: run the Rebuild line it gives");
+    assert_eq!(walk_route::notice(&again, &bytes, &provenance, true), notice, "native/shots/sydney-walk.NOTICE.txt is not what the generator writes: run the Rebuild line it gives");
+    assert!(notice.contains("Plan state:    pedestrian streets on (EO_PEDESTRIAN_STREETS=1)"), "the NOTICE records the state");
     assert!(notice.contains(&format!("Output sha256: {} (sydney-walk.json, {} bytes)", eo_player::sha256::hex(&bytes), bytes.len())));
     for needed in ["OpenStreetMap contributors", "Open Database License (ODbL) 1.0", "Source sha256: ", "Derivative Database"] {
         assert!(notice.contains(needed), "the NOTICE does not say {needed:?}");
@@ -163,7 +194,7 @@ fn every_waypoint_lies_where_it_claims() {
         }
         // a waypoint claims what its leg is.
         let leg = &r.legs[p.leg];
-        assert_eq!(matches!(p.claims, Claim::Footway | Claim::Carriageway), leg.drawn, "waypoint {i}");
+        assert_eq!(matches!(p.claims, Claim::Footway | Claim::Carriageway | Claim::PedestrianStreet), leg.drawn, "waypoint {i}");
         assert_eq!(p.claims == Claim::Connector, leg.way.is_none(), "waypoint {i}");
     }
     for (claim, (n, d)) in &worst {
@@ -379,7 +410,13 @@ fn walks_george_street_from_martin_place_to_circular_quay() {
     assert!(places(SurfaceKind::Terrain) <= PIN_FOOTWAY_PLACES_ON_TERRAIN, "places on the terrain between footway waypoints grew: {:?}", r.off_at);
     assert_eq!(r.footway_stretch.of(SurfaceKind::Carriageway), 0, "between footway waypoints, steps on a vehicle carriageway outside a crossing: {:?}", r.off_at);
     assert!(r.footway_stretch.stood_on_street() * 100 >= r.footway_stretch.total() * PIN_FOOTWAY_STOOD_IN_100, "between footway waypoints only {} of {} steps stand on a drawn surface", r.footway_stretch.stood_on_street(), r.footway_stretch.total());
-    assert_eq!(r.footway_stretch.of(SurfaceKind::PedestrianStreet) + r.elsewhere.of(SurfaceKind::PedestrianStreet), 0, "no city draws a pedestrian street: a step on one means the class is drawn now, and this test's text is out of date");
+    let on_pedestrian = r.footway_stretch.of(SurfaceKind::PedestrianStreet) + r.elsewhere.of(SurfaceKind::PedestrianStreet);
+    if contract::pedestrian_streets() {
+        // the width-tagged pedestrian streets are drawn (Martin Place among them): steps on them are counted, not a failure.
+        println!("  pedestrian streets on: {on_pedestrian} steps on a drawn pedestrian street's surface");
+    } else {
+        assert_eq!(on_pedestrian, 0, "pedestrian streets are off, so none is drawn: a step on one means the class is drawn now, and this test's text is out of date");
+    }
     // 3.
     let terrain_elsewhere: usize = r.terrain_by_leg.values().sum();
     println!("  bar 3, the whole route on a drawn surface: NOT MET. {terrain_elsewhere} steps on the terrain outside the footway stretches, by the leg walked toward:");
