@@ -96,6 +96,15 @@ pub struct StreetOptions {
     pub presentation_duplicate_half_slack: f64,
     pub exclude_highways: HashSet<String>,
     pub unmarked_highways: HashSet<String>,
+    /// Highway classes drawn flush (pedestrian streets): a paved surface at
+    /// kerb-top level across the segment's width, with no kerbed
+    /// carriageway, no lane paint and no junction paint on its legs, drawn
+    /// even when the class is in `exclude_highways`. Empty from `parse`
+    /// (never read from street-options.json): only a host that loads a
+    /// contract declaring such a class, with pedestrian streets switched on,
+    /// fills it (eo-structures `contract::OptionEdit::FlushHighway`). While
+    /// it is empty the street is drawn exactly as before it existed.
+    pub flush_highways: HashSet<String>,
     // CA MUTCD 3B.02 centre-line warrant (`centerline-warrant`)
     pub centre_shall_lanes: f64,
     pub centre_traveled_way_min: f64,
@@ -228,6 +237,7 @@ impl StreetOptions {
             presentation_duplicate_half_slack: num(o, "presentationDuplicateHalfSlack")?,
             exclude_highways: set(l, "excludeHighways")?,
             unmarked_highways: set(l, "unmarkedHighways")?,
+            flush_highways: HashSet::new(),
             centre_shall_lanes: num(w, "shallLanes")?,
             centre_traveled_way_min: num(w, "traveledWayMin")?,
             centre_may_traveled_way_min: num(w, "mayTraveledWayMin")?,

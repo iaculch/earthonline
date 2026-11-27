@@ -134,6 +134,11 @@ struct RawCity {
     crossing_nodes: Vec<(f64, f64, String)>,
     #[serde(default)]
     continental: Vec<f64>,
+    /// The highway classes this contract declares drawn flush (pedestrian
+    /// streets, `StreetOptions::flush_highways`): written by a city's own
+    /// builder; absent from San Francisco's frozen export.
+    #[serde(default, rename = "flushHighways")]
+    flush_highways: Vec<String>,
 }
 
 pub struct StreetCity {
@@ -198,21 +203,38 @@ fn convert(r: RawSegment) -> Segment {
 
 impl StreetCity {
     pub fn from_json(bytes: &[u8]) -> Result<Self> {
+        Ok(Self::parse_with_flush(bytes)?.0)
+    }
+
+    /// The contract and the highway classes it declares drawn flush
+    /// (`flushHighways`, lower-cased as the segments' classes are, sorted,
+    /// each once; empty for a contract without the key, San Francisco's).
+    pub fn parse_with_flush(bytes: &[u8]) -> Result<(Self, Vec<String>)> {
         let raw: RawCity = serde_json::from_slice(bytes)?;
-        Ok(Self {
+        let mut flush: Vec<String> = raw.flush_highways.iter().map(|h| h.to_ascii_lowercase()).filter(|h| !h.is_empty()).collect();
+        flush.sort();
+        flush.dedup();
+        let city = Self {
             segments: raw.segments.into_iter().map(convert).collect(),
             intersections: raw.intersections,
             crossings: crossings_of(raw.crossings),
             crossing_nodes: raw.crossing_nodes.into_iter().map(|(x, z, a)| ([x, z], a)).collect(),
             continental: raw.continental.chunks_exact(2).map(|q| [q[0], q[1]]).collect(),
-        })
+        };
+        Ok((city, flush))
     }
 
     pub fn load_gz(path: &Path) -> Result<Self> {
+        Ok(Self::load_gz_with_flush(path)?.0)
+    }
+
+    /// [`StreetCity::load_gz`] and the classes the file declares drawn flush
+    /// ([`StreetCity::parse_with_flush`]).
+    pub fn load_gz_with_flush(path: &Path) -> Result<(Self, Vec<String>)> {
         let raw = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let mut out = Vec::with_capacity(raw.len() * 8);
         GzDecoder::new(&raw[..]).read_to_end(&mut out).with_context(|| format!("gunzip {}", path.display()))?;
-        Self::from_json(&out)
+        Self::parse_with_flush(&out)
     }
 
     /// Whether this process's city has a drawn-street contract

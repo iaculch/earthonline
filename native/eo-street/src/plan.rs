@@ -256,6 +256,12 @@ pub struct Entry {
     /// toward it: true for its start, the street's distance from that end to
     /// the structure's end).
     pub structure_ramps: Vec<(usize, bool, f64)>,
+    /// A run of a class drawn flush (`StreetOptions::flush_highways`, a
+    /// pedestrian street): a paved surface at kerb-top level across its
+    /// width, no kerbed carriageway, no footways of its own, no lane paint,
+    /// and no junction paint on its legs. False for every run while that
+    /// list is empty.
+    pub flush: bool,
 }
 
 impl Entry {
@@ -293,6 +299,9 @@ pub struct Approach {
     pub paint_reach: f64,
     /// Crossing ramps reserved on the [ccw, cw] side.
     pub crossing_ramps: [bool; 2],
+    /// The leg is a flush run (`Entry::flush`): no crosswalk, limit line or
+    /// crossing ramp on it.
+    pub flush: bool,
 }
 
 /// `solveCornerArc`'s fillet.
@@ -392,13 +401,18 @@ fn prepare(city: &StreetCity, o: &StreetOptions) -> Vec<Entry> {
     let mut out = vec![];
     for i in order {
         let seg = &city.segments[i];
-        if o.exclude_highways.contains(&seg.highway) {
+        // a class drawn flush is paved though it is excluded (an empty
+        // `flush_highways` leaves the rule as it was).
+        if o.exclude_highways.contains(&seg.highway) && !o.flush_highways.contains(&seg.highway) {
             continue;
         }
         if !o.pave_grade_separated && seg.separated {
             continue;
         }
         let Some((points, half, walks, lanes)) = contract(seg) else { continue };
+        let flush = o.flush_highways.contains(&seg.highway);
+        // a flush run is paved across its width and has no footways of its own.
+        let walks = if flush { [0.0, 0.0] } else { walks };
         let cum = arc_table(&points);
         let length = *cum.last().unwrap();
         if !(length > 0.2) {
@@ -432,6 +446,7 @@ fn prepare(city: &StreetCity, o: &StreetOptions) -> Vec<Entry> {
             structure_leg: None,
             structure_ends: [None, None],
             structure_ramps: vec![],
+            flush,
         });
     }
     out
@@ -535,6 +550,7 @@ fn add_structure_legs(entries: &mut Vec<Entry>, city: &StreetCity, o: &StreetOpt
             structure_leg: Some(k),
             structure_ends: [None, None],
             structure_ramps: vec![],
+            flush: false,
         });
     }
 }
@@ -600,6 +616,10 @@ fn merge_short_runs(mut entries: Vec<Entry>, city: &StreetCity) -> Vec<Entry> {
                 break;
             }
             let next = &entries[ni];
+            // a flush run never joins a kerbed one.
+            if e.flush != next.flush {
+                break;
+            }
             if !(e.length < RUN_MERGE_SHORT_M || next.length < RUN_MERGE_SHORT_M) {
                 break;
             }
@@ -700,6 +720,7 @@ fn make_approach(entries: &[Entry], ei: usize, at_start: bool) -> Approach {
         crossing_painted: false,
         paint_reach: 0.0,
         crossing_ramps: [false, false],
+        flush: e.flush,
     }
 }
 
@@ -1197,6 +1218,20 @@ fn plan_node_paint(ni: usize, node: &mut Node, entries: &mut [Entry], o: &Street
             app.crossing_painted = false;
         }
     }
+    // a flush leg (a pedestrian street) carries no crosswalk, limit line or
+    // crossing ramp, and its legs never earn a node paint the kerbed legs
+    // alone would not: with fewer than three kerbed legs there is no node
+    // without it, and no paint. (A node with no flush leg is untouched.)
+    if node.approaches.iter().any(|a| a.flush) {
+        for app in &mut node.approaches {
+            if app.flush {
+                app.crossing_painted = false;
+            }
+        }
+        if node.approaches.iter().filter(|a| !a.flush).count() < 3 {
+            node.earns_paint = false;
+        }
+    }
     node.band_depth = crossing_band_depth(max_rank, o);
     for app in &mut node.approaches {
         let reach = if node.earns_paint {
@@ -1214,6 +1249,9 @@ fn plan_node_paint(ni: usize, node: &mut Node, entries: &mut [Entry], o: &Street
         // planCrossingRamps
         app.crossing_ramps = [false, false];
         if !node.earns_paint || (!signalised && !(app.class_rank >= 3)) {
+            continue;
+        }
+        if app.flush {
             continue;
         }
         let available = app.run_length - if app.at_start { e.trim_end } else { e.trim_start };
@@ -1363,6 +1401,10 @@ fn plan_carriageway_yield(entries: &mut [Entry], nodes: &[Node], o: &StreetOptio
         rank[e] = i;
     }
     let corner_close = 0.06;
+    // a flush run and a kerbed run never yield to each other (only when
+    // some run is flush; otherwise every probe is as it was).
+    let any_flush = entries.iter().any(|e| e.flush);
+    let flush: Vec<bool> = entries.iter().map(|e| e.flush).collect();
     let mut cover = CorridorIndex::new(24.0);
     let mut road = CorridorIndex::new(24.0);
     for &ei in &order {
@@ -1383,6 +1425,9 @@ fn plan_carriageway_yield(entries: &mut [Entry], nodes: &[Node], o: &StreetOptio
                 for &k in list {
                     let e = cover.edges[k];
                     if rank[e.owner] >= mine {
+                        continue;
+                    }
+                    if any_flush && flush[e.owner] != flush[order[mine]] {
                         continue;
                     }
                     let (dx, dz) = (e.b[0] - e.a[0], e.b[1] - e.a[1]);
@@ -1525,6 +1570,9 @@ fn plan_carriageway_yield(entries: &mut [Entry], nodes: &[Node], o: &StreetOptio
             }
             let owner = e.owner;
             if owner == me {
+                continue;
+            }
+            if any_flush && flush[owner] != flush[me] {
                 continue;
             }
             let (ow, se) = (&entries_r[owner], &entries_r[me]);
