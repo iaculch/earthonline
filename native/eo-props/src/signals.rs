@@ -174,6 +174,11 @@ fn polyline_near(pts: &[P2], cx: f64, cz: f64, r: f64) -> bool {
 
 /// The arriving lanes of one approach (see the module comment).
 fn approach_lanes(w: &PropsWorld, app: &Approach) -> Vec<(P2, f64)> {
+    // a flush leg (a pedestrian street, eo-street `Approach::flush`) has no
+    // arriving traffic: no lane, so no vehicle head faces it.
+    if app.flush {
+        return vec![];
+    }
     let e = &w.street.plan.entries[app.entry];
     let seg = w.segment_of(e);
     let reach = app.paint_reach.max(app.trim);
@@ -211,7 +216,8 @@ fn approach_lanes(w: &PropsWorld, app: &Approach) -> Vec<(P2, f64)> {
 /// Lane centrelines near the node (both directions), for the lane margin rule.
 fn node_lane_lines(w: &PropsWorld, n: &Node) -> Vec<(Vec<P2>, f64)> {
     let mut out = vec![];
-    for app in &n.approaches {
+    // (a flush leg has no lanes.)
+    for app in n.approaches.iter().filter(|a| !a.flush) {
         let e = &w.street.plan.entries[app.entry];
         let seg = w.segment_of(e);
         let lanes: Vec<(f64, f64)> = match &seg.lane_layout {
@@ -451,7 +457,8 @@ pub fn plan_node_parts(w: &PropsWorld, ni: usize) -> NodePlan {
     let segs: Vec<(&[P2], f64)> = plan
         .entries
         .iter()
-        .filter(|e| e.points.len() > 1 && polyline_near(&e.points, c[0], c[1], NEAR_RADIUS_M + e.half))
+        // a flush run (a pedestrian street) is no carriageway to keep clear of.
+        .filter(|e| !e.flush && e.points.len() > 1 && polyline_near(&e.points, c[0], c[1], NEAR_RADIUS_M + e.half))
         .map(|e| (e.points.as_slice(), e.half))
         .collect();
     let lane_lines = node_lane_lines(w, node);
@@ -962,7 +969,8 @@ fn plan_ped(w: &PropsWorld, node: &Node, np: &mut NodePlan, rules: &mut Rules) {
     let clearance = w.street.o.crosswalk_clearance;
     let c = node.position;
     let band_depth = if node.band_depth > 0.0 { node.band_depth } else { 2.4 };
-    for app in &node.approaches {
+    // (no pedestrian crossing across a flush leg: it is walked, not crossed.)
+    for app in node.approaches.iter().filter(|a| !a.flush) {
         let e = &w.street.plan.entries[app.entry];
         let available = app.run_length - if app.at_start { e.trim_end } else { e.trim_start };
         let band_start = app.trim + clearance;
