@@ -418,6 +418,12 @@ What is in it, and what is not:
   width for those ways is the owner's decision. One pedestrian way
   (975332292, across Central Park Avenue away from any vertex) would be
   taken by `crossing-off-node`; it is already held as inside buildings.
+  Six written ways still reach a vehicle carriageway at a vertex that is
+  no junction of the contract (segments 20577, 20607, 20631, 20633, 20646,
+  20690): with pedestrian streets on, their strip lies on that carriageway
+  with no junction to join them (eo-props `sydney_pedestrian_streets`,
+  written to fail). Holding or joining them needs another build of this
+  file, which is the owner's decision.
   Some written pedestrian segments carry their way's `maxspeed` tag (107
   segments; `kmh` 40 or 50), which is the survey's and is no traffic. The
   stretch of George Street between Bond Street and Grosvenor Street has no
