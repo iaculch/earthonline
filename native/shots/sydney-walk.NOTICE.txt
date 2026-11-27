@@ -19,6 +19,8 @@ ODbL 1.0. Any public use must keep the attribution above and share
 derivative databases under the ODbL. The extract above is read only through
 the city file built from it.
 
+Plan state:    pedestrian streets on (EO_PEDESTRIAN_STREETS=1): the contract's flush classes drawn
+
 Inputs, all tracked:
   (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
       the street's records: its ways, their classes and vertices
@@ -33,7 +35,7 @@ A footway waypoint follows the contract's estimated cross-section: it is
 where the plan draws a footway, not where a surveyed footway is. A
 connector joins two records that share no vertex and is inferred.
 
-Rebuild: EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write
+Rebuild: EO_PEDESTRIAN_STREETS=1 EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write
          (from native/; the same inputs give the same bytes, and the NOTICE with them)
 Check:   cargo test --release -p eo-player --test sydney_first_walk
          python3 -I scripts/verify/verify-city-data.py --city sydney
