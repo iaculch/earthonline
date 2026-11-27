@@ -1705,6 +1705,26 @@ machine, as before the stage. The play route: frame CPU median 1.65 to
 in both, no difference resolved. The table and the script are in
 `bench-out/sydney-mall/S5/` (`cost-table.txt`, `frames.py`).
 
+**San Francisco's street key has moved; its recook is pending.** The
+pedestrian-streets edit is under `eo-street/src`, which is hashed into
+`STREET_SOURCE_HASH`: it moved from `b81034a4dd00c73d` (the reference of
+the landmarks stage, quoted further down) to `b93bbdb9d3274748`. San
+Francisco's kit-tile and far-level (HLOD) keys move with it, so the next
+San Francisco run cooks a new kit-tiles key and a new HLOD key into
+`native/cache` (about 13.3 GB and 2.5 GB, about 15.8 GB together, measured
+from the current keys `b23680bc52e6a5ae` and `3474eb86557faa35`). The one
+approved recook, with matched San Francisco captures, scene cards and
+bench images before and after, **has not run**: free disk stayed under
+the gate set for it. Until it runs, that San Francisco is unchanged rests
+only on the street, props and agents digests (the same in every switch
+state) and on San Francisco's contract declaring no flush class; it is
+NOT VERIFIED by captures. Also in `native/cache` from this stage: a
+Sydney cook with `--city-landmarks` (pedestrian streets off) at the moved
+key, kit-tiles `52a32bde248b5b03` (partial, 1.5 GB) and HLOD
+`ed0c8a13161a25de` (253 MB), written 2026-11-27 15:04 to 15:09 by a run
+that used the default cache; it is not San Francisco (its HLOD covers
+Sydney's grid), and no San Francisco key at the moved street hash exists.
+
 What follows is the scout that found why the class could not be
 drawn before that stage, kept as the record. The street options
 leave the class out of the paved classes, and a scout
