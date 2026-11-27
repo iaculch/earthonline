@@ -432,11 +432,15 @@ What is in it, and what is not:
   What the engine makes of the written ways with pedestrian streets on is
   held by the walk tests (native/README.md, "The first walk" and "George
   Street on foot"), to their stated bars: Martin Place's 13 segments are
-  drawn as 9 flush runs (378 m), but its records meet Pitt, Castlereagh
-  and Elizabeth Streets with no junction (the file writes no junction
-  record for a pedestrian way and the street plan joins segment ends
-  only), and east of Elizabeth Street a 47.4 m stretch between two of its
-  records has nothing written, where a walker on its centreline is held.
+  drawn as 9 flush runs (378 m), but its records meet Pitt, Castlereagh,
+  Elizabeth and Phillip Streets with no junction (the file writes no
+  junction record for a pedestrian way and the street plan joins segment
+  ends only). East of Elizabeth Street two of its records are 47.4 m
+  apart; Phillip Street (sf-street-3188362) is written across that
+  stretch and its drawn cross-section takes about x 246 to 260 of it, and
+  nothing is written east of it to x 289. A walker on Martin Place's
+  centreline is held where the flush strip meets Phillip Street's west
+  footway, 0.307 m higher: a failed join to a drawn vehicle street.
   In the walk corridor 5 of 63 pedestrian ways are written (Martin
   Place); every named way held there is in the NOTICE's no-width list,
   and the George Street walk's bars stay NOT MET by the mall's width.
