@@ -121,6 +121,10 @@ class Rules:
         self.contract = self.doc["contract"]
         self.selection = self.doc["selection"]
         self.vehicle_classes = frozenset(self.mirrors["vehicleClasses"])
+        self.drawn_non_vehicle = frozenset(self.selection["drawnNonVehicleClasses"])
+        self.flush_classes = sorted(self.selection["flushClasses"])
+        if not set(self.flush_classes) <= self.drawn_non_vehicle or self.drawn_non_vehicle & self.vehicle_classes:
+            raise common.BuildError("street-contract-rules.json: every flush class is a drawn non-vehicle class, and no drawn non-vehicle class is a vehicle class")
         self.controlled_access = frozenset(pointer(self.doc, self.selection["controlledAccessClasses"], "street-contract-rules.json"))
 
     def fold(self, highway):
@@ -691,8 +695,18 @@ def signalised_junctions(signals, segments, rules, city_id, stats):
     return out, moved
 
 
-def build(source, rules, table, clamp=True):
-    """(contract, report) for an adapter's `source` (see `source_of_*`)."""
+def build(source, rules, table, clamp=True, flush=()):
+    """(contract, report) for an adapter's `source` (see `source_of_*`).
+
+    `flush`, the classes the contract declares drawn flush, is written as
+    its top-level `flushHighways` (left out when empty). A segment of a
+    flush class must carry its way's own width tag: the builder refuses one
+    whose width is not the survey's.
+
+    Segments are written in key order. Their ids number the vehicle
+    segments first, in key order, then the others, in key order, so
+    drawing a class that carries no traffic leaves every vehicle segment's
+    id as it was."""
     city_id, ways = source["city"], source["ways"]
     prefix = rules.contract["streetIdPrefix"]
     stats = collections.Counter()
@@ -739,6 +753,8 @@ def build(source, rules, table, clamp=True):
                 if other is not None:
                     other[1] += 1
                     other[2] += metres
+                if section["hw"] in flush and section["tiers"].get("width") != "survey":
+                    raise common.BuildError(f"way {way['way']}: a segment of the flush class {section['hw']} with no width tag of its own (selection rule no-width)")
                 held = bands is not section["bands"] and (bands["sl"], bands["sr"]) != (section["bands"]["sl"], section["bands"]["sr"])
                 for field, tier in section["tiers"].items():
                     cell = tiers[field]["inferred" if held and field == "sidewalkWidth" else tier]
@@ -749,8 +765,10 @@ def build(source, rules, table, clamp=True):
                 stats["edges cut"] += 1
     segments.sort(key=lambda seg: seg["k"])
     failures = collections.Counter()
-    for i, seg in enumerate(segments):
+    numbered = [seg for seg in segments if seg["hw"] in rules.vehicle_classes] + [seg for seg in segments if seg["hw"] not in rules.vehicle_classes]
+    for i, seg in enumerate(numbered):
         seg["id"] = f"{city_id}-seg-{i}"
+    for seg in segments:
         if tuple(sorted(seg)) != SEGMENT_KEYS:
             raise common.BuildError(f"segment {seg['k']}: keys {sorted(seg)} are not the contract's {len(SEGMENT_KEYS)}")
         for number in identity_failures(seg):
@@ -771,6 +789,8 @@ def build(source, rules, table, clamp=True):
         "crossingNodes": source["crossingNodes"],
         "continental": [],
     }
+    if flush:
+        contract["flushHighways"] = sorted(flush)
     report = {
         "city": city_id,
         "rules": rules.doc["version"],
@@ -793,6 +813,7 @@ def build(source, rules, table, clamp=True):
         "identities": {"checkedSegments": len(segments), "failures": 0, "list": list(IDENTITIES)},
         "tableValuesRead": [{"id": entry_id, "key": key, "metricValue": value} for (entry_id, key), value in sorted(table.used.items())],
         "footprintClamp": bool(clamp),
+        "flushHighways": sorted(flush),
         "adapter": source["adapter"],
     }
     return contract, report
@@ -1020,7 +1041,7 @@ def way_points(way):
     return {p for _, a, b in way_edges(way) for p in (a, b)}
 
 
-def select(source, rules, corridor=None, pedestrian=None, reasons=None):
+def select(source, rules, corridor=None, reasons=None):
     """(the source with only the ways that get a drawn street, the selection
     report). Rules and their order are `selection` of the rules file; the
     first rule that takes a way leaves it undrawn. A drawn way is written at
@@ -1034,19 +1055,23 @@ def select(source, rules, corridor=None, pedestrian=None, reasons=None):
     is road the city shows without streets and loses with them. `corridor`
     (min x, min z, max x, max z) reports the same length inside a box.
 
-    `pedestrian`, a set of way ids, keeps those ways out of the class rule
-    (a pedestrian street the caller has chosen to draw). `reasons`, a dict
-    the caller hands in, is filled with the rule that took each undrawn way,
-    by way id; it changes nothing that is returned."""
+    A way of `drawnNonVehicleClasses` (a pedestrian street) passes the
+    class rule and meets the same rules as a vehicle way, then two of its
+    own: `no-width` (no width tag) and `crossing-off-node`. The rules that
+    read the drawn network (`structure-only`, `driveway-stub`) read the
+    vehicle ways alone, so every vehicle way is drawn or left out exactly
+    as it is without pedestrian streets.
+
+    `reasons`, a dict the caller hands in, is filled with the rule that
+    took each undrawn way, by way id; it changes nothing that is returned."""
     sel, ways = rules.selection, source["ways"]
-    pedestrian = pedestrian or set()
     reason = {}
     classes = [rules.fold(way["highway"]) for way in ways]
     lengths = [way_length(way) for way in ways]
     inside = inside_rings(source["buildings"], rules)
     spacing = rules.joins["footprintSampleSpacingM"]
     for wi, way in enumerate(ways):
-        if classes[wi] not in rules.vehicle_classes and way["way"] not in pedestrian:
+        if classes[wi] not in rules.vehicle_classes and classes[wi] not in rules.drawn_non_vehicle:
             reason[wi] = "class"
         elif any(way[flag] for flag in sel["structureFlags"]):
             reason[wi] = "structure"
@@ -1056,8 +1081,10 @@ def select(source, rules, corridor=None, pedestrian=None, reasons=None):
             reason[wi] = "inside-buildings"
         elif lengths[wi] <= rules.node_snap:
             reason[wi] = "sliver"
-    # groups of the ways still standing, joined where they share a vertex.
-    standing = [wi for wi in range(len(ways)) if wi not in reason]
+        elif classes[wi] in rules.drawn_non_vehicle and not way.get("width"):
+            reason[wi] = "no-width"
+    # groups of the vehicle ways still standing, joined where they share a vertex.
+    standing = [wi for wi in range(len(ways)) if wi not in reason and classes[wi] in rules.vehicle_classes]
     points = {wi: way_points(ways[wi]) for wi in standing}
     parent = {wi: wi for wi in standing}
 
@@ -1093,6 +1120,33 @@ def select(source, rules, corridor=None, pedestrian=None, reasons=None):
             edges = list(way_edges(ways[wi]))
             if edges and (shared[edges[0][1]] < 2 or shared[edges[-1][2]] < 2):
                 reason[wi] = "driveway-stub"
+    # a drawn non-vehicle way that crosses a drawn vehicle way, or ends on one, away from a node.
+    snap = rules.node_snap
+    carriageways = Grid(rules.joins["indexCellM"])
+    for wi in standing:
+        if wi not in reason:
+            for _, c, d in way_edges(ways[wi]):
+                if c != d:
+                    carriageways.add(c[0], c[1], d[0], d[1], (c, d))
+
+    def off_node(c, d, p):
+        return math.hypot(p[0] - c[0], p[1] - c[1]) > snap and math.hypot(p[0] - d[0], p[1] - d[1]) > snap
+
+    def crosses_off_node(way):
+        edges = [(a, b) for _, a, b in way_edges(way) if a != b]
+        ends = {edges[0][0], edges[-1][1]} if edges else set()
+        for a, b in edges:
+            for index in carriageways.query(min(a[0], b[0]) - snap, min(a[1], b[1]) - snap, max(a[0], b[0]) + snap, max(a[1], b[1]) + snap):
+                c, d = carriageways.items[index]
+                hit = crossing_point(a, b, c, d)
+                if (hit is not None and off_node(c, d, hit)) or any(along(c, d, p)[1] <= snap and off_node(c, d, p) for p in (a, b) if p in ends):
+                    return True
+        return False
+    # every at-grade way of a drawn non-vehicle class is tested, so the report can say what the rule would take before the others.
+    crossing_any = [wi for wi, way in enumerate(ways) if classes[wi] in rules.drawn_non_vehicle and reason.get(wi) != "structure" and crosses_off_node(way)]
+    for wi in crossing_any:
+        if wi not in reason:
+            reason[wi] = "crossing-off-node"
     if reasons is not None:
         reasons.update((ways[wi]["way"], why) for wi, why in reason.items())
     drawn, at_grade_layer = [], []
@@ -1123,12 +1177,27 @@ def select(source, rules, corridor=None, pedestrian=None, reasons=None):
             out["atGradeVehicleMetresInCorridor"] = round(math.fsum(inside_box.values()), 1)
             out["atGradeVehicleWaysInCorridor"] = sorted(inside_box, key=int)
         return out
+    def row(wi):
+        return {"way": ways[wi]["way"], "name": ways[wi]["name"], "metres": round(lengths[wi], rules.contract["metresDecimals"])}
+
+    def non_vehicle_report():
+        drawn_here = [wi for wi in range(len(ways)) if wi not in reason and classes[wi] in rules.drawn_non_vehicle]
+        places = rules.contract["metresDecimals"]
+        return {
+            "classes": sorted(rules.drawn_non_vehicle), "flushClasses": list(rules.flush_classes),
+            "ways": len(drawn_here), "km": round(math.fsum(lengths[wi] for wi in drawn_here) / MM_PER_M, places),
+            "segments": sum(1 for wi in drawn_here for _, a, b in way_edges(ways[wi]) if a != b),
+            "heldForWidth": [row(wi) for wi, why in sorted(reason.items()) if why == "no-width"],
+            "heldOffNode": [row(wi) for wi, why in sorted(reason.items()) if why == "crossing-off-node"],
+            "crossingOffNodeBeforeOtherRules": {"ways": len(crossing_any), "list": [dict(row(wi), heldBy=reason[wi]) for wi in crossing_any]},
+        }
     report = {
         "note": sel["note"],
         "cityFile": tally(range(len(ways))),
         "drawn": tally(wi for wi in range(len(ways)) if wi not in reason),
         "undrawn": [dict(rule=name, what=sel["rules"][name], **tally(wi for wi, why in sorted(reason.items()) if why == name)) for name in sel["order"]],
         "drawnAtGradeWithALayerTag": at_grade_layer,
+        "drawnNonVehicle": non_vehicle_report(),
     }
     if corridor is not None:
         report["corridor"] = {"minX": corridor[0], "minZ": corridor[1], "maxX": corridor[2], "maxZ": corridor[3]}

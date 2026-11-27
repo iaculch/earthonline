@@ -77,7 +77,7 @@
       }
     },
     "placeholderWidth": {"id": "travel-lane-clearance-at-bulbout-auto-sf"},
-    "placeholderWidthNote": "A way of a class that carries no traffic (footway, path, pedestrian street, ...) and has no width tag is written one city lane wide. That is a placeholder, INFERRED, and no statement about the real way."
+    "placeholderWidthNote": "A way of a class that carries no traffic (footway, path, pedestrian street, ...) and has no width tag is written one city lane wide in a scratch build of every way (--all-ways). That is a placeholder, INFERRED, and no statement about the real way. The entry is a vehicle lane clearance and sets no drawn pedestrian surface: a way of `selection.drawnNonVehicleClasses` is drawn only with its own width tag (selection rule `no-width`), and the builder refuses a contract in which a segment of a flush class has a width that is not the survey's. The table has no entry for the width of a pedestrian street, a mall or a plaza."
   },
   "classes": {
     "fold": {"residential_link": "residential"},
@@ -110,16 +110,22 @@
   },
   "selection": {
     "note": "Which ways of a city file get a drawn street in the city's tracked contract (eo_citydata/streets.py `select`). The rules are tried in `order`; the first that takes a way leaves it undrawn, and the build's NOTICE counts each. A way no rule takes is drawn AT GRADE, whatever its layer tag says. Every rule reads the way's own OpenStreetMap tags or its geometry against the city file's building outlines; what the geometry decides is the INFERRED tier.",
-    "order": ["class", "structure", "enclosed", "inside-buildings", "sliver", "structure-only", "driveway-stub"],
+    "order": ["class", "structure", "enclosed", "inside-buildings", "sliver", "no-width", "structure-only", "driveway-stub", "crossing-off-node"],
     "rules": {
-      "class": "a class that is not a vehicle way (`mirrors.vehicleClasses`): footways, paths, steps, cycleways, corridors, platforms, pedestrian streets, bus-only ways and tracks carry no traffic and are not streets of this contract",
+      "class": "a class that is neither a vehicle way (`mirrors.vehicleClasses`) nor one of `drawnNonVehicleClasses`: footways, paths, steps, cycleways, corridors, platforms, bus-only ways and tracks are not streets of this contract",
       "structure": "a bridge or a tunnel, of every class: a grade-separated structure, not a street on the ground",
       "enclosed": "tagged indoor, or on a level other than the ground's: a way inside a building or on a car-park deck",
       "inside-buildings": "tagged as a passage through a building, or with at least `joins.insideBuildingsShare` of its centreline inside building outlines",
       "sliver": "shorter over its whole length than the engine's node snap: both of its ends would be one junction",
+      "no-width": "no width in survey or table: a way of `drawnNonVehicleClasses` with no width tag of its own. The street-standards table has no width for a pedestrian street, a mall or a plaza, and `tableIds.placeholderWidth` is a vehicle lane clearance that sets no drawn pedestrian surface",
       "structure-only": "a group of controlled-access ways (`mirrors.stateRouteFullLaneClasses`) joined to each other and to bridges or tunnels and to no other street: the at-grade pieces of a grade-separated road",
-      "driveway-stub": "a service way tagged as a driveway with an end that meets no other drawn way: it runs into a lot or a building"
+      "driveway-stub": "a service way tagged as a driveway with an end that meets no other drawn vehicle way: it runs into a lot or a building (a pedestrian way it meets does not count, so drawing pedestrian streets changes no vehicle way)",
+      "crossing-off-node": "crosses a vehicle carriageway away from a node: a way of `drawnNonVehicleClasses` with an edge that crosses, or an end that lies within the engine's node snap of, the centreline of a drawn vehicle way more than the node snap from both ends of that vehicle edge. The street plan joins only segment ends and a vehicle segment is never cut for a pedestrian way (its key and bytes stay as they are), so there would be no junction there, only one surface lying on the other"
     },
+    "drawnNonVehicleClasses": ["pedestrian"],
+    "drawnNonVehicleClassesNote": "Classes that carry no traffic and are drawn all the same, as a paved surface for people on foot: OpenStreetMap's pedestrian street (a mall, a square mapped as a line). Each is one lane of no direction (`role` the class, `motor` 0) as wide as its own width tag, with no footway (`sl` and `sr` 0), no parking or cycle band and street type `none`. Its segments are numbered after every vehicle segment, in key order, so a vehicle segment keeps its id. It is not paved by the engine's options (`engine.excludeHighways` still lists it), so it cuts no vehicle edge and makes no junction record: every vehicle segment and every junction record is what it is without it.",
+    "flushClasses": ["pedestrian"],
+    "flushClassesNote": "Written as the contract's top-level `flushHighways`: the classes the engine may draw flush, a kerbless paved strip with no junction paint, while pedestrian streets are on (eo-structures `contract::pedestrian_streets`); while they are off the engine leaves every segment of these classes out of the loaded contract, so the city is drawn as it was without them. Every flush class is a drawn non-vehicle class.",
     "structureFlags": ["bridge", "tunnel"],
     "enclosed": {"tagIs": {"indoor": ["yes"]}, "tagPresentExcept": {"level": ["0"]}},
     "buildingPassage": {"tagIs": {"tunnel": ["building_passage", "building=passage"]}},

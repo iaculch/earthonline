@@ -64,7 +64,8 @@ class Base(unittest.TestCase):
 
     def build(self, ways, **kw):
         clamp = kw.pop("clamp", True)
-        return streets.build(source(ways, **kw), self.rules, self.table(), clamp=clamp)
+        flush = kw.pop("flush", ())
+        return streets.build(source(ways, **kw), self.rules, self.table(), clamp=clamp, flush=flush)
 
 
 class NoStreetLiteral(Base):
@@ -415,13 +416,93 @@ class Selection(Base):
 
     def test_a_class_that_is_no_vehicle_way_is_undrawn_and_loses_no_ribbon(self):
         street = sway(1, [0, 0, 100, 0])
-        others = [sway(2 + i, [0, 10 + i, 100, 10 + i], highway=hw) for i, hw in enumerate(("footway", "steps", "cycleway", "path", "pedestrian", "corridor", "busway", "track"))]
+        # a width tag draws none of them: only a drawn non-vehicle class passes the class rule.
+        others = [sway(2 + i, [0, 10 + i, 100, 10 + i], highway=hw, width=5.0) for i, hw in enumerate(("footway", "steps", "cycleway", "path", "corridor", "busway", "track"))]
         drawn, undrawn, _, _ = self.pick([street] + others)
         self.assertEqual(drawn, ["1"])
         self.assertEqual(undrawn["class"]["ways"], len(others))
         self.assertEqual(undrawn["class"]["atGradeVehicleWays"], 0)
-        self.assertIn("pedestrian", undrawn["class"]["byClass"])
+        self.assertEqual(self.rules.drawn_non_vehicle, {"pedestrian"})
         self.assertIn("pedestrian", self.rules.unpaved_classes, "the engine's own options leave the class unpaved")
+
+    def test_a_pedestrian_street_is_drawn_only_with_its_own_width_tag(self):
+        street = sway(1, [0, 0, 100, 0])
+        tagged = sway(2, [0, 0, 0, 80], highway="pedestrian", width=12.5, name="Mall")
+        untagged = sway(3, [100, 0, 100, 80], highway="pedestrian", name="Lane Mall")
+        drawn, undrawn, report, chosen = self.pick([street, tagged, untagged])
+        self.assertEqual(drawn, ["1", "2"])
+        self.assertEqual((undrawn["no-width"]["ways"], undrawn["class"]["ways"]), (1, 0))
+        ped = report["drawnNonVehicle"]
+        self.assertEqual((ped["ways"], ped["segments"], ped["km"]), (1, 1, 0.08))
+        self.assertEqual(ped["heldForWidth"], [{"way": "3", "name": "Lane Mall", "metres": 80}])
+        self.assertIn("no width in survey or table", self.rules.selection["rules"]["no-width"])
+        # the segment: one lane of no direction as wide as the tag, no motor lane, no footway, street type none, numbered after the vehicle segments.
+        contract, report = streets.build(chosen, self.rules, self.table(), flush=self.rules.flush_classes)
+        self.assertEqual(contract["flushHighways"], ["pedestrian"])
+        seg = next(s for s in contract["segments"] if s["hw"] == "pedestrian")
+        self.assertEqual((seg["w"], seg["ll"], seg["sl"], seg["sr"], seg["sw"], seg["st"], seg["kmh"]), (12.5, [[0, "pedestrian", 12.5, 0, 0]], 0, 0, 0, "none", None))
+        self.assertEqual(seg["id"], "testville-seg-1")
+        self.assertEqual(report["tiers"]["width"], {"survey": {"segments": 1, "km": 0.08}})
+        self.assertEqual(report["flushHighways"], ["pedestrian"])
+        # it is not paved by the engine's options: it cuts no vehicle edge and makes no junction record.
+        alone, _ = streets.build(dict(chosen, ways=[w for w in chosen["ways"] if w["highway"] != "pedestrian"]), self.rules, self.table())
+        self.assertEqual([s for s in contract["segments"] if s["hw"] != "pedestrian"], alone["segments"])
+        self.assertNotIn("flushHighways", alone)
+
+    def test_a_flush_segment_without_its_own_width_is_refused(self):
+        with self.assertRaises(common.BuildError):
+            self.build([way(1, [0, 0, 100, 0]), way(2, [0, 0, 0, 80], highway="pedestrian")], flush=["pedestrian"])
+        # a scratch build of every way (no flush class) still writes the placeholder, INFERRED.
+        contract, report = self.build([way(1, [0, 0, 100, 0]), way(2, [0, 0, 0, 80], highway="pedestrian")])
+        self.assertNotIn("flushHighways", contract)
+        self.assertEqual(report["tiers"]["width"], {"inferred": {"segments": 1, "km": 0.08}})
+
+    def test_vehicle_segments_keep_their_ids_when_pedestrian_streets_are_drawn(self):
+        ways = [way(10, [0, 0, 50, 0, 100, 0]), way(30, [100, 0, 100, 50]), way(20, [50, 0, 50, -60], highway="pedestrian", width=8.0)]
+        contract, _ = self.build(ways, flush=["pedestrian"])
+        keys = [s["k"] for s in contract["segments"]]
+        self.assertEqual(keys, sorted(keys))
+        ids = {s["k"]: s["id"] for s in contract["segments"]}
+        self.assertEqual(ids, {"sf-street-10:0": "testville-seg-0", "sf-street-10:1": "testville-seg-1", "sf-street-30:0": "testville-seg-2", "sf-street-20:0": "testville-seg-3"})
+        without, _ = self.build(ways[:2])
+        self.assertEqual([s for s in contract["segments"] if s["hw"] != "pedestrian"], without["segments"])
+
+    def test_a_pedestrian_street_across_a_carriageway_away_from_a_node_is_held(self):
+        snap = self.rules.node_snap
+        street = sway(1, [0, 0, 100, 0])
+        across = sway(2, [50, -40, 50, 40], highway="pedestrian", width=6.0)  # crosses the street's one edge mid-way
+        onto = sway(3, [70, 40, 70, snap / 2], highway="pedestrian", width=6.0)  # ends on it, mid-edge, within the snap
+        at_vertex = sway(4, [100, 0, 100, 60], highway="pedestrian", width=6.0)  # meets it at its end: a node
+        near_end = sway(5, [0, 40, snap / 2, snap / 2], highway="pedestrian", width=6.0)  # ends within the snap of the street's end
+        drawn, undrawn, report, _ = self.pick([street, across, onto, at_vertex, near_end])
+        self.assertEqual(drawn, ["1", "4", "5"])
+        self.assertEqual(undrawn["crossing-off-node"]["ways"], 2)
+        self.assertEqual([r["way"] for r in report["drawnNonVehicle"]["heldOffNode"]], ["2", "3"])
+        # the rule reads drawn vehicle ways only: a footway or an undrawn street crossed is no carriageway.
+        indoor = sway(6, [0, 200, 100, 200], tags={"indoor": "yes"})
+        over = sway(7, [50, 160, 50, 240], highway="pedestrian", width=6.0)
+        drawn, undrawn, report, _ = self.pick([indoor, over])
+        self.assertEqual(drawn, ["7"])
+        # a way an earlier rule took is listed as crossing, by that rule.
+        indoor_ped = sway(8, [50, -40, 50, 40], highway="pedestrian", width=6.0, tags={"indoor": "yes"})
+        _, undrawn, report, _ = self.pick([street, indoor_ped])
+        self.assertEqual(undrawn["crossing-off-node"]["ways"], 0)
+        self.assertEqual(report["drawnNonVehicle"]["crossingOffNodeBeforeOtherRules"]["list"], [{"way": "8", "name": "Street 8", "metres": 80, "heldBy": "enclosed"}])
+
+    def test_a_pedestrian_street_changes_no_vehicle_way(self):
+        """`structure-only` and `driveway-stub` read the vehicle ways alone: a
+        pedestrian street joined to a driveway's loose end or to a group of
+        controlled-access ways leaves each as it is without it."""
+        a = sway(1, [0, 0, 50, 0, 100, 0])
+        stub = sway(3, [50, 0, 50, 20], highway="service", tags={"service": "driveway"})
+        mall = sway(4, [50, 20, 50, 80], highway="pedestrian", width=10.0)
+        deck = sway(5, [0, 500, 100, 500], highway="motorway", bridge=True, sep=True)
+        between = sway(6, [100, 500, 200, 500], highway="motorway")
+        plaza = sway(7, [200, 500, 300, 500], highway="pedestrian", width=10.0)
+        street = sway(8, [300, 500, 400, 500])
+        drawn, undrawn, _, _ = self.pick([a, stub, mall, deck, between, plaza, street])
+        self.assertEqual(drawn, ["1", "4", "7", "8"])
+        self.assertEqual((undrawn["driveway-stub"]["ways"], undrawn["structure-only"]["ways"]), (1, 1))
 
     def test_a_bridge_or_a_tunnel_of_every_class_is_undrawn_and_was_never_a_ribbon(self):
         ways = [sway(1, [0, 0, 100, 0]), sway(2, [0, 10, 100, 10], bridge=True, sep=True, layer="1"), sway(3, [0, 20, 100, 20], tunnel=True, sep=True, highway="motorway"),
@@ -519,7 +600,7 @@ class TrackedContract(Base):
         cls.chosen, cls.selection = streets.select(streets.source_of_osm_city_file(cls.doc, cls.rules), cls.rules, corridor=cls.corridor)
 
     def test_the_tracked_file_is_what_the_builder_writes_today(self):
-        contract, _ = streets.build(self.chosen, self.rules, self.table())
+        contract, _ = streets.build(self.chosen, self.rules, self.table(), flush=self.rules.flush_classes)
         with open(self.FILE, "rb") as f:
             tracked = f.read()
         self.assertEqual(common.sha256_bytes(streets.contract_bytes(contract)[0]), common.sha256_bytes(tracked), "rebuild: python3 -I scripts/world-data/build-streets.py --city sydney --write")
@@ -534,8 +615,10 @@ class TrackedContract(Base):
         # a lane count the tag does not give is never counted as survey: the survey line is the ways written as tagged.
         roads = {str(r.get("way", r["id"])): r for r in self.doc["roads"]}
         prefix = self.rules.contract["streetIdPrefix"]
-        as_tagged = [s for s in self.contract["segments"] if roads[s["sid"][len(prefix):]].get("lanes") == s["ln"]]
-        tagged = [s for s in self.contract["segments"] if roads[s["sid"][len(prefix):]].get("lanes")]
+        # a pedestrian street's one lane is no lane count: only vehicle segments are counted.
+        vehicle = [s for s in self.contract["segments"] if s["hw"] in self.rules.vehicle_classes]
+        as_tagged = [s for s in vehicle if roads[s["sid"][len(prefix):]].get("lanes") == s["ln"]]
+        tagged = [s for s in vehicle if roads[s["sid"][len(prefix):]].get("lanes")]
         self.assertRegex(flat, rf"lanes survey {len(as_tagged)} segments ")
         self.assertGreater(len(tagged), len(as_tagged))
         self.assertIn(f"Lane counts that are not the way's tag. {len(tagged) - len(as_tagged)} segments ", flat)
@@ -567,7 +650,7 @@ class TrackedContract(Base):
         footwayless = sum(1 for s in self.contract["segments"] if not (s["sl"] or s["sr"]))
         self.assertGreater(footwayless, 0)
 
-    def test_every_segment_is_an_at_grade_vehicle_way_of_the_city_file(self):
+    def test_every_segment_is_an_at_grade_vehicle_way_or_pedestrian_street_of_the_city_file(self):
         roads = {}
         for r in self.doc["roads"]:
             roads.setdefault(str(r.get("way", r["id"])), r)
@@ -581,8 +664,14 @@ class TrackedContract(Base):
             road = roads.get(s["sid"][len(prefix):])
             self.assertIsNotNone(road, f"{s['sid']} is no way of the city file")
             self.assertFalse(road["bridge"] or road["tunnel"], s["k"])
-            self.assertIn(self.rules.fold(road["highway"]), self.rules.vehicle_classes, s["k"])
-            self.assertNotIn(s["hw"], self.rules.unpaved_classes, s["k"])
+            self.assertEqual(self.rules.fold(road["highway"]), s["hw"], s["k"])
+            if s["hw"] in self.rules.vehicle_classes:
+                self.assertNotIn(s["hw"], self.rules.unpaved_classes, s["k"])
+                # every lane of a vehicle segment is a moving lane.
+                self.assertTrue(s["ll"] and all(lane[4] == 1 and lane[1] == "through" for lane in s["ll"]), s["k"])
+            else:
+                # no other class: a segment that is no vehicle way is of a flush class.
+                self.assertIn(s["hw"], self.contract["flushHighways"], s["k"])
             self.assertEqual((s["sep"], s["ped"]), (0, 1), s["k"])
             self.assertEqual(streets.identity_failures(s), [], s["k"])
             # the city file writes a coordinate to its tenth of a metre: a vertex cut on the extent's edge may round that far past it.
@@ -601,7 +690,8 @@ class TrackedContract(Base):
         by_rule = {u["rule"]: u for u in sel["undrawn"]}
         # a bridge or a tunnel was never a ribbon, and a class that is no vehicle way never one either.
         self.assertEqual((by_rule["structure"]["atGradeVehicleWays"], by_rule["class"]["atGradeVehicleWays"]), (0, 0))
-        self.assertEqual(by_rule["structure"]["ways"], sum(1 for w in ways if any((r["bridge"] or r["tunnel"]) and self.rules.fold(r["highway"]) in self.rules.vehicle_classes
+        drawable = self.rules.vehicle_classes | self.rules.drawn_non_vehicle
+        self.assertEqual(by_rule["structure"]["ways"], sum(1 for w in ways if any((r["bridge"] or r["tunnel"]) and self.rules.fold(r["highway"]) in drawable
                                                                                  for r in self.doc["roads"] if str(r.get("way", r["id"])) == w)))
 
     def test_every_junction_record_says_whether_its_position_is_surveyed(self):
@@ -622,10 +712,42 @@ class TrackedContract(Base):
         self.assertIn(f"{len(self.doc['signals']) - moved - on_vertex} have no such vertex in reach (unresolved, left out)", flat)
         self.assertIn(f"They make {len(records)} junction records", flat)
 
-    def test_no_pedestrian_street_is_drawn(self):
-        """The class stays undrawn: see native/README.md, 'Pedestrian streets'."""
-        self.assertNotIn("pedestrian", {s["hw"] for s in self.contract["segments"]})
-        self.assertGreater(self.selection["undrawn"][0]["byClass"]["pedestrian"]["ways"], 0)
+    def test_pedestrian_streets_are_drawn_flush_at_their_surveyed_width_only(self):
+        """The contract declares the class flush, and every segment of it is a
+        surface of no traffic as wide as its way's own width tag: no
+        footway, no motor lane, street type none. No other class that is no
+        vehicle way is in it. See native/README.md, 'Pedestrian streets'."""
+        self.assertEqual(self.contract["flushHighways"], ["pedestrian"])
+        self.assertEqual({s["hw"] for s in self.contract["segments"]} - self.rules.vehicle_classes, {"pedestrian"})
+        widths = {w["way"]: w["width"] for w in self.chosen["ways"]}
+        prefix = self.rules.contract["streetIdPrefix"]
+        vehicle = [s for s in self.contract["segments"] if s["hw"] in self.rules.vehicle_classes]
+        ped = [s for s in self.contract["segments"] if s["hw"] == "pedestrian"]
+        self.assertGreater(len(ped), 0)
+        for s in ped:
+            tag = widths[s["sid"][len(prefix):]]
+            self.assertTrue(tag, f"{s['k']}: drawn with no width tag")
+            self.assertEqual(round(s["w"] * streets.CM_PER_M), streets.ceil_cm(self.rules, tag), s["k"])
+            self.assertEqual((s["sl"], s["sr"], s["sw"], s["st"], s["ln"]), (0, 0, 0, "none", 1), s["k"])
+            self.assertEqual([lane[0] for lane in s["ll"]] + [lane[4] for lane in s["ll"]], [0, 0], s["k"])
+            self.assertEqual(sum(s[key] for key in ("pl", "pr", "cl", "cr", "cbl", "cbr", "shl", "shr")), 0, s["k"])
+        # vehicle segments are numbered first, in key order; pedestrian streets after them.
+        number = lambda s: int(s["id"].rsplit("-", 1)[1])  # noqa: E731
+        self.assertEqual(sorted(number(s) for s in vehicle), list(range(len(vehicle))))
+        self.assertEqual(sorted(number(s) for s in ped), list(range(len(vehicle), len(vehicle) + len(ped))))
+        self.assertEqual([s["id"] for s in sorted(ped, key=lambda s: s["k"])], [s["id"] for s in sorted(ped, key=number)])
+        # every pedestrian way of the city file is drawn or held by a named rule; none drawn at the placeholder lane width.
+        ped_report = self.selection["drawnNonVehicle"]
+        self.assertEqual((ped_report["ways"], ped_report["segments"]), (len({s["sid"] for s in ped}), len(ped)))
+        self.assertEqual(self.selection["cityFile"]["byClass"]["pedestrian"]["ways"],
+                         ped_report["ways"] + sum(u["byClass"].get("pedestrian", {}).get("ways", 0) for u in self.selection["undrawn"]))
+        self.assertNotIn("pedestrian", next(u for u in self.selection["undrawn"] if u["rule"] == "class")["byClass"])
+        with open(self.NOTICE, encoding="utf-8") as f:
+            flat = " ".join(f.read().split())
+        self.assertIn(f"{ped_report['ways']} ways ({ped_report['km']} km, {ped_report['segments']} segments) are drawn", flat)
+        self.assertIn("No width in survey or table.", flat)
+        for row in ped_report["heldForWidth"]:
+            self.assertTrue(row["name"] in flat or row["way"] in flat, row)
 
 
 class Adapters(Base):

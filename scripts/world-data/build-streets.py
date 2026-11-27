@@ -31,8 +31,11 @@ source; the sources lock itself is not changed (a contract is a built file,
 not a raw input).
 
 Which ways get a drawn street is `selection` of the rules file: at-grade
-vehicle streets, with each rule that leaves a way undrawn counted in the
-NOTICE. Bridges and tunnels are never drawn.
+vehicle streets, and the pedestrian streets that carry a width tag of their
+own, with each rule that leaves a way undrawn counted in the NOTICE. Bridges
+and tunnels are never drawn. A contract built with the selection declares
+the classes the engine may draw flush (`flushHighways`); a scratch build of
+every way (`--all-ways`) and `--score-sf` declare none.
 
 `--score-sf` runs the same core, without the selection, on San Francisco's
 city file read as OpenStreetMap alone, so the result can be scored against
@@ -63,6 +66,7 @@ SF_CITY_FILE = "public/data/sf/sf-city.json.gz"
 OUTPUT_LINE = re.compile(r"^Output sha256:\s+([0-9a-f]{64})\b", re.M)
 RULE_INDENT = "          "
 PERCENT = 100
+AREAS_NOT_BUILT = "pedestrian areas"
 ORIGIN_WORDS = {"tag": "the way's lanes tag", "untagged": "no lanes tag (the untagged count)", "tag-not-written": "a lanes tag not written"}
 
 
@@ -125,6 +129,53 @@ def pair_list(rows, key):
     return "; ".join(f"{' / '.join(n or 'unnamed' for n in r['names'])} (ways {', '.join(r['ways'])}) {r[key]} m" for r in rows) or "none"
 
 
+def held_list(rows):
+    """'name (n ways, m m)' for every name, longest first, then the unnamed ways by id."""
+    named, unnamed = {}, []
+    for r in rows:
+        if r["name"]:
+            n = named.setdefault(r["name"], [0, 0])
+            n[0] += 1
+            n[1] += r["metres"]
+        else:
+            unnamed.append(r)
+    parts = [f"{name} ({n} way{'s' if n != 1 else ''}, {round(m, 1)} m)" for name, (n, m) in sorted(named.items(), key=lambda item: (-item[1][1], item[0]))]
+    if unnamed:
+        parts.append(f"{len(unnamed)} unnamed ways, {round(sum(r['metres'] for r in unnamed), 1)} m: " + ", ".join(r["way"] for r in sorted(unnamed, key=lambda r: int(r["way"]))))
+    return "; ".join(parts)
+
+
+def pedestrian_paragraph(city, report, rules):
+    """What the NOTICE says of the drawn non-vehicle classes: how many are
+    drawn, how many each rule holds, and which ways are held for width."""
+    sel, ped = report["selection"], report["selection"]["drawnNonVehicle"]
+    classes = sorted(rules.drawn_non_vehicle)
+    held = [(u["rule"], sum(u["byClass"].get(hw, {}).get("ways", 0) for hw in classes), round(sum(u["byClass"].get(hw, {}).get("km", 0) for hw in classes), rules.contract["metresDecimals"]))
+            for u in sel["undrawn"] if u["rule"] != "class"]
+    city_file = sum(sel["cityFile"]["byClass"].get(hw, {}).get("ways", 0) for hw in classes)
+    city_km = round(sum(sel["cityFile"]["byClass"].get(hw, {}).get("km", 0) for hw in classes), rules.contract["metresDecimals"])
+    crossing = ped["heldOffNode"]
+    return "\n\n".join([
+        wrap(f"Pedestrian streets (class {', '.join(classes)}; declared flush in the contract's flushHighways: {', '.join(rules.flush_classes)}). The city file carries "
+             f"{city_file} such ways ({city_km} km); {ped['ways']} ways ({ped['km']} km, {ped['segments']} segments) are drawn. Each is one lane of no direction, no motor "
+             "lane, as wide as the way's own width tag (survey), with no footway, no parking or cycle band, street type none and no junction record; its segments are "
+             "numbered after every vehicle segment, so no vehicle segment's id, key or bytes change. The engine draws them only while pedestrian streets are on "
+             "(off by default; --pedestrian-streets or EO_PEDESTRIAN_STREETS=1; --no-pedestrian-streets wins) and leaves every one of them out of the loaded "
+             "contract otherwise. Held, by the first rule that takes the way: "
+             + "; ".join(f"{rule} {n} ways ({km} km)" for rule, n, km in held if n) + "."),
+        wrap("No width in survey or table. The street-standards table has no width for a pedestrian street, a mall or a plaza, and its placeholder (a vehicle "
+             "lane clearance) sets no drawn pedestrian surface, so a pedestrian way with no width tag is held: " + held_list(ped["heldForWidth"]) + "."),
+        wrap(f"Crosses a vehicle carriageway away from a node: {len(crossing)} ways held"
+             + (" (" + ", ".join(f"way {r['way']} {r['name'] or 'unnamed'}" for r in crossing) + ")" if crossing else "")
+             + f". The rule reads only ways no earlier rule took; {ped['crossingOffNodeBeforeOtherRules']['ways']} pedestrian ways of the city file cross or end on a "
+             "drawn vehicle way away from a node when no other rule is read ("
+             + (", ".join(f"way {r['way']} {r['name'] or 'unnamed'}, held by {r['heldBy']}" for r in ped["crossingOffNodeBeforeOtherRules"]["list"]) or "none") + ")."),
+        wrap(f"Pedestrian areas. The city file carries no area: {report['cityFileAreas']['leftOut']} highway ways mapped as areas are left out of its roads"
+             + (f" (its meta.notBuilt: \"{report['cityFileAreas']['note']}\")" if report["cityFileAreas"]["note"] else "")
+             + ". A pedestrian surface mapped only as an area, with no line way, has no record in this contract and is not drawn."),
+    ])
+
+
 def notice(city, entry, report, rules, table):
     """The contract's NOTICE: what verify-city-data.py checks (the output
     digests, the source digest the lock pins, the digest of every tracked
@@ -158,7 +209,7 @@ def notice(city, entry, report, rules, table):
     below = report["measures"].get("againstBuildingsCountingOutlinesBelowGround")
     apart = [r for r in ac["pairs"] if r["kind"] != "atSharedVertex"]
     paragraphs = [
-        wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets of {common.rel(city.file('city.json.gz'))}, cut into one segment "
+        wrap(f"This file is a Derivative Database of OpenStreetMap: the at-grade vehicle streets and the width-tagged pedestrian streets of {common.rel(city.file('city.json.gz'))}, cut into one segment "
              f"per centreline edge, each with a cross-section, in local metres (x east, z south, {city.id}-frame-south-v1) for the extent lat {min_lat}..{max_lat}, "
              f"lon {min_lon}..{max_lon}. The derived database is offered under the ODbL 1.0. Any public use must keep the attribution above and share derivative "
              "databases under the ODbL. No contributor name, user id or changeset of the extract is read or kept."),
@@ -188,6 +239,7 @@ def notice(city, entry, report, rules, table):
              + (f" The walk corridor is the box \"{city.config['streets']['walkCorridor']['name']}\" of the city definition "
                 f"(x {corridor['minX']}..{corridor['maxX']}, z {corridor['minZ']}..{corridor['maxZ']})." if corridor else "")
              + " Undrawn, by the first rule that takes the way:") + "\n" + "\n".join(rule_lines),
+        pedestrian_paragraph(city, report, rules),
         wrap(f"Drawn at grade with a layer tag: {len(layer)} ways carry a layer other than 0 with neither bridge nor tunnel; each is drawn on the ground. "
              "Their OpenStreetMap way ids: " + (", ".join(w["way"] for w in layer) or "none") + "."),
         wrap(f"Footways (inferred). A footway is held back to the nearest building outline of the city file ({topo.get('footway sides held back to a building', 0)} segment sides; "
@@ -240,7 +292,7 @@ def notice(city, entry, report, rules, table):
         f"Check:   python3 -I scripts/verify/verify-city-data.py --city {city.id}",
     ]
     return common.notice_text(
-        f"{city.id}-street-city.json.gz - {city.name} drawn streets: the at-grade vehicle streets the selection rules leave drawn, as centreline segments with an estimated cross-section, the signalised junctions and the crossings",
+        f"{city.id}-street-city.json.gz - {city.name} drawn streets: the at-grade vehicle streets and the pedestrian streets the selection rules leave drawn, as centreline segments with a cross-section, the signalised junctions and the crossings",
         [source],
         f"{SCRIPT} ({rules.contract['version']}, rules {rules.doc['version']}), from {common.rel(city.file('city.json.gz'))}",
         [("Output sha256", f"{out['sha256']} ({out['file']}, {out['bytes']} bytes)"),
@@ -289,7 +341,7 @@ def main():
         inputs["standardsTable"] = {"file": common.rel(table.path), "sha256": table.sha256}
         inputs["rules"] = {"file": common.rel(rules.path), "sha256": rules.sha256}
         inputs["streetOptions"] = {"file": rules.options_file, "sha256": rules.options_sha256}
-        contract, report = streets.build(source, rules, table, clamp=not args.no_footprint_clamp)
+        contract, report = streets.build(source, rules, table, clamp=not args.no_footprint_clamp, flush=rules.flush_classes if selection is not None else ())
         packed, raw = streets.contract_bytes(contract)
         origins = {way["way"]: streets.lanes_origin(rules, way["oneway"], way["lanes"]) for way in source["ways"] if rules.fold(way["highway"]) in rules.vehicle_classes}
         box = walk_corridor(city) if city is not None else None
@@ -305,6 +357,8 @@ def main():
         report["output"] = {"file": name + ".json.gz", "sha256": common.sha256_bytes(packed), "bytes": len(packed), "jsonSha256": common.sha256_bytes(raw), "jsonBytes": len(raw)}
         if selection is not None:
             report["selection"] = selection
+            stated = [line for line in city_file["meta"].get("notBuilt", []) if line.startswith(AREAS_NOT_BUILT)]
+            report["cityFileAreas"] = {"leftOut": city_file["meta"].get("roadRecords", {}).get("stats", {}).get("areas", 0), "note": stated[0] if stated else None}
         report_bytes = (json.dumps(report, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
         if args.write:
             common.write_atomic(city.file("street-city.json.gz"), packed)
