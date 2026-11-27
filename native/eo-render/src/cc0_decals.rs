@@ -416,6 +416,13 @@ pub fn place_with(world: &StreetWorld, key: (i32, i32), weather: bool) -> Vec<De
             j += 1;
         }
         let e = &world.plan.entries[ei as usize];
+        // a flush run (a pedestrian street, eo-street `Entry::flush`) has no
+        // carriageway, kerb or footway of its own: no wheel path, oil line,
+        // kerb paint or footway wear.
+        if e.flush {
+            k = j + 1;
+            continue;
+        }
         let g = &world.geoms[ei as usize];
         let run = eo_street::hash32(&e.id);
         let (lns, moving) = lanes(world, ei as usize);
