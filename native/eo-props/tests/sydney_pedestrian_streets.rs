@@ -414,14 +414,20 @@ fn pedestrian_streets_carry_no_vehicle_paint_heads_or_parking() {
 
 /// WRITTEN TO FAIL (the bars are 0 and are NOT MET): no marking triangle
 /// within a flush run or a junction of flush legs alone, and no parked car
-/// on a flush run. Where a pedestrian way crosses a vehicle street at a
-/// vertex that is no node of the plan (the contract has no intersection
-/// there, and the builder's rule `crosses a vehicle carriageway away from a
-/// node` did not hold the way), the flush run ends inside the carriageway:
-/// the vehicle street's own lane lines and parked cars lie within the flush
-/// band. The places are printed; a failure that is not at such a place is
-/// counted apart. The cause is the contract (a later rebuild, or a junction
-/// the plan infers), not the props.
+/// on a flush run. Where a flush run's strip lies on a vehicle carriageway
+/// away from any plan junction, the vehicle street's own lane lines and
+/// parked cars lie within the flush band. The places are printed; a failure
+/// that is not at such a place is counted apart. The causes, measured place
+/// by place from the contract (native/README.md, "Pedestrian streets"), are
+/// the street plan's, not the props' and mostly not the contract's: a wide
+/// strip's edge reaching a carriageway its centreline does not (Martin
+/// Place's 20690 and 20577, The Goods Line's 20633), and a kerbed run
+/// continuing as a flush run through a two-segment end with no transition
+/// (20607, 20631, 20646); `plan_carriageway_yield` lets a flush and a
+/// kerbed run never yield to each other and probes centrelines only, and
+/// the builder's `crossing-off-node` rule tests centrelines only, so a
+/// contract rebuild would not remove them. The engine change is the
+/// owner's decision.
 #[test]
 fn pedestrian_streets_marking_and_parking_bars_not_met() {
     let r = report();
