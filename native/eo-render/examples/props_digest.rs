@@ -12,8 +12,27 @@
 //! contract of `eo_structures::contract::load` under this process's
 //! switches). Companion of `eo-structures --example street_digest`.
 //!
-//!   cargo run --release -p eo-props --example props_digest
-//!   EO_CITY=sydney cargo run --release -p eo-props --example props_digest
+//! It lives in eo-render, which depends on eo-props, and not in eo-props:
+//! an eo-props example is built with eo-props' dev-dependencies, which turn
+//! serde_json's `float_roundtrip` on, so it would not parse the contract as
+//! the game does.
+//!
+//! Build all three digests with ONE pinned command, from native/:
+//!
+//!   cargo build --release -p eo-app -p eo-structures -p eo-agents -p eo-render --examples
+//!
+//! That selection resolves every crate's features exactly as the game's
+//! `cargo build --release` does (serde_json without `float_roundtrip`, with
+//! `preserve_order`), so the contract is parsed as eo-app parses it. A crate
+//! whose dev-dependencies turn `float_roundtrip` on (eo-props, eo-sim,
+//! eo-landmarks, eo-water) must not be selected: building
+//! `-p eo-props --examples` moves some parsed coordinates by an ulp and
+//! with them San Francisco's plan digest (0a11cc1c... becomes 384964e4...). Each digest prints a `contract float
+//! parse` line; a plan or mesh digest is only comparable with one whose
+//! build printed the same line.
+//!
+//!   ./target/release/examples/props_digest
+//!   EO_CITY=sydney ./target/release/examples/props_digest
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -37,6 +56,7 @@ fn main() -> anyhow::Result<()> {
     let w = std::sync::Arc::new(eo_props::load_world(&paths)?);
     println!("city {}", eo_data::city::name());
     println!("{}", eo_structures::contract::pedestrian_streets_line());
+    println!("{}", eo_structures::contract::contract_float_parse_line());
     let keys = w.tile_keys();
     let threads = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
     let chunk = keys.len().div_ceil(threads).max(1);
