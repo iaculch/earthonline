@@ -8,17 +8,23 @@
 //!   (Martin Place) to its north end at Alfred Street (Circular Quay): never
 //!   under the ground collider, never in a building's reach, and what is
 //!   under the feet at every step, by kind of surface;
-//!   (George Street's own line cannot be walked on a drawn surface: its
-//!   mall is not drawn. How much of it is drawn is held in eo-props'
-//!   `sydney_streets` test, from the city file);
+//!   (George Street's own line is walked in `sydney_first_walk`; how much
+//!   of it is drawn is held in eo-props' `sydney_streets` test, from the
+//!   city file);
+//! * Martin Place, a pedestrian street drawn with pedestrian streets on,
+//!   walked along its centreline from George Street to Macquarie Street;
 //! * a negative control for every surface count: the same walk in the world
 //!   without streets (the terrain, as `--no-streets` gives) stands on the
 //!   drawn surface at no step.
 //!
 //! Routes are taken from the city file (`sydney-city.json.gz`), so an
 //! undrawn stretch stays in the walk. The tracked contract is read by its
-//! path through the contract loader, in a process that runs Sydney. It
-//! checks where a body stands; it says nothing about how a street looks.
+//! path through the contract loader, in a process that runs Sydney, with
+//! pedestrian streets ON (the fixture sets the opt-in for its one load, as
+//! `EO_PEDESTRIAN_STREETS=1` would). Each bar is the one stated before the
+//! first run; a bar not met is printed as NOT MET with its causes and the
+//! test fails on purpose. It checks where a body stands; it says nothing
+//! about how a street looks.
 //!
 //!   cargo test --release -p eo-player --test sydney_walk -- --nocapture
 
@@ -59,7 +65,11 @@ fn fx() -> &'static Fx {
         let lift: serde_json::Value = serde_json::from_slice(&std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../eo-assets/data/authored-placement.json")).unwrap()).unwrap();
         let buildings = Arc::new(BuildingSet::from_city(&c, lift["constructionLiftM"].as_f64().unwrap()));
         let source = StreetContract::CityFile(city::STREET_CONTRACT_KIND);
-        let contract::Loaded { options: o, city: sc, .. } = contract::load_file(&source.file(&paths.city, &paths.repo_root), &contract::option_edits(source)).unwrap();
+        // pedestrian streets on for this one load, then the switch is the environment's again.
+        contract::set_pedestrian_switches(true, false);
+        let contract::Loaded { options: o, city: sc, flush_highways, .. } = contract::load_file(&source.file(&paths.city, &paths.repo_root), &contract::option_edits(source)).unwrap();
+        contract::set_pedestrian_switches(false, false);
+        assert!(!flush_highways.is_empty(), "Sydney's contract declares a flush class");
         let rings = c.buildings.iter().map(|b| b.ring.iter().map(|p| [p[0] as f64, p[1] as f64]).collect()).collect();
         let open_lift = o.open_ground_lift;
         let street = Arc::new(StreetWorld::build(o, sc, eo_street::Terrain { grid: elevation.clone(), carpet_lift: open_lift }, eo_street::BuildingIndex::new(rings)));
@@ -183,6 +193,11 @@ struct Walk {
     /// Grounded steps whose feet are not within `STAND_M` of the drawn surface under them, and the largest gap.
     grounded_off_surface: usize,
     worst_gap: f64,
+    /// The largest change of the feet's height between two grounded steps, and where.
+    worst_step: f64,
+    worst_step_at: [f64; 2],
+    /// Where a waypoint was not reached in 5 s and skipped.
+    stall_at: Vec<[f64; 2]>,
 }
 
 /// Walk `route` in `world` as `tests/collision.rs` does (never under the
@@ -198,6 +213,7 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
     let mut r = Walk { min_floor_gap: f64::MAX, ..Default::default() };
     let mut last_progress = (0usize, start);
     let mut last = start;
+    let mut last_grounded: Option<f64> = None;
     for step in 0..60 * 60 * 30 {
         let input = pilot.input(&mut player, world);
         if pilot.done() {
@@ -223,6 +239,14 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
             }
         }
         r.grounded += usize::from(player.character.grounded);
+        if player.character.grounded {
+            if let Some(y) = last_grounded {
+                if (feet.y - y).abs() > r.worst_step {
+                    (r.worst_step, r.worst_step_at) = ((feet.y - y).abs(), [feet.x, feet.z]);
+                }
+            }
+            last_grounded = Some(feet.y);
+        }
         let layer = fx.street.paved_layer_at(feet.x, feet.z);
         *r.under.entry(layer.map(|l| format!("{l:?}")).unwrap_or_else(|| "none".into())).or_default() += 1;
         if layer.is_none() && r.off_at.last().is_none_or(|q| (q[0] - feet.x).hypot(q[1] - feet.z) > 1.0) {
@@ -242,6 +266,7 @@ fn walk(fx: &Fx, world: &mut CollisionWorld, route: &[[f64; 2]]) -> Walk {
             last_progress = (step, feet);
         } else if step - last_progress.0 > 300 {
             r.stalls += 1;
+            r.stall_at.push([feet.x, feet.z]);
             pilot.next += 1;
             last_progress = (step, feet);
         }
@@ -263,7 +288,7 @@ fn say(what: &str, r: &Walk) {
         r.standing as f64 * 100.0 / r.steps.max(1) as f64,
         r.standing_on_pavement
     );
-    println!("  no drawn street under the feet at {:?}; grounded over a drawn surface but more than {STAND_M} m from it at {} steps (largest gap {:.3} m)", r.off_at.iter().map(|p| format!("({:.1}, {:.1})", p[0], p[1])).collect::<Vec<_>>(), r.grounded_off_surface, r.worst_gap);
+    println!("  no drawn street under the feet at {:?}; grounded over a drawn surface but more than {STAND_M} m from it at {} steps (largest gap {:.3} m); largest height change between grounded steps {:.3} m at ({:.1}, {:.1}); stalls at {:?}", r.off_at.iter().map(|p| format!("({:.1}, {:.1})", p[0], p[1])).collect::<Vec<_>>(), r.grounded_off_surface, r.worst_gap, r.worst_step, r.worst_step_at[0], r.worst_step_at[1], r.stall_at.iter().map(|p| format!("({:.1}, {:.1})", p[0], p[1])).collect::<Vec<_>>());
 }
 
 /// A kerb of the drawn Pitt Street: from the carriageway's middle the walker
@@ -319,25 +344,46 @@ fn climbs_a_drawn_kerb_of_pitt_street() {
     assert!(reached, "never reached the middle of the footway");
 }
 
-/// REGRESSION PIN (first run, 2026-11-25; the bar is 0): places on the
-/// asserted walk with no drawn street under the feet.
-const PIN_PLACES_OFF_THE_SURFACE: usize = 5;
-
 /// Pitt Street's north end in the city file, past the last vehicle record
 /// with a footway: a service link and a stretch of the class `pedestrian`
-/// onto Alfred Street (OpenStreetMap ways 1261789168 and 3997098; no city
-/// draws a pedestrian street). The asserted walk stops where they begin; the
-/// walk on to Alfred Street is recorded.
+/// onto Alfred Street (OpenStreetMap ways 1261789168 and 3997098). The
+/// pedestrian stretch is drawn only if the contract writes it (it needs a
+/// width tag); the walk on to Alfred Street is held to the bars once it is
+/// drawn, and is NOT MET with that cause until then.
 const PITT_STREET_NORTH_END: &[&str] = &["1261789168", "3997098"];
+const PITT_STREET_PEDESTRIAN_END: &str = "3997098";
+
+/// The ways the plan draws.
+fn drawn_ways(w: &StreetWorld) -> std::collections::BTreeSet<String> {
+    w.plan.entries.iter().flat_map(|e| e.pieces.iter()).filter_map(|&p| w.city.segments[p].street_id.as_deref().and_then(eo_data::street_contract::way_of_street_id).map(str::to_string)).collect()
+}
+
+/// The surface bars of a walk, as stated before the first run: no place
+/// without a drawn street under the feet, and a drawn surface under every
+/// step, stood on. Each miss with its places.
+fn surface_bars(what: &str, r: &Walk, not_met: &mut Vec<String>) {
+    let none = r.under.get("none").copied().unwrap_or(0);
+    if !r.off_at.is_empty() {
+        not_met.push(format!("{what}: {none} steps at {} places have no drawn street under the feet: {:?}", r.off_at.len(), r.off_at.iter().map(|p| format!("({:.1}, {:.1})", p[0], p[1])).collect::<Vec<_>>()));
+    }
+    if r.standing != r.steps {
+        not_met.push(format!(
+            "{what}: {} of {} steps stand on the drawn surface; of the rest {none} have nothing drawn under them and {} grounded steps are more than {STAND_M} m from the drawn surface (largest gap {:.3} m: steps onto and off kerbs and ramps)",
+            r.standing, r.steps, r.grounded_off_surface, r.worst_gap
+        ));
+    }
+}
 
 /// Pitt Street's footway from the corridor's south edge (Martin Place) north
 /// to the end of its vehicle street, and on to Alfred Street. The bars,
 /// stated before the first run: the walk finishes without a stall, and at
-/// every grounded step a drawn street surface is under the feet and the feet
-/// stand on it. The first holds; the two surface bars are NOT MET and are
-/// held to regression pins below. The control: in the world without streets
-/// the feet stand on the drawn surface at no step, so the counts are the
-/// street's.
+/// every step a drawn street surface is under the feet and the feet stand
+/// on it. Stage 5 held the two surface bars to regression pins (5 places,
+/// 99 steps in 100); they are held as stated here, and the walk on to
+/// Alfred Street is held to the same bars once its pedestrian stretch is
+/// drawn. A miss is printed as NOT MET with its causes and the test fails.
+/// The control: in the world without streets the feet stand on the drawn
+/// surface at no step, so the counts are the street's.
 #[test]
 fn walks_pitt_streets_footway_from_martin_place_to_circular_quay() {
     let fx = fx();
@@ -363,22 +409,121 @@ fn walks_pitt_streets_footway_from_martin_place_to_circular_quay() {
     let control = walk(fx, &mut fx.without_streets(), route);
     say("the vehicle street, control without streets (the terrain)", &control);
     let on = walk(fx, &mut fx.with_streets(), &whole);
-    say("on to Alfred Street, with streets (recorded, not asserted)", &on);
-    let off_on = on.under.get("none").copied().unwrap_or(0);
-    println!("  bar NOT MET on the north end: {off_on} of {} steps of the whole walk have no drawn street under the feet", on.steps);
+    say("on to Alfred Street, with streets", &on);
+    let mut not_met: Vec<String> = vec![];
 
     assert!(r.finished && r.stalls == 0, "the walk stalled {} times or did not finish", r.stalls);
     assert!(r.grounded * 10 > r.steps * 9, "grounded only {} of {} steps", r.grounded, r.steps);
     assert!(r.standing_on_pavement * 2 > r.steps, "most of a footway walk is on the pavement: {} of {}", r.standing_on_pavement, r.steps);
-    // The two surface bars are NOT MET. REGRESSION PINS, the numbers of the first run (2026-11-25), not acceptance figures:
-    // five places where the footway's surface has a gap a step or two wide under the route, and 99 steps in 100 standing
-    // on the drawn surface (99.2 % measured; the rest are steps onto and off kerbs and ramps, and the gaps).
-    let off = r.under.get("none").copied().unwrap_or(0);
-    println!("  bar NOT MET: {off} steps at {} places have no drawn street under the feet (regression pin {PIN_PLACES_OFF_THE_SURFACE} places)", r.off_at.len());
-    println!("  bar NOT MET: {} of {} grounded steps do not stand on the drawn surface under them (regression pin: 99 steps in 100 stand on it)", r.grounded_off_surface, r.grounded);
-    assert!(r.off_at.len() <= PIN_PLACES_OFF_THE_SURFACE, "places with no drawn street under the feet grew: {:?}", r.off_at);
-    assert!(r.standing * 100 >= r.steps * 99, "standing on the drawn surface at only {} of {} steps", r.standing, r.steps);
+    surface_bars("Pitt Street's vehicle street", &r, &mut not_met);
+    // on to Alfred Street.
+    if drawn_ways(&fx.street).contains(PITT_STREET_PEDESTRIAN_END) {
+        if !(on.finished && on.stalls == 0) {
+            not_met.push(format!("on to Alfred Street: finished {}, stalled {} times at {:?}", on.finished, on.stalls, on.stall_at));
+        }
+        surface_bars("on to Alfred Street", &on, &mut not_met);
+    } else {
+        not_met.push(format!(
+            "on to Alfred Street: the pedestrian stretch (way {PITT_STREET_PEDESTRIAN_END}) is not drawn even with pedestrian streets on: it has no width tag, so the builder holds it out of the contract (no width in survey or table; the owner's decision); {} of {} steps of the whole walk have no drawn street under the feet",
+            on.under.get("none").copied().unwrap_or(0),
+            on.steps
+        ));
+    }
     // the control: the same route on the terrain stands on the drawn surface nowhere.
     assert!(control.finished, "the control walk did not finish");
     assert_eq!(control.standing, 0, "the control stands on the drawn surface at {} steps: the count does not tell a street from the terrain", control.standing);
+
+    println!("\n{} bars not met", not_met.len());
+    for n in &not_met {
+        println!("NOT MET: {n}");
+    }
+    assert!(not_met.is_empty(), "{} bars not met:\n{}", not_met.len(), not_met.join("\n"));
+}
+
+/// Martin Place, a pedestrian street of the contract (width tag 34 m)
+/// drawn flush with pedestrian streets on, walked along its centreline
+/// from its George Street end to its Macquarie Street end: the contract's
+/// Martin Place segments, west to east. The bars, stated before the first
+/// run: the walk finishes and is never held, the feet's height never
+/// changes between two grounded steps by more than the table's kerb plus
+/// the standing tolerance, and every step has a drawn surface under it and
+/// stands on it. Where its records stop short of each other at a cross
+/// street the joins are reported: the gap between record ends and what is
+/// drawn in its middle. The control: in the world without streets fewer
+/// than 1 step in 100 is within the standing tolerance of the drawn surface
+/// (the strip lies near the terrain in places), so the surface bar fails.
+#[test]
+fn walks_martin_place_from_george_street_to_macquarie_street() {
+    let fx = fx();
+    let w = &fx.street;
+    let segs: Vec<&eo_street::city::Segment> = w.city.segments.iter().filter(|s| s.street_name == "Martin Place").collect();
+    assert!(!segs.is_empty(), "Martin Place is in the contract");
+    assert!(segs.iter().all(|s| w.o.flush_highways.contains(&s.highway)), "Martin Place is of a flush class");
+    let mut route: Vec<[f64; 2]> = segs.iter().flat_map(|s| s.points.iter().copied()).collect();
+    route.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    route.dedup();
+    let flush: Vec<&eo_street::plan::Entry> = w.plan.entries.iter().filter(|e| e.flush && w.city.segments[e.road].street_name == "Martin Place").collect();
+    println!(
+        "Martin Place: {} contract segments, {} drawn flush runs ({:.0} m), {} centreline points from ({:.1}, {:.1}) to ({:.1}, {:.1})",
+        segs.len(),
+        flush.len(),
+        flush.iter().map(|e| e.length).sum::<f64>(),
+        route.len(),
+        route[0][0],
+        route[0][1],
+        route[route.len() - 1][0],
+        route[route.len() - 1][1]
+    );
+    assert!(!flush.is_empty(), "pedestrian streets on draw Martin Place");
+    // the gaps between consecutive records of the street, where it meets a cross street.
+    let mut ends: Vec<([f64; 2], [f64; 2])> = segs.iter().map(|s| (s.points[0], s.points[s.points.len() - 1])).map(|(a, b)| if a[0] <= b[0] { (a, b) } else { (b, a) }).collect();
+    ends.sort_by(|a, b| a.0[0].total_cmp(&b.0[0]));
+    let gaps: Vec<([f64; 2], [f64; 2], f64)> = ends.windows(2).map(|q| (q[0].1, q[1].0, (q[1].0[0] - q[0].1[0]).hypot(q[1].0[1] - q[0].1[1]))).filter(|g| g.2 > 0.5).collect();
+
+    let r = walk(fx, &mut fx.with_streets(), &route);
+    say("Martin Place, with streets", &r);
+    let control = walk(fx, &mut fx.without_streets(), &route);
+    say("Martin Place, control without streets (the terrain)", &control);
+    for (a, b, d) in &gaps {
+        let m = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+        let layer = w.paved_layer_at(m[0], m[1]);
+        let names: Vec<String> = w.plan.entries.iter().filter(|e| centreline_distance(e, m) <= e.half + 0.5).map(|e| format!("{} {}{}", w.city.segments[e.road].street_name, e.highway, if e.flush { " flush" } else { "" })).collect();
+        let node = w.plan.nodes.iter().map(|n| (n.position[0] - m[0]).hypot(n.position[1] - m[1])).fold(f64::INFINITY, f64::min);
+        println!("  join: a gap of {d:.1} m between records at ({:.1}, {:.1}) to ({:.1}, {:.1}); in its middle {layer:?}, under {names:?}, the nearest plan node {node:.1} m away", a[0], a[1], b[0], b[1]);
+    }
+    let mut not_met: Vec<String> = vec![];
+    let step_bound = fx.curb_standard_m + STAND_M;
+    if !r.finished || r.stalls > 0 {
+        let near: Vec<String> = r.stall_at.iter().map(|p| {
+            let g = gaps.iter().map(|(a, b, d)| ((a[0] - p[0]).hypot(a[1] - p[1]).min((b[0] - p[0]).hypot(b[1] - p[1])), *d)).min_by(|x, y| x.0.total_cmp(&y.0));
+            format!("({:.1}, {:.1}){}", p[0], p[1], g.map_or(String::new(), |(dist, d)| format!(", {dist:.1} m from the end of a record before a {d:.1} m gap")))
+        }).collect();
+        not_met.push(format!("Martin Place: finished {}, held {} times at {near:?}", r.finished, r.stalls));
+    }
+    if r.worst_step > step_bound {
+        not_met.push(format!("Martin Place: the feet change height by {:.3} m between grounded steps at ({:.1}, {:.1}), over {step_bound:.3} m", r.worst_step, r.worst_step_at[0], r.worst_step_at[1]));
+    }
+    surface_bars("Martin Place", &r, &mut not_met);
+    // the control: without streets the surface bar fails (the strip lies near the terrain in places, so a few
+    // steps of the terrain fall within the standing tolerance of it; they are printed).
+    assert!(control.finished, "the control walk did not finish");
+    println!("  control: {} of {} steps within {STAND_M} m of the drawn surface", control.standing, control.steps);
+    assert!(control.standing * 100 < control.steps, "the control stands on the drawn surface at {} of {} steps: the count does not tell a street from the terrain", control.standing, control.steps);
+
+    println!("\n{} bars not met", not_met.len());
+    for n in &not_met {
+        println!("NOT MET: {n}");
+    }
+    assert!(not_met.is_empty(), "{} bars not met:\n{}", not_met.len(), not_met.join("\n"));
+}
+
+/// The distance from `p` to the entry's centreline.
+fn centreline_distance(e: &eo_street::plan::Entry, p: [f64; 2]) -> f64 {
+    e.points.windows(2).map(|q| {
+        let (a, b) = (q[0], q[1]);
+        let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dz * dz;
+        let t = if l2 > 1e-12 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        (p[0] - a[0] - dx * t).hypot(p[1] - a[1] - dz * t)
+    }).fold(f64::INFINITY, f64::min)
 }
