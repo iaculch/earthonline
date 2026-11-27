@@ -346,7 +346,7 @@ impl StreetWorld {
         let lines: Vec<Vec<paint::Line>> = plan
             .entries
             .iter()
-            .map(|e| if e.structure_leg.is_some() { vec![] } else { paint::segment_markings(&city.segments[e.road], &e.highway, e.half * 2.0, e.lanes, &o, &multi) })
+            .map(|e| if e.structure_leg.is_some() || e.flush { vec![] } else { paint::segment_markings(&city.segments[e.road], &e.highway, e.half * 2.0, e.lanes, &o, &multi) })
             .collect();
         let mut road_cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
         let mut road_pieces = vec![];
@@ -469,13 +469,17 @@ impl StreetWorld {
         if u + v <= 1.0 { y0 + (y1 - y0) * u + (y2 - y0) * v } else { y3 + (y2 - y3) * (1.0 - u) + (y1 - y3) * (1.0 - v) }
     }
 
-    /// Is (x, z) on another run's carriageway band (|lateral| < half)?
+    /// Is (x, z) on another run's carriageway band (|lateral| < half)? A
+    /// flush run (`plan::Entry::flush`) has no carriageway.
     pub fn on_other_carriageway(&self, x: f64, z: f64, own: usize) -> bool {
         let k = ((x / 32.0).floor() as i32, (z / 32.0).floor() as i32);
         let Some(list) = self.road_cells.get(&k) else { return false };
         for &id in list {
             let (ei, a, b, half) = self.road_pieces[id as usize];
             if ei as usize == own {
+                continue;
+            }
+            if self.plan.entries[ei as usize].flush {
                 continue;
             }
             let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
@@ -583,7 +587,8 @@ impl StreetWorld {
             if ((x - px).powi(2) + (z - pz).powi(2)).sqrt() > half + walk {
                 continue;
             }
-            let y = self.ground(px, pz) + self.o.footway_lift;
+            // a flush run is paved at kerb-top level across its width.
+            let y = if e.flush { self.o.curb_top_y(self.ground(px, pz) + self.o.road_lift) } else { self.ground(px, pz) + self.o.footway_lift };
             best = Some(best.map_or(y, |c: f64| c.max(y)));
         }
         best
@@ -622,7 +627,10 @@ impl StreetWorld {
                     let d = ((x - px).powi(2) + (z - pz).powi(2)).sqrt();
                     let g = self.ground(px, pz);
                     let low = |a: Option<f64>, y: f64| Some(a.map_or(y, |c: f64| c.min(y)));
-                    if d <= half {
+                    if d <= half && e.flush {
+                        // a flush run: kerb-top level across its width.
+                        paved = low(paved, self.o.curb_top_y(g + self.o.road_lift));
+                    } else if d <= half {
                         paved = low(paved, g + self.o.road_lift - self.o.gutter_depth);
                     } else if d <= half + walk {
                         paved = low(paved, g + self.o.footway_lift);
@@ -650,6 +658,16 @@ impl StreetWorld {
         let mut stations = plan::build_stations(&e.points, &e.cum, s0, s1, o.max_step);
         let ramps = plan::resolve_kerb_ramps(e);
         let mut extra = vec![];
+        // a flush run's ramp down to a junction with a kerbed leg ends at a
+        // station of its own (`mesh::flush_ramp_ends`).
+        if e.flush {
+            let ends = mesh::flush_ramp_ends(&self.plan, ei);
+            for (on, v) in [(ends[0], s0 + o.ramp_run), (ends[1], s1 - o.ramp_run)] {
+                if on && v > s0 + 1e-3 && v < s1 - 1e-3 {
+                    extra.push(v);
+                }
+            }
+        }
         for sp in e.yield_spans.iter().chain(e.walk_yield_spans[0].iter()).chain(e.walk_yield_spans[1].iter()) {
             for v in [sp[0], sp[1]] {
                 if v > s0 + 1e-3 && v < s1 - 1e-3 {

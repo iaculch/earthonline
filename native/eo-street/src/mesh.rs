@@ -277,6 +277,15 @@ pub struct EntryGeom {
     pub dep: [Vec<f64>; 2],
 }
 
+/// Whether flush run `ei` (`plan::Entry::flush`) ramps down at its [start,
+/// end]: the end is at a junction with a kerbed leg (any leg that is not
+/// flush, a structure's included), where the run meets the carriageway's
+/// level. False at a dead end and at a junction of flush legs alone.
+pub fn flush_ramp_ends(plan: &plan::Plan, ei: usize) -> [bool; 2] {
+    let e = &plan.entries[ei];
+    [e.approach_start, e.approach_end].map(|app| app.is_some_and(|(n, _)| plan.nodes[n].approaches.iter().any(|a| !a.flush)))
+}
+
 /// `depAt` of `emitSegment` / the ring: depression across a window list at parameter `v`.
 pub fn dep_at(wins: &[RampWin], v: f64) -> f64 {
     let mut best: f64 = 0.0;
@@ -490,6 +499,10 @@ impl StreetWorld {
     // -----------------------------------------------------------------------
 
     pub(crate) fn emit_span(&self, m: &mut TileMesh, ei: usize, i: usize) {
+        if self.plan.entries[ei].flush {
+            self.emit_flush_span(m, ei, i);
+            return;
+        }
         let o = &self.o;
         let e: &Entry = &self.plan.entries[ei];
         let g = &self.geoms[ei];
@@ -610,6 +623,70 @@ impl StreetWorld {
         }
         if e.structure_ends[1].is_some() && i + 2 == g.stations.len() && e.approach_end.is_none() {
             self.emit_stub_cap(m, ei, 1);
+        }
+    }
+
+    /// A flush run's paving level at arc length `s` over datum `datum`: the
+    /// kerb top (`curbTopY`), running down over `rampRun` to the ramp lip
+    /// (the kerb top of a fully depressed kerb, `kerb_y(datum, 1)`) at a
+    /// trimmed end that ramps (`flush_ramp_ends`); and whether `s` is on
+    /// such a ramp.
+    fn flush_level(&self, e: &Entry, ends: [bool; 2], s: f64, datum: f64) -> (f64, bool) {
+        let o = &self.o;
+        let top = o.curb_top_y(datum);
+        let lip = self.kerb_y(datum, 1.0);
+        let run = o.ramp_run.max(1e-6);
+        let mut t: f64 = 1.0;
+        if ends[0] {
+            t = t.min((s - e.s0()) / run);
+        }
+        if ends[1] {
+            t = t.min((e.s1() - s) / run);
+        }
+        let t = t.clamp(0.0, 1.0);
+        (lip + (top - lip) * t, t < 1.0 - 1e-9)
+    }
+
+    /// One span of a flush run (a pedestrian street): one paved strip across
+    /// [-half, half] at kerb-top level in the footway's tint (`Sidewalk`),
+    /// a full-width `Ramp` within `rampRun` of a trimmed end at a junction
+    /// with a kerbed leg, and a verge bank off each edge. No carriageway, no
+    /// kerb, no paint.
+    fn emit_flush_span(&self, m: &mut TileMesh, ei: usize, i: usize) {
+        let e: &Entry = &self.plan.entries[ei];
+        let g = &self.geoms[ei];
+        let (a, b) = (g.stations[i], g.stations[i + 1]);
+        let (da, db) = (g.datums[i], g.datums[i + 1]);
+        let half = e.half;
+        let ends = flush_ramp_ends(&self.plan, ei);
+        let (ya, _) = self.flush_level(e, ends, a.s, da);
+        let (yb, _) = self.flush_level(e, ends, b.s, db);
+        let on_ramp = self.flush_level(e, ends, (a.s + b.s) / 2.0, (da + db) / 2.0).1;
+        let (_, walk_tint) = self.run_tints(ei);
+        let (layer, c) = if on_ramp { (Layer::Ramp, RAMP()) } else { (Layer::Sidewalk, walk_tint) };
+        // two halves, each vertex carrying its distance in from the strip's
+        // edge (the renderer's scoring grid, as a footway's from its kerb).
+        for (u0, u1) in [(-half, 0.0), (0.0, half)] {
+            let (k0, k1) = ((half - f64::abs(u0)) as f32, (half - f64::abs(u1)) as f32);
+            m.quad_kerb(layer, [p3(a.at(u0), ya), p3(b.at(u0), yb), p3(b.at(u1), yb), p3(a.at(u1), ya)], [c; 4], [k0, k0, k1, k1]);
+        }
+        for side in [1.0f64, -1.0] {
+            let (out_a, out_b) = ([side * a.nx, side * a.nz], [side * b.nx, side * b.nz]);
+            self.bank(m, Some(ei), a.at(side * half), ya, out_a, b.at(side * half), yb, out_b);
+        }
+        // a dead end (no junction there): banked across its end.
+        // (in the strip's two halves, edge to edge with them.)
+        if i == 0 && e.approach_start.is_none() {
+            let out = [-a.tx, -a.tz];
+            for (u0, u1) in [(half, 0.0), (0.0, -half)] {
+                self.bank(m, Some(ei), a.at(u0), ya, out, a.at(u1), ya, out);
+            }
+        }
+        if i + 2 == g.stations.len() && e.approach_end.is_none() {
+            let out = [b.tx, b.tz];
+            for (u0, u1) in [(-half, 0.0), (0.0, half)] {
+                self.bank(m, Some(ei), b.at(u0), yb, out, b.at(u1), yb, out);
+            }
         }
     }
 
@@ -794,6 +871,10 @@ impl StreetWorld {
         if n == 0 {
             return;
         }
+        if node.approaches.iter().any(|a| a.flush) {
+            self.emit_flush_node(m, ni);
+            return;
+        }
         let ends: Vec<(Frame, f64)> = node.approaches.iter().map(|a| self.approach_datum(a)).collect();
         // --- the pad: one ring round the node, fanned from its centre. -------
         let mut ring: Vec<([f64; 2], f64)> = vec![];
@@ -854,6 +935,167 @@ impl StreetWorld {
         if node.earns_paint {
             for (i, app) in node.approaches.iter().enumerate() {
                 if self.plan.entries[app.entry].structure_leg.is_some() {
+                    continue;
+                }
+                self.emit_approach_paint(m, node, app, ends[i].1);
+            }
+        }
+    }
+
+    /// A node with a flush leg (`plan::Approach::flush`). With kerbed legs:
+    /// the pad as `emit_node` lays it, its crown from the kerbed legs alone,
+    /// each flush leg's mouth flat at the ramp lip its run comes down to
+    /// (`flush_level`); corner returns as `emit_node` draws them, their kerb
+    /// fully depressed where they meet a flush leg and back to full over
+    /// `rampFlareRun` along the return (the step-free join); paint on the
+    /// kerbed legs alone. Flush legs only: a flat pad at kerb-top level
+    /// (`Sidewalk`) over the mouths and corner lines, banked round its edge.
+    fn emit_flush_node(&self, m: &mut TileMesh, ni: usize) {
+        let o = &self.o;
+        let node: &Node = &self.plan.nodes[ni];
+        let ends: Vec<(Frame, f64)> = node.approaches.iter().map(|a| self.approach_datum(a)).collect();
+        let n = ends.len() as f64;
+        if node.approaches.iter().all(|a| a.flush) {
+            let mut ring: Vec<([f64; 2], f64)> = vec![];
+            for (i, app) in node.approaches.iter().enumerate() {
+                let (f, d) = ends[i];
+                let s = if app.at_start { 1.0 } else { -1.0 };
+                for lat in [-app.half, 0.0, app.half] {
+                    ring.push((f.at(s * lat), o.curb_top_y(d)));
+                }
+                let path = &node.paths[i];
+                let datums = self.path_datums(&path.stations, ends[path.a].1, ends[path.b].1);
+                let last = path.stations.len().saturating_sub(1);
+                for (k, st) in path.stations.iter().enumerate() {
+                    if k == 0 || k == last {
+                        continue;
+                    }
+                    ring.push(([st.x, st.z], o.curb_top_y(datums[k])));
+                }
+            }
+            let mean_d = ends.iter().map(|e| e.1).sum::<f64>() / n;
+            let apex = p3(node.position, o.curb_top_y(mean_d));
+            for k in 0..ring.len() {
+                let (p, py) = ring[k];
+                let (q, qy) = ring[(k + 1) % ring.len()];
+                if (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9 {
+                    continue;
+                }
+                m.tri(Layer::Sidewalk, [apex, p3(q, qy), p3(p, py)], [WALK(); 3]);
+            }
+            for path in &node.paths {
+                let datums = self.path_datums(&path.stations, ends[path.a].1, ends[path.b].1);
+                for (k, w) in path.stations.windows(2).enumerate() {
+                    let (sa, sb) = (&w[0], &w[1]);
+                    if (sa.x - sb.x).abs() < 1e-7 && (sa.z - sb.z).abs() < 1e-7 {
+                        continue;
+                    }
+                    self.bank(m, None, [sa.x, sa.z], o.curb_top_y(datums[k]), sa.out, [sb.x, sb.z], o.curb_top_y(datums[k + 1]), sb.out);
+                }
+            }
+            return;
+        }
+        // --- the pad, crowned by the kerbed legs. ----------------------------
+        let mut ring: Vec<([f64; 2], f64)> = vec![];
+        for (i, app) in node.approaches.iter().enumerate() {
+            let (f, d) = ends[i];
+            let s = if app.at_start { 1.0 } else { -1.0 };
+            if app.flush {
+                for lat in [-app.half, 0.0, app.half] {
+                    ring.push((f.at(s * lat), self.kerb_y(d, 1.0)));
+                }
+            } else {
+                for lat in o.section_offsets(app.half) {
+                    ring.push((f.at(s * lat), o.cross_section_y(d, lat, app.half)));
+                }
+            }
+            let path = &node.paths[i];
+            let datums = self.path_datums(&path.stations, ends[path.a].1, ends[path.b].1);
+            let last = path.stations.len().saturating_sub(1);
+            for (k, st) in path.stations.iter().enumerate() {
+                if k == 0 || k == last {
+                    continue;
+                }
+                ring.push(([st.x, st.z], datums[k] - o.gutter_depth));
+            }
+        }
+        let kerbed: Vec<usize> = (0..node.approaches.len()).filter(|&i| !node.approaches[i].flush).collect();
+        let kn = kerbed.len() as f64;
+        let mean_d = kerbed.iter().map(|&i| ends[i].1).sum::<f64>() / kn;
+        let mean_half = kerbed.iter().map(|&i| node.approaches[i].half).sum::<f64>() / kn;
+        let apex = p3(node.position, mean_d + o.cross_slope * mean_half);
+        let pad = PAD();
+        for k in 0..ring.len() {
+            let (p, py) = ring[k];
+            let (q, qy) = ring[(k + 1) % ring.len()];
+            if (p[0] - q[0]).abs() < 1e-9 && (p[1] - q[1]).abs() < 1e-9 {
+                continue;
+            }
+            m.tri(Layer::Carriageway, [apex, p3(q, qy), p3(p, py)], [pad, pad, pad]);
+        }
+        // --- corner returns, depressed where they meet a flush leg. ---------
+        let leg = node.approaches.iter().any(|a| self.plan.entries[a.entry].structure_leg.is_some());
+        let flare = o.ramp_flare_run.max(1e-6);
+        for path in &node.paths {
+            let datums = self.path_datums(&path.stations, ends[path.a].1, ends[path.b].1);
+            let st = &path.stations;
+            let reach_full = o.curb_top_width + o.ramp_run;
+            let mut cum = vec![0.0];
+            for k in 1..st.len() {
+                cum.push(cum[k - 1] + ((st[k].x - st[k - 1].x).powi(2) + (st[k].z - st[k - 1].z).powi(2)).sqrt());
+            }
+            let total = cum.last().copied().unwrap_or(0.0);
+            let (fa, fb) = (node.approaches[path.a].flush, node.approaches[path.b].flush);
+            let deps: Vec<f64> = st
+                .iter()
+                .enumerate()
+                .map(|(k, s)| {
+                    let mut d = match s.ang {
+                        Some(ang) if !path.ramps.is_empty() && s.walk > reach_full + 0.05 => dep_at(&path.ramps, ang),
+                        _ => 0.0,
+                    };
+                    if fa {
+                        d = d.max(1.0 - cum[k] / flare);
+                    }
+                    if fb {
+                        d = d.max(1.0 - (total - cum[k]) / flare);
+                    }
+                    d.clamp(0.0, 1.0)
+                })
+                .collect();
+            for k in 0..st.len().saturating_sub(1) {
+                let (sa, sb) = (&st[k], &st[k + 1]);
+                if (sa.x - sb.x).abs() < 1e-7 && (sa.z - sb.z).abs() < 1e-7 {
+                    continue;
+                }
+                self.ring_span(m, sa, sb, datums[k], datums[k + 1], deps[k], deps[k + 1], leg);
+            }
+            // a return's end at a flush leg is no footway's: its end edge
+            // (the kerb top, ramp and walk across the return where it meets
+            // the flush leg's mouth) is closed by a bank falling away along
+            // that leg, as a footway's outer edge is.
+            let apart = |p: &CurbStation, q: &CurbStation| (p.x - q.x).abs() >= 1e-7 || (p.z - q.z).abs() >= 1e-7;
+            let first = (0..st.len().saturating_sub(1)).find(|&k| apart(&st[k], &st[k + 1]));
+            let last = (1..st.len()).rev().find(|&k| apart(&st[k - 1], &st[k]));
+            for (is_flush, k, app) in [(fa, first, &node.approaches[path.a]), (fb, last, &node.approaches[path.b])] {
+                let Some(k) = k.filter(|_| is_flush) else { continue };
+                let s = &st[k];
+                let (d, dep) = (datums[k], deps[k]);
+                let off = |dist: f64| [s.x + s.out[0] * dist * s.scale, s.z + s.out[1] * dist * s.scale];
+                let walk_y = |dist: f64| o.curb_top_y(d) + o.footway_rise_at(dist);
+                let ra = self.ramp_reach(dep).min(s.walk.max(o.curb_top_width));
+                let w = s.walk.max(ra);
+                let along = app.u;
+                self.bank(m, None, [s.x, s.z], self.kerb_y(d, dep), along, off(ra), walk_y(ra), along);
+                if w > ra + 0.02 {
+                    self.bank(m, None, off(ra), walk_y(ra), along, off(w), walk_y(w), along);
+                }
+            }
+        }
+        // --- junction paint on the kerbed legs alone. -------------------------
+        if node.earns_paint {
+            for (i, app) in node.approaches.iter().enumerate() {
+                if app.flush || self.plan.entries[app.entry].structure_leg.is_some() {
                     continue;
                 }
                 self.emit_approach_paint(m, node, app, ends[i].1);
@@ -1000,6 +1242,12 @@ impl StreetWorld {
         let (a, b) = (g.stations[i], g.stations[j]);
         let (da, db) = (g.datums[i], g.datums[j]);
         let h = e.half;
+        if e.flush {
+            // a flush run: one flat strip at kerb-top level.
+            let (ya, yb) = (o.curb_top_y(da), o.curb_top_y(db));
+            m.quad(Layer::Sidewalk, [p3(a.at(-h), ya), p3(b.at(-h), yb), p3(b.at(h), yb), p3(a.at(h), ya)], [self.run_tints(ei).1; 4], None);
+            return;
+        }
         m.quad(
             Layer::Carriageway,
             [p3(a.at(-h), da), p3(b.at(-h), db), p3(b.at(h), db), p3(a.at(h), da)],
@@ -1028,6 +1276,13 @@ impl StreetWorld {
         let g = &self.geoms[ei];
         let (a, b) = (g.stations[i], g.stations[j]);
         let (da, db) = (g.datums[i], g.datums[j]);
+        if e.flush {
+            // a flush run: one flat strip at kerb-top level, as the far level's.
+            let (h, o) = (e.half, &self.o);
+            let (ya, yb) = (o.curb_top_y(da), o.curb_top_y(db));
+            m.quad(Layer::Sidewalk, [p3(a.at(-h), ya), p3(b.at(-h), yb), p3(b.at(h), yb), p3(a.at(h), ya)], [self.run_tints(ei).1; 4], None);
+            return;
+        }
         let wl = if e.walks[0] >= self.o.min_sidewalk_width { e.walks[0] } else { 0.0 };
         let wr = if e.walks[1] >= self.o.min_sidewalk_width { e.walks[1] } else { 0.0 };
         let (l, r) = (e.half + wl, -(e.half + wr));
@@ -1038,6 +1293,33 @@ impl StreetWorld {
     pub(crate) fn emit_far_node(&self, m: &mut TileMesh, ni: usize) {
         let o = &self.o;
         let node = &self.plan.nodes[ni];
+        if node.approaches.iter().any(|a| a.flush) {
+            // a flush leg's mouth at kerb-top level, as its far strip; a
+            // node of flush legs alone is paved as they are.
+            let all = node.approaches.iter().all(|a| a.flush);
+            let mut ring: Vec<([f64; 2], f64)> = vec![];
+            let mut sum = 0.0;
+            for app in &node.approaches {
+                let (f, d) = self.approach_datum(app);
+                let s = if app.at_start { 1.0 } else { -1.0 };
+                let y = if app.flush { o.curb_top_y(d) } else { d };
+                ring.push((f.at(-s * app.half), y));
+                ring.push((f.at(s * app.half), y));
+                sum += d;
+            }
+            if ring.len() < 3 {
+                return;
+            }
+            let mean = sum / node.approaches.len() as f64;
+            let (layer, c, apex_y) = if all { (Layer::Sidewalk, WALK(), o.curb_top_y(mean)) } else { (Layer::Carriageway, PAD(), mean) };
+            let apex = p3(node.position, apex_y);
+            for k in 0..ring.len() {
+                let (p, py) = ring[k];
+                let (q, qy) = ring[(k + 1) % ring.len()];
+                m.tri(layer, [apex, p3(q, qy), p3(p, py)], [c; 3]);
+            }
+            return;
+        }
         let mut ring: Vec<([f64; 2], f64)> = vec![];
         let mut sum = 0.0;
         for app in &node.approaches {
