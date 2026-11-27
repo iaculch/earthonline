@@ -74,7 +74,9 @@ impl Ground {
     }
 }
 
-/// The drawn carriageways, gridded (32 m cells): (a, b, half width, footway widths left/right).
+/// The drawn carriageways, gridded (32 m cells): (a, b, half width, footway
+/// widths left/right). A flush run (a pedestrian street, eo-street
+/// `Entry::flush`) is no carriageway: it is walked, so it is left out.
 pub struct Carriageways {
     cells: HashMap<(i32, i32), Vec<u32>>,
     pieces: Vec<([f64; 2], [f64; 2], f64, [f64; 2])>,
@@ -84,7 +86,7 @@ impl Carriageways {
     pub fn build(w: &eo_street::StreetWorld) -> Self {
         let mut cells: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
         let mut pieces = vec![];
-        for e in &w.plan.entries {
+        for e in w.plan.entries.iter().filter(|e| !e.flush) {
             for s in e.points.windows(2) {
                 let (a, b) = (s[0], s[1]);
                 let id = pieces.len() as u32;
