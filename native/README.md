@@ -592,7 +592,7 @@ everything that walks keeps the route found from the data.
 
 ```sh
 EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0            # print the route
-EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file and its NOTICE
+EO_PEDESTRIAN_STREETS=1 EO_CITY=sydney cargo run --release -p eo-player --example walk_route -- --street "George Street" --heading 0 --write    # and write the tracked file and its NOTICE
 cargo test --release -p eo-player --test sydney_first_walk -- --nocapture                                                # hold both to that output, and walk the route
 python3 -I scripts/verify/verify-city-data.py --city sydney                                                              # from the repository's root: the NOTICE's digests
 ```
@@ -600,6 +600,13 @@ python3 -I scripts/verify/verify-city-data.py --city sydney                     
 The file is written by the second command and never by hand:
 `the_tracked_route_is_what_its_generator_writes` generates it again from
 the tracked city file and the contract's plan and compares the bytes. It
+is written with pedestrian streets on (`EO_PEDESTRIAN_STREETS=1`), the
+state its NOTICE records ("Plan state"), and the test generates it in that
+state; in the default state it also holds the route the off plan gives to
+the same bytes (Sydney's George Street route is the same 57 waypoints in
+both states: none of its pedestrian legs has a width tag). A waypoint on a
+drawn pedestrian street claims `pedestrian-street` (its centreline point,
+on the paved strip). It
 is a built file derived from OpenStreetMap, so the same command writes a
 NOTICE beside it
 ([`shots/sydney-walk.NOTICE.txt`](shots/sydney-walk.NOTICE.txt)): the
@@ -1573,7 +1580,39 @@ none (13.61 km, every George Street mall record and Pitt Street Mall among
 them) are held by the builder's rule `no-width`, because the standards
 table has no width for a pedestrian street and its placeholder is a
 vehicle lane clearance (public/data/sydney/README.md and the street
-NOTICE). What follows is the scout that found why the class could not be
+NOTICE).
+
+With pedestrian streets on, every consumer decides by the flush bit
+(eo-street `Entry::flush`, `Approach::flush`), never by the class or the
+city: eo-props places no vehicle signal head and no pedestrian crossing
+for a flush leg and keeps a flush run out of the signal rules' carriageway
+clearance (`signals.rs`); no parking stall is planned on one (the class is
+not parkable, and Sydney reads no lot frontage); eo-agents' feed takes a
+flush run for no carriageway (`feed::Carriageways`); eo-player counts a
+flush run's strip and ramp as `pedestrian_street_surface`, and the route
+generator gives a waypoint on one `Claim::PedestrianStreet`; eo-render's
+wear decals (`cc0_decals.rs`) place nothing on one (1,032 carriageway wear
+decals lay inside flush strips before). eo-sim is unchanged (it reads the
+contract's vehicle classes, not the plan). Measured over the 89 flush runs
+(2,217 m; 13 segments, 378 m, in the walk corridor) by eo-props
+`sydney_pedestrian_streets` and eo-render `pedestrian_decals`: no crosswalk
+planned on a flush approach, no head or crossing for a flush leg, no car
+planned for a flush run, no tactile pad inside one (38 at the junctions
+where one meets a kerbed leg), no carriageway wear decal inside one, and
+at all 16 junctions with a flush and a kerbed leg the kerbed legs'
+crosswalks and limit lines equal the off state's. **NOT MET** (a test
+written to fail): 2 marking triangles lie within a flush run, a secondary
+street's own lane paint where the strip reaches its carriageway at a vertex
+that is no plan junction; the test lists 6 places where a flush strip lies
+on a vehicle carriageway away from any junction (sydney-seg-20577,
+-20607, -20631, -20633, -20646, -20690): the contract has no intersection
+there, a cause in the data, not the consumers. With pedestrian streets
+off (the default, or killed) the street, props and agents digests are
+byte-equal to the build before the switch existed, the George Street walk
+is the same 34,020 steps (held 4, worst 0.689 m), and the play numbers
+are equal.
+
+What follows is the scout that found why the class could not be
 drawn before that stage, kept as the record. The street options
 leave the class out of the paved classes, and a scout
 (`cargo run --release -p eo-props --example pedestrian_street_probe --
