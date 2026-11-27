@@ -7,7 +7,10 @@
 //!
 //! What is held: every segment names a way of the city file (`sid`, through
 //! `street_contract::way_of_street_id` and `sim_source::way_of_road_id`), a
-//! vehicle way that is neither a bridge nor a tunnel; keys are unique and
+//! vehicle way, or a way of a class the file declares flush
+//! (`flushHighways`: pedestrian streets, drawn only behind
+//! `--pedestrian-streets`), of the class its records carry, and neither a
+//! bridge nor a tunnel; keys are unique and
 //! sorted; every point is inside the city file's extent; no segment is
 //! marked grade-separated; the reader the simulation uses
 //! (`street_contract::drawn_way_ids_in`) gives the same ways. The counts
@@ -40,13 +43,17 @@ fn id_text(v: &Value) -> String {
 fn every_segment_is_an_at_grade_vehicle_way_of_the_city_file() {
     let city = json("sydney-city.json.gz");
     let contract = json("sydney-street-city.json.gz");
-    // way id -> (vehicle class, bridge or tunnel), over every record of the way.
-    let mut ways: BTreeMap<String, (bool, bool)> = BTreeMap::new();
+    let flush: Vec<&str> = contract["flushHighways"].as_array().map(|a| a.iter().map(|h| h.as_str().unwrap()).collect()).unwrap_or_default();
+    assert!(flush.iter().all(|h| !is_vehicle_way(h)), "a flush class is a vehicle class: {flush:?}");
+    // way id -> (vehicle class, bridge or tunnel, its class), over every record of the way.
+    let mut ways: BTreeMap<String, (bool, bool, String)> = BTreeMap::new();
     for r in city["roads"].as_array().unwrap() {
         let way = way_of_road_id(&id_text(&r["id"])).to_string();
-        let e = ways.entry(way).or_insert((true, false));
-        e.0 &= is_vehicle_way(r["highway"].as_str().unwrap());
+        let hw = r["highway"].as_str().unwrap();
+        let e = ways.entry(way).or_insert((true, false, hw.to_string()));
+        e.0 &= is_vehicle_way(hw);
         e.1 |= r["bridge"].as_bool().unwrap() || r["tunnel"].as_bool().unwrap();
+        assert_eq!(e.2, hw, "the records of one way disagree on its class");
     }
     let extent = &city["meta"]["extent"];
     // the city file writes a coordinate to a tenth of a metre: a vertex cut on the extent's edge may round that far past it.
@@ -58,6 +65,7 @@ fn every_segment_is_an_at_grade_vehicle_way_of_the_city_file() {
     let segments = contract["segments"].as_array().unwrap();
     assert!(!segments.is_empty());
     let mut drawn = BTreeSet::new();
+    let mut drawn_flush = BTreeSet::new();
     let mut last: Option<&str> = None;
     for s in segments {
         let key = s["k"].as_str().unwrap();
@@ -65,12 +73,18 @@ fn every_segment_is_an_at_grade_vehicle_way_of_the_city_file() {
         last = Some(key);
         let sid = s["sid"].as_str().unwrap();
         let way = way_of_street_id(sid).unwrap_or_else(|| panic!("{key}: sid {sid} names no way id"));
-        let (vehicle, structure) = *ways.get(way).unwrap_or_else(|| panic!("{key}: way {way} is not in the city file"));
-        assert!(vehicle, "{key}: way {way} is not a vehicle way");
+        let (vehicle, structure, class) = ways.get(way).unwrap_or_else(|| panic!("{key}: way {way} is not in the city file")).clone();
+        let hw = s["hw"].as_str().unwrap();
+        if vehicle {
+            assert!(is_vehicle_way(hw), "{key}");
+        } else {
+            // not a vehicle way: a way of a flush class, written with its own class.
+            assert!(flush.contains(&class.as_str()) && hw == class, "{key}: way {way} ({class}, written {hw}) is neither a vehicle way nor of a flush class {flush:?}");
+            drawn_flush.insert(way.to_string());
+        }
         assert!(!structure, "{key}: way {way} is a bridge or a tunnel");
         assert!(key.starts_with(&format!("{sid}:")), "{key} does not name {sid}");
         assert_eq!(s["sep"].as_u64(), Some(0), "{key}");
-        assert!(is_vehicle_way(s["hw"].as_str().unwrap()), "{key}");
         let p: Vec<f64> = s["p"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
         assert_eq!(p.len(), 4, "{key}");
         assert!((p[0], p[1]) != (p[2], p[3]), "{key}: no length");
@@ -93,8 +107,18 @@ fn every_segment_is_an_at_grade_vehicle_way_of_the_city_file() {
         assert!(ends.contains(&(i["x"].as_f64().unwrap().to_bits(), i["z"].as_f64().unwrap().to_bits())), "junction record {} is on no segment end", i["id"]);
     }
     let at_grade = ways.values().filter(|w| w.0 && !w.1).count();
-    println!("sydney-street-city.json.gz: {} segments of {} ways; the city file has {} ways, {} of them at-grade vehicle ways", segments.len(), drawn.len(), ways.len(), at_grade);
-    assert!(drawn.len() <= at_grade);
+    let at_grade_flush = ways.values().filter(|w| !w.0 && !w.1 && flush.contains(&w.2.as_str())).count();
+    println!(
+        "sydney-street-city.json.gz: {} segments of {} ways ({} of a flush class {flush:?}); the city file has {} ways, {} of them at-grade vehicle ways, {} at-grade ways of a flush class",
+        segments.len(),
+        drawn.len(),
+        drawn_flush.len(),
+        ways.len(),
+        at_grade,
+        at_grade_flush
+    );
+    assert!(drawn.len() - drawn_flush.len() <= at_grade);
+    assert!(drawn_flush.len() <= at_grade_flush);
 }
 
 /// The NOTICE beside the file records the file's bytes and the extract the
