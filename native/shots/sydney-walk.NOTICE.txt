@@ -22,7 +22,7 @@ the city file built from it.
 Inputs, all tracked:
   (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
       the street's records: its ways, their classes and vertices
-  (public/data/sydney/sydney-street-city.json.gz, sha256 a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e)
+  (public/data/sydney/sydney-street-city.json.gz, sha256 785749d1f42e5099ace64436cb4fa7d239b96d00b820b51f95cd9fa1eca1e546)
       the drawn streets: which ways are drawn, and the footway beside each vertex
   (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
       the street plan's options: the kerb top and the narrowest footway drawn

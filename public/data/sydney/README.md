@@ -341,15 +341,19 @@ denominators from `sydney-city.json.gz`.
 
 What is in it, and what is not:
 
-- **At-grade vehicle streets only.** A way of the city file is drawn unless
-  one of the rules of `selection` in the rules file takes it, tried in this
-  order: its class is no vehicle way (footways, paths, steps, cycleways,
-  corridors, pedestrian streets, bus-only ways, tracks); it is a bridge or a
-  tunnel, of any class; it is tagged indoor or on a level other than the
-  ground's; it is tagged as a passage through a building or half of its
-  centreline lies inside building outlines; it is shorter than the engine's
-  node snap; it is a controlled-access way joined only to bridges, tunnels
-  and other such ways; it is a driveway with a loose end. The NOTICE counts
+- **At-grade vehicle streets, and pedestrian streets with a width tag.** A
+  way of the city file is drawn unless one of the rules of `selection` in
+  the rules file takes it, tried in this order: its class is neither a
+  vehicle way nor a pedestrian street (footways, paths, steps, cycleways,
+  corridors, bus-only ways, tracks); it is a bridge or a tunnel, of any
+  class; it is tagged indoor or on a level other than the ground's; it is
+  tagged as a passage through a building or half of its centreline lies
+  inside building outlines; it is shorter than the engine's node snap; it
+  is a pedestrian street with no width tag (`no-width`); it is a
+  controlled-access way joined only to bridges, tunnels and other such
+  ways; it is a driveway with a loose end onto no other drawn vehicle way;
+  it is a pedestrian street that crosses, or ends on, a drawn vehicle
+  way's centreline away from its vertices (`crossing-off-node`). The NOTICE counts
   each rule and says how much at-grade vehicle road each takes: the engine
   draws such a road as a plain ribbon only without streets and draws no
   ribbon for a city with a contract, so that length is road Sydney shows
@@ -391,16 +395,34 @@ What is in it, and what is not:
   meet, within the simulation's junction distance; a junction record's
   position is then inferred, not surveyed, and a signal with no such vertex
   in reach is left out. The NOTICE has the counts.
-- **No pedestrian street is drawn**, and so not George Street's mall
-  between Martin Place and Alfred Street, Martin Place, or Pitt Street
-  Mall. The street code paints a limit line, and at some junctions a
-  crosswalk, across the mouth of any drawn street whatever its class, and lays
-  it as a kerbed carriageway; that cannot be
-  turned off for one class without editing `native/eo-street/src`, which
-  is frozen into San Francisco's cache keys. See native/README.md
-  ("Pedestrian streets"). The stretch of George Street between Bond Street
-  and Grosvenor Street has no highway line in OpenStreetMap at all (the
-  mall is mapped there as an area); nothing is written for it.
+- **Pedestrian streets are written only where the survey gives a width,
+  and drawn only behind an opt-in.** The file declares the class flush
+  (`flushHighways: ["pedestrian"]`): the engine draws its segments as a
+  kerbless paved strip with no junction paint while pedestrian streets are
+  on (`--pedestrian-streets` or `EO_PEDESTRIAN_STREETS=1`, off by default;
+  `--no-pedestrian-streets` wins) and leaves every one of them out of the
+  loaded contract otherwise, so by default Sydney is drawn exactly as
+  before they were written. Of the city file's 281 pedestrian ways
+  (17.15 km), 35 ways (127 segments, 2.217 km) are written, Martin Place
+  among them (5 records, 378 m, `width=34`). Each is one lane of no
+  direction and no motor, as wide as its way's width tag, with no footway,
+  no band and street type `none`; its segments are numbered after every
+  vehicle segment, so the 20,575 vehicle segments, the 411 junction
+  records and the crossings are byte for byte those of the file before.
+  The other 246 are held: 12 bridges or tunnels, 11 inside buildings, 5
+  enclosed, 1 sliver, and 217 (764 segments, 13.61 km) with no width tag,
+  among them every George Street mall record (the 5 of the walk corridor,
+  520.6 m) and Pitt Street Mall (208.7 m). The standards table has no
+  width for a pedestrian street, a mall or a plaza, and its placeholder is
+  a vehicle lane clearance, so no pedestrian surface is drawn at it; a
+  width for those ways is the owner's decision. One pedestrian way
+  (975332292, across Central Park Avenue away from any vertex) would be
+  taken by `crossing-off-node`; it is already held as inside buildings.
+  Some written pedestrian segments carry their way's `maxspeed` tag (107
+  segments; `kmh` 40 or 50), which is the survey's and is no traffic. The
+  stretch of George Street between Bond Street and Grosvenor Street has no
+  highway line in OpenStreetMap at all (the mall is mapped there as an
+  area, which the city file leaves out); nothing is written for it.
 - **Crossings** (`crossings`, `crossingNodes`) are the city file's, unchanged.
 
 ## Landmarks and structures
@@ -774,9 +796,11 @@ What a player still sees wrong, from the data's side:
 - The bridge and tunnel ways are in `roads` and are neither drawn nor
   driven: the harbour crossing is open water and the expressways are gaps.
 - The streets are drawn from `sydney-street-city.json.gz`, and what that
-  file leaves out is missing: every pedestrian street (George Street's
-  mall, Martin Place, Pitt Street Mall) is bare ground with no ribbon, and
-  so are the 89 at-grade vehicle ways of the walk corridor its rules take
+  file leaves out is missing: by default every pedestrian street (George
+  Street's mall, Martin Place, Pitt Street Mall) is bare ground with no
+  ribbon; behind `--pedestrian-streets` the 35 width-tagged ones (Martin
+  Place among them) are drawn and the 217 with no width tag (the mall and
+  Pitt Street Mall among them) are still bare ground; and so are the 89 at-grade vehicle ways of the walk corridor its rules take
   (service ways and pieces of the expressways). Every width is an estimate.
   The street points of the city file (benches, bollards, bus stops,
   hydrants) are read by nothing: the furniture drawn is placed by rules
@@ -823,7 +847,7 @@ sydney` checks it as it checks every NOTICE it finds here.
 
 What later work needs from this directory is listed in the same section of
 native/README.md ("What the later stages need", and by stage under it): a
-way to draw a pedestrian street, levels for the 343 bridge and tunnel
+width for the 217 pedestrian streets with no width tag, levels for the 343 bridge and tunnel
 ways that still carry no traffic with the opt-in (27 of the 370 are
 levelled; the 162 tunnels are undrawn by rule), a cleared source for the
 landmarks' true figures (named in the landmarks NOTICE), the quay wall's

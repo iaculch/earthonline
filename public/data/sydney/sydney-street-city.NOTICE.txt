@@ -1,4 +1,4 @@
-sydney-street-city.json.gz - Sydney drawn streets: the at-grade vehicle streets the selection rules leave drawn, as centreline segments with an estimated cross-section, the signalised junctions and the crossings
+sydney-street-city.json.gz - Sydney drawn streets: the at-grade vehicle streets and the pedestrian streets the selection rules leave drawn, as centreline segments with a cross-section, the signalised junctions and the crossings
 
 Source:        OpenStreetMap Sydney extract (bbbike)
 Source file:   https://download.bbbike.org/osm/bbbike/Sydney/Sydney.osm.gz
@@ -10,27 +10,28 @@ Attribution:   © OpenStreetMap contributors - https://www.openstreetmap.org/cop
                Open Database License (ODbL) 1.0.
 
 Produced by:   scripts/world-data/build-streets.py (eo-street-city-v1, rules street-contract-rules-v1), from public/data/sydney/sydney-city.json.gz
-Output sha256: a453df82579ea116090acc0a49f79e6b7fdaa9a1d8961d4d0f29cb855e0b338e (sydney-street-city.json.gz, 569915 bytes)
-JSON sha256:   adfb7a96bcefb59896887aa758c5634958f942bf11621884a63d46745e385055 (the JSON inside, 8927274 bytes)
+Output sha256: 785749d1f42e5099ace64436cb4fa7d239b96d00b820b51f95cd9fa1eca1e546 (sydney-street-city.json.gz, 573537 bytes)
+JSON sha256:   e3c697a720bd98da602133d613673e0f41eb61ac1c5405f71cc419ab93852eca (the JSON inside, 8974281 bytes)
 
 This file is a Derivative Database of OpenStreetMap: the at-grade
-vehicle streets of public/data/sydney/sydney-city.json.gz, cut into
-one segment per centreline edge, each with a cross-section, in local
-metres (x east, z south, sydney-frame-south-v1) for the extent lat
--33.89..-33.842, lon 151.185..151.232. The derived database is offered
-under the ODbL 1.0. Any public use must keep the attribution above and
-share derivative databases under the ODbL. No contributor name, user
-id or changeset of the extract is read or kept.
+vehicle streets and the width-tagged pedestrian streets of
+public/data/sydney/sydney-city.json.gz, cut into one segment per
+centreline edge, each with a cross-section, in local metres (x east, z
+south, sydney-frame-south-v1) for the extent lat -33.89..-33.842, lon
+151.185..151.232. The derived database is offered under the ODbL 1.0.
+Any public use must keep the attribution above and share derivative
+databases under the ODbL. No contributor name, user id or changeset of
+the extract is read or kept.
 
 Inputs, all tracked (the extract above is read only through the city file
 built from it):
   (public/data/sydney/sydney-city.json.gz, sha256 23c748c8a0be9ef7b509a8abf720c5f3ffb80f417a2830b342e6febe6258b65a)
   (scripts/world-data/sources/california-street-standards.json, sha256 c9060eeb0e4d3a71a023073565c3a39762af621ab015a18ae161b85612e1d22c)
-  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 ccf7cfce542511093b29d6699d06503f50a77d48d1271933a7989f9f4ade7790)
+  (scripts/world-data/eo_citydata/street-contract-rules.json, sha256 a296ca4abaa6f15d805f97db97c794df360f218639887e51a0648c467a929df3)
   (native/eo-street/data/street-options.json, sha256 936ee4bd90459e2eebfa873355ffae71cd1fc25564bab420816b5c498e8ebcdb)
   scripts/world-data/cities/sydney.json, for the walk corridor named below and nothing else
 
-Kept: 20575 segments of 4684 ways, 411 signalised junction records,
+Kept: 20702 segments of 4719 ways, 411 signalised junction records,
 1848 crossing ways and 2974 crossing nodes (crossings as the city file
 carries them, unchanged).
 
@@ -64,7 +65,8 @@ something other than the survey's value.
   sidewalkL      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
   sidewalkR      survey 7261 segments (120.776 km), inferred 13314 segments (212.371 km)
   sidewalkWidth  borrowed 10211 segments (150.618 km), inferred 3433 segments (77.252 km)
-  speed          survey 11519 segments (185.112 km), borrowed 9056 segments (148.035 km)
+  speed          survey 11626 segments (186.978 km), borrowed 9056 segments (148.035 km)
+  width          survey 127 segments (2.217 km)
 Lane counts that are not the way's tag. 539 segments (12.379 km) of
 155 ways carry a `lanes` tag and are written with another count,
 because the simulation drives a two-way way with at least one lane
@@ -78,7 +80,7 @@ written 2: 9 segments (0.094 km); unclassified tagged lanes=1 written
 2: 12 segments (0.203 km). Their kerb-to-kerb width is the written
 count's, wider than the tag's.
 
-Selection. 19787 ways (924.495 km) are in the city file; 4684 (333.145
+Selection. 19787 ways (924.495 km) are in the city file; 4719 (335.362
 km) are drawn. Of the 5564 at-grade vehicle ways (356.501 km: a
 vehicle class with neither bridge nor tunnel), 4684 (333.145 km) are
 drawn. The engine draws an at-grade vehicle way as a plain ribbon for
@@ -88,25 +90,31 @@ without streets and loses with them. The walk corridor is the box
 "george-street-martin-place-to-circular-quay" of the city definition
 (x -369.7..462.2, z -608.2..276.4). Undrawn, by the first rule that
 takes the way:
-  class              13853 ways   523.224 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
-          a class that is not a vehicle way
-          (`mirrors.vehicleClasses`): footways, paths, steps,
-          cycleways, corridors, platforms, pedestrian streets,
-          bus-only ways and tracks carry no traffic and are not
+  class              13572 ways   506.072 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+          a class that is neither a vehicle way
+          (`mirrors.vehicleClasses`) nor one of
+          `drawnNonVehicleClasses`: footways, paths, steps, cycleways,
+          corridors, platforms, bus-only ways and tracks are not
           streets of this contract
-  structure            370 ways    44.771 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+  structure            382 ways    45.428 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
           a bridge or a tunnel, of every class: a grade-separated
           structure, not a street on the ground
-  enclosed              21 ways     0.847 km   losing a ribbon: 21 ways, 0.847 km; 104.2 m of that in the walk corridor
+  enclosed              26 ways     1.083 km   losing a ribbon: 21 ways, 0.847 km; 104.2 m of that in the walk corridor
           tagged indoor, or on a level other than the ground's: a way
           inside a building or on a car-park deck
-  inside-buildings     101 ways     2.567 km   losing a ribbon: 101 ways, 2.567 km; 227.6 m of that in the walk corridor
+  inside-buildings     112 ways     2.998 km   losing a ribbon: 101 ways, 2.567 km; 227.6 m of that in the walk corridor
           tagged as a passage through a building, or with at least
           `joins.insideBuildingsShare` of its centreline inside
           building outlines
-  sliver                 2 ways     0.001 km   losing a ribbon: 2 ways, 0.001 km; 0.0 m of that in the walk corridor
+  sliver                 3 ways     0.001 km   losing a ribbon: 2 ways, 0.001 km; 0.0 m of that in the walk corridor
           shorter over its whole length than the engine's node snap:
           both of its ends would be one junction
+  no-width             217 ways    13.609 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+          no width in survey or table: a way of
+          `drawnNonVehicleClasses` with no width tag of its own. The
+          street-standards table has no width for a pedestrian street,
+          a mall or a plaza, and `tableIds.placeholderWidth` is a
+          vehicle lane clearance that sets no drawn pedestrian surface
   structure-only        33 ways     2.576 km   losing a ribbon: 33 ways, 2.576 km; 493.2 m of that in the walk corridor
           a group of controlled-access ways
           (`mirrors.stateRouteFullLaneClasses`) joined to each other
@@ -114,7 +122,106 @@ takes the way:
           at-grade pieces of a grade-separated road
   driveway-stub        723 ways    17.365 km   losing a ribbon: 723 ways, 17.365 km; 947.4 m of that in the walk corridor
           a service way tagged as a driveway with an end that meets no
-          other drawn way: it runs into a lot or a building
+          other drawn vehicle way: it runs into a lot or a building (a
+          pedestrian way it meets does not count, so drawing
+          pedestrian streets changes no vehicle way)
+  crossing-off-node      0 ways       0.0 km   losing a ribbon: 0 ways, 0.0 km; 0.0 m of that in the walk corridor
+          crosses a vehicle carriageway away from a node: a way of
+          `drawnNonVehicleClasses` with an edge that crosses, or an
+          end that lies within the engine's node snap of, the
+          centreline of a drawn vehicle way more than the node snap
+          from both ends of that vehicle edge. The street plan joins
+          only segment ends and a vehicle segment is never cut for a
+          pedestrian way (its key and bytes stay as they are), so
+          there would be no junction there, only one surface lying on
+          the other
+
+Pedestrian streets (class pedestrian; declared flush in the contract's
+flushHighways: pedestrian). The city file carries 281 such ways
+(17.152 km); 35 ways (2.217 km, 127 segments) are drawn. Each is one
+lane of no direction, no motor lane, as wide as the way's own width
+tag (survey), with no footway, no parking or cycle band, street type
+none and no junction record; its segments are numbered after every
+vehicle segment, so no vehicle segment's id, key or bytes change. The
+engine draws them only while pedestrian streets are on (off by
+default; --pedestrian-streets or EO_PEDESTRIAN_STREETS=1;
+--no-pedestrian-streets wins) and leaves every one of them out of the
+loaded contract otherwise. Held, by the first rule that takes the way:
+structure 12 ways (0.657 km); enclosed 5 ways (0.236 km);
+inside-buildings 11 ways (0.431 km); sliver 1 ways (0.0 km); no-width
+217 ways (13.609 km).
+
+No width in survey or table. The street-standards table has no width
+for a pedestrian street, a mall or a plaza, and its placeholder (a
+vehicle lane clearance) sets no drawn pedestrian surface, so a
+pedestrian way with no width tag is held: George Street (19 ways,
+1824.1 m); Tumbalong Boulevard (6 ways, 668.9 m); Eastern Avenue (4
+ways, 564.4 m); Cahill Walk (1 way, 465.6 m); Alfred Street (3 ways,
+280.8 m); Jones Street (4 ways, 230.4 m); Hay Street (2 ways, 226.3
+m); Scotch Row (3 ways, 225.0 m); Pitt Street Mall (1 way, 208.7 m);
+Dixon Street (2 ways, 204.8 m); Saint Andrews Place (2 ways, 165.0 m);
+Mercantile Walk (1 way, 151.7 m); Moriarty Walk (1 way, 150.8 m);
+Playfair Street (1 way, 149.3 m); Exchange Place (2 ways, 148.6 m);
+Llankelly Place (1 way, 148.5 m); Cambridge Street (1 way, 129.9 m);
+Cumberland Street (1 way, 124.2 m); Little Hay Street (3 ways, 115.2
+m); Shipwright Walk (1 way, 113.1 m); Barrack Street (1 way, 106.2 m);
+St Peters Street (1 way, 105.9 m); Bayswater Mews (3 ways, 105.1 m);
+Liverpool Street (1 way, 101.1 m); Dowling Street (1 way, 100.0 m);
+Judge Street (2 ways, 97.6 m); Kendall Lane (1 way, 94.5 m); Best
+Street (1 way, 84.7 m); Grantham Lane (1 way, 82.6 m); Loftus Street
+(2 ways, 74.3 m); Argyle Street (1 way, 73.7 m); Loftus Lane (1 way,
+70.3 m); Young Street (1 way, 69.6 m); Pyrmont Bridge (2 ways, 68.2
+m); Macquarie Place (1 way, 68.1 m); Sai Ying Lane (1 way, 65.5 m); Ah
+Toy Lane (2 ways, 63.3 m); Riley Street (2 ways, 54.1 m); Springfield
+Gardens (1 way, 53.9 m); Moriarty Walk Acessible Ramp (1 way, 50.7 m);
+Angel Place (2 ways, 49.5 m); Prospect Lane (1 way, 49.2 m); Ash
+Street (1 way, 46.1 m); Bulletin Place (1 way, 46.1 m); Henry Deane
+Plaza (1 way, 45.8 m); Stanley Lane (1 way, 44.8 m); Stewart Street (1
+way, 43.5 m); Springfield Mall (1 way, 43.1 m); Egan Place (1 way,
+41.4 m); Collins Street (1 way, 40.4 m); Bedford Street (1 way, 40.2
+m); Regimental Square (1 way, 40.2 m); Margaret Street (1 way, 39.1
+m); McElhone Place (1 way, 37.5 m); Rowe Street (1 way, 37.4 m);
+Yurong Street (1 way, 36.7 m); Arthur Street (1 way, 36.6 m); Quay
+Street (1 way, 36.5 m); Point Street (1 way, 36.4 m); Josephson Street
+(1 way, 36.1 m); Palings Lane (1 way, 35.6 m); Burton Street (1 way,
+35.1 m); Atherden Street (2 ways, 34.5 m); Wilmot Street (1 way, 34.4
+m); Waterloo Street (1 way, 29.7 m); Newcombe Street (1 way, 28.1 m);
+Spring Street (1 way, 27.6 m); Jamison Street (1 way, 25.0 m); Omnibus
+Lane (1 way, 23.0 m); Pitt Street (1 way, 22.9 m); MacArthur Street (1
+way, 22.3 m); High Holborn Street (1 way, 21.8 m); Liverpool Lane (1
+way, 20.1 m); Darley Street (1 way, 18.6 m); Yurong Lane (1 way, 17.2
+m); Bond Street (1 way, 15.0 m); Hunter Street (1 way, 14.4 m); Dalley
+Street (1 way, 14.4 m); Pottinger Street (1 way, 13.8 m); Munn Street
+(1 way, 13.8 m); Sands Street (1 way, 10.8 m); Market Row (1 way, 10.5
+m); Central Street (1 way, 9.9 m); Barlow Street (1 way, 3.6 m); 85
+unnamed ways, 4395.4 m: 2956677, 7994478, 34891010, 42973947,
+110653773, 173735884, 191626646, 202499372, 222248655, 263739974,
+265350619, 270298792, 270790550, 270847878, 271093118, 271093127,
+280235587, 284621623, 285861645, 369959174, 369959176, 369959177,
+369959178, 395603409, 395603414, 395603418, 395603422, 435933776,
+435933778, 487544513, 558628861, 561644818, 679140705, 679140709,
+679140710, 679140711, 679140712, 679140713, 679140714, 679140715,
+679140716, 679140717, 679140718, 679140720, 679140721, 737157999,
+881483409, 916536553, 920722659, 925006591, 925006592, 1014231034,
+1030634980, 1038390385, 1040503939, 1113318559, 1115382484,
+1171025679, 1193629565, 1196368990, 1222855018, 1222855021,
+1222855022, 1222855023, 1222855024, 1222855025, 1222884586,
+1222884594, 1269031988, 1304818576, 1313498676, 1321554335,
+1349516472, 1454982630, 1459250928, 1459250929, 1459250931,
+1459250933, 1493809239, 1523440973, 1544749084, 1545863397,
+1545863398, 1545863399, 1545863400.
+
+Crosses a vehicle carriageway away from a node: 0 ways held. The rule
+reads only ways no earlier rule took; 1 pedestrian ways of the city
+file cross or end on a drawn vehicle way away from a node when no
+other rule is read (way 975332292 unnamed, held by inside-buildings).
+
+Pedestrian areas. The city file carries no area: 170 highway ways
+mapped as areas are left out of its roads (its meta.notBuilt:
+"pedestrian areas (highway ways with area=yes: squares and malls
+mapped as polygons): left out of roads; no area layer is built yet.").
+A pedestrian surface mapped only as an area, with no line way, has no
+record in this contract and is not drawn.
 
 Drawn at grade with a layer tag: 72 ways carry a layer other than 0
 with neither bridge nor tunnel; each is drawn on the ground. Their
@@ -155,57 +262,58 @@ Carriageways against buildings (measured; nothing is narrowed or moved
 for it). Every written segment is sampled every 2.0 m of its
 centreline, on both sides, whether or not it has a footway. The
 estimated kerb line (the centreline plus or minus half of `w`) is
-inside a building outline on 1224 segment sides of 969 segments:
-16.094 km of the 333.148 km drawn (4.8%). The carriageway is 1.0 m or
-more inside one on 5.96 km and the centreline itself on 0.115 km. In
-the walk corridor: 36 sides of 31 segments, 0.319 km of 15.179 km
-(2.1%), 0.085 km at 1.0 m or more, 0.0 km of centreline. By where the
+inside a building outline on 1245 segment sides of 989 segments:
+16.651 km of the 335.365 km drawn (5.0%). The carriageway is 1.0 m or
+more inside one on 6.304 km and the centreline itself on 0.115 km. In
+the walk corridor: 46 sides of 40 segments, 0.656 km of 15.557 km
+(4.2%), 0.422 km at 1.0 m or more, 0.0 km of centreline. By where the
 lane count, and so the width, comes from (kerb line inside, of the
 length drawn): the way's lanes tag 0.541 of 130.679 km (0.4%); a lanes
 tag not written 3.32 of 12.379 km (26.8%); no lanes tag (the untagged
 count) 12.234 of 190.09 km (6.4%). By class: living_street 0.868 of
 6.728 km; motorway 0.039 of 4.706 km; motorway_link 0.048 of 8.424 km;
-primary 0.09 of 18.984 km; residential 2.478 of 115.625 km; secondary
-0.02 of 23.183 km; secondary_link 0.011 of 1.458 km; service 12.012 of
-85.484 km; tertiary 0.038 of 31.882 km; trunk 0.034 of 5.295 km;
-unclassified 0.456 of 26.934 km. The ways with most of it: Beauchamp
-Lane (way 173850350) 202.5 of 242.3 m; Belmore Lane (way 247995591)
-177.3 of 249.4 m; Systrum Street (way 2761540) 158.3 of 181.2 m;
-Shepherd Lane (way 10629148) 137.5 of 158.0 m; Wemyss Lane (way
-245027916) 124.6 of 136.8 m. The 12 building outlines below ground are
-not counted; with them the kerb line is inside an outline on 16.297 km
-(1256 sides of 989 segments), 0.428 km of it in the walk corridor,
-where the centreline is then inside one on 0.107 km.
+pedestrian 0.556 of 2.217 km; primary 0.09 of 18.984 km; residential
+2.478 of 115.625 km; secondary 0.02 of 23.183 km; secondary_link 0.011
+of 1.458 km; service 12.012 of 85.484 km; tertiary 0.038 of 31.882 km;
+trunk 0.034 of 5.295 km; unclassified 0.456 of 26.934 km. The ways
+with most of it: Beauchamp Lane (way 173850350) 202.5 of 242.3 m;
+Belmore Lane (way 247995591) 177.3 of 249.4 m; Systrum Street (way
+2761540) 158.3 of 181.2 m; Shepherd Lane (way 10629148) 137.5 of 158.0
+m; Wemyss Lane (way 245027916) 124.6 of 136.8 m. The 12 building
+outlines below ground are not counted; with them the kerb line is
+inside an outline on 16.853 km (1277 sides of 1009 segments), 0.765 km
+of it in the walk corridor, where the centreline is then inside one on
+0.107 km.
 
 Carriageways against each other (measured; nothing is narrowed or
 moved for it). At the same samples, a segment of another way that runs
 nearly parallel (cosine 0.94 or more, either direction) and whose
 kerb-to-kerb band overlaps this one's by more than 0.5 m. Counted from
 both ways: 12.601 km where the two ways share no vertex (the two
-halves of a dual road; a ramp beside a carriageway), 2.532 km more
-than 30.0 m from a vertex they share, and 5.644 km within that
+halves of a dual road; a ramp beside a carriageway), 2.539 km more
+than 30.0 m from a vertex they share, and 5.698 km within that
 distance of one (two streets meeting). In the walk corridor: 0.971 km,
 0.239 km and 0.66 km. By class, with no shared vertex or far from one:
-motorway 1.944 km; motorway_link 3.219 km; primary 3.649 km;
-primary_link 0.154 km; residential 0.287 km; secondary 0.665 km;
-secondary_link 0.107 km; service 0.774 km; tertiary 0.21 km;
-tertiary_link 0.287 km; trunk 3.724 km; trunk_link 0.007 km;
-unclassified 0.105 km. A way of a ramp class carries California's ramp
-shoulders on both sides and a way of a trunk or motorway class its
-State-route lane width; how much of the overlap either accounts for
-was not measured. The largest pairs away from a shared vertex: Oxford
-Street / Oxford Street (ways 172427430, 575654571) 777.9 m; Oxford
-Street / Oxford Street (ways 202503241, 575654573) 729.8 m; Parramatta
-Road / Parramatta Road (ways 175777080, 324785025) 690.1 m; Oxford
-Street / Oxford Street (ways 835637785, 835637786) 675.8 m; Cahill
-Expressway / Cahill Expressway (ways 3188239, 64377997) 387.4 m. In
-the walk corridor: Bradfield Highway Onramp / unnamed (ways 295950855,
-702243203) 260.8 m; Western Distributor Onramp / Western Distributor
-Onramp (ways 47108035, 1388936491) 128.3 m; Western Distributor / York
-Street Offramp (ways 47108034, 764873133) 107.2 m; York Street Offramp
-/ Western Distributor (ways 764873133, 1107272866) 101.7 m; Western
-Distributor Onramp / Western Distributor Onramp (ways 8281098,
-1388936491) 71.4 m.
+living_street 0.004 km; motorway 1.944 km; motorway_link 3.219 km;
+pedestrian 0.004 km; primary 3.649 km; primary_link 0.154 km;
+residential 0.287 km; secondary 0.665 km; secondary_link 0.107 km;
+service 0.774 km; tertiary 0.21 km; tertiary_link 0.287 km; trunk
+3.724 km; trunk_link 0.007 km; unclassified 0.105 km. A way of a ramp
+class carries California's ramp shoulders on both sides and a way of a
+trunk or motorway class its State-route lane width; how much of the
+overlap either accounts for was not measured. The largest pairs away
+from a shared vertex: Oxford Street / Oxford Street (ways 172427430,
+575654571) 777.9 m; Oxford Street / Oxford Street (ways 202503241,
+575654573) 729.8 m; Parramatta Road / Parramatta Road (ways 175777080,
+324785025) 690.1 m; Oxford Street / Oxford Street (ways 835637785,
+835637786) 675.8 m; Cahill Expressway / Cahill Expressway (ways
+3188239, 64377997) 387.4 m. In the walk corridor: Bradfield Highway
+Onramp / unnamed (ways 295950855, 702243203) 260.8 m; Western
+Distributor Onramp / Western Distributor Onramp (ways 47108035,
+1388936491) 128.3 m; Western Distributor / York Street Offramp (ways
+47108034, 764873133) 107.2 m; York Street Offramp / Western
+Distributor (ways 764873133, 1107272866) 101.7 m; Western Distributor
+Onramp / Western Distributor Onramp (ways 8281098, 1388936491) 71.4 m.
 
 Signals (inferred positions). The city file carries 1016
 traffic-signal nodes, most of them mapped on an approach and not on
