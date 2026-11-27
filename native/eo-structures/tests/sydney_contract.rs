@@ -11,6 +11,14 @@
 //! nothing about how a street looks. The counts printed are the loader
 //! check's (`examples/street_contract_check.rs`).
 //!
+//! The file declares its flush classes (`flushHighways`, pedestrian
+//! streets). Read raw (`StreetCity::load_gz_with_flush`), every segment of
+//! a flush class is a surface of no traffic: one lane of no direction and
+//! no motor, no footway, no band, street type `none`. Loaded while
+//! pedestrian streets are off (the default), the loader leaves every one
+//! of them out, and what is left is the vehicle streets alone, every lane
+//! a moving lane.
+//!
 //!   cargo test --release -p eo-structures --test sydney_contract -- --nocapture
 
 use eo_structures::contract;
@@ -32,9 +40,39 @@ fn as_sydney() {
 fn the_tracked_file_loads_holds_its_identities_and_plans() {
     as_sydney();
     assert_eq!(eo_data::groundscale::scale(), 1.0, "Sydney's ground plan is the surveyed one");
+    let (raw, flush) = eo_street::city::StreetCity::load_gz_with_flush(&file()).unwrap();
+    assert_eq!(flush, vec!["pedestrian".to_string()], "the file declares pedestrian streets flush, and nothing else");
     let loaded = contract::load_file(&file(), &[]).unwrap();
-    assert_eq!(loaded.option_tag, "", "no option is edited for the file read by path");
+    let on = contract::pedestrian_streets();
     let (o, city) = (&loaded.options, &loaded.city);
+    assert_eq!(loaded.flush_highways, flush);
+    // raw: every segment is a class the options pave or a flush class, and a flush segment carries no traffic.
+    let is_flush = |h: &str| flush.iter().any(|f| f == h);
+    let raw_flush = raw.segments.iter().filter(|s| is_flush(&s.highway)).count();
+    assert!(raw_flush > 0, "the file draws no pedestrian street");
+    for s in raw.segments.iter().filter(|s| is_flush(&s.highway)) {
+        let key = s.key.as_deref().expect("every segment has a key");
+        let lanes = s.lane_layout.as_ref().expect("a lane layout");
+        assert!(lanes.len() == 1 && lanes[0].dir == 0 && !lanes[0].motor && lanes[0].role == s.highway, "{key}: one lane of no direction and no motor");
+        assert!((lanes[0].width - s.width).abs() < 0.005 && s.width > 0.0, "{key}: as wide as its one lane");
+        assert_eq!((s.sidewalk_left, s.sidewalk_right, s.sidewalk_w), (Some(0.0), Some(0.0), Some(0.0)), "{key}: a footway on a pedestrian street");
+        assert!(s.parking.iter().chain(&s.cycle).chain(&s.shoulder).chain(&s.cycle_buffer).all(|&b| b == 0.0), "{key}: a band on a pedestrian street");
+        assert_eq!(s.street_type.as_deref(), Some("none"), "{key}: street type");
+        assert!(!s.separated && s.pedestrian_eligible, "{key}");
+    }
+    for s in &raw.segments {
+        assert!(is_flush(&s.highway) || !o.exclude_highways.contains(&s.highway), "{}: class {} is neither paved nor flush", s.id, s.highway);
+    }
+    if on {
+        assert_eq!((loaded.flush_stripped, city.segments.len()), (0, raw.segments.len()), "pedestrian streets on: every segment kept");
+        assert!(loaded.option_tag.contains("flush"), "pedestrian streets on: the option tag names the flush class ({})", loaded.option_tag);
+    } else {
+        assert_eq!(loaded.option_tag, "", "no option is edited for the file read by path");
+        assert_eq!(loaded.flush_stripped, raw_flush, "pedestrian streets off: every flush segment left out");
+        let vehicle: Vec<&str> = raw.segments.iter().filter(|s| !is_flush(&s.highway)).map(|s| s.id.as_str()).collect();
+        assert_eq!(city.segments.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vehicle, "pedestrian streets off: the vehicle segments, in order");
+    }
+    println!("  pedestrian streets {}: {raw_flush} flush segments in the file, {} left out on load", if on { "on" } else { "off" }, loaded.flush_stripped);
     assert!(!city.segments.is_empty());
     let mut keys = HashSet::new();
     for s in &city.segments {
@@ -42,6 +80,9 @@ fn the_tracked_file_loads_holds_its_identities_and_plans() {
         assert!(keys.insert(key), "{key} twice");
         assert!(!s.separated, "{key}: grade-separated");
         assert!(s.pedestrian_eligible, "{key}");
+        if is_flush(&s.highway) {
+            continue; // checked raw above
+        }
         assert!(!o.exclude_highways.contains(&s.highway), "{key}: class {} is one the street options do not pave", s.highway);
         assert_eq!(s.points.len(), 2, "{key}");
         let lanes = s.lane_layout.as_ref().expect("a lane layout");
